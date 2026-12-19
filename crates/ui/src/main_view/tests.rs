@@ -804,3 +804,143 @@ fn the_menu_of_a_row_opens_from_the_keys_and_turns_on_efficiency_mode(cx: &mut T
     cx.simulate_keystrokes("down enter");
     assert!(cx.update(|_, cx| view.read(cx).question.is_some()));
 }
+
+#[gpui_kit::test]
+fn ctrl_k_finds_an_app_shows_it_and_asks_before_it_ends(cx: &mut TestAppContext) {
+    use crate::palette::{Does, Kind};
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let source = sim(Story::CpuHog);
+    let (view, cx, _) = open(source.clone(), cx);
+    run_until(&source, 40);
+    draw(cx);
+    let texts = Texts::english();
+    let hog = source
+        .latest()
+        .and_then(|snapshot| {
+            snapshot.apps.data.value().and_then(|apps| {
+                apps.iter()
+                    .find(|group| texts.title(&group.title) == "Lanternfish Video")
+                    .map(|group| group.id)
+            })
+        })
+        .unwrap();
+    let entries = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let view = view.read(cx);
+            let open = view.palette.clone().unwrap();
+            crate::palette::entries(
+                &open,
+                source.latest().as_deref(),
+                &view.palette_last,
+                false,
+                &texts,
+            )
+        })
+    };
+    let chosen = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| view.read(cx).palette.as_ref().map(|open| open.chosen))
+    };
+    cx.update(|window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+
+    // Ctrl+K opens it with the field in focus; Esc closes it and the focus goes back.
+    cx.simulate_keystrokes("ctrl-k");
+    draw(cx);
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(view.palette.is_some());
+        let (field, _) = view.palette_field.as_ref().unwrap();
+        assert!(field.focus_handle(cx).is_focused(window));
+    });
+    assert_eq!(entries(cx)[0].words, "Now");
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(view.palette.is_none());
+        assert!(view.focus.is_focused(window));
+    });
+
+    // Typed letters find the app first; Up and Down choose while the field keeps the keys, and
+    // Enter shows the app on Processes, selected.
+    cx.simulate_keystrokes("ctrl-k");
+    draw(cx);
+    cx.simulate_input("lantern");
+    draw(cx);
+    let list = entries(cx);
+    assert_eq!(list[0].words, "Lanternfish Video");
+    assert_eq!(list[0].does, Does::Show(hog));
+    cx.simulate_keystrokes("down");
+    assert_eq!(chosen(cx), Some(1));
+    cx.simulate_keystrokes("up up");
+    assert_eq!(chosen(cx), Some(0));
+    cx.update(|_, cx| {
+        let (field, _) = view.read(cx).palette_field.as_ref().unwrap();
+        assert_eq!(field.read(cx).value(), "lantern");
+    });
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        assert!(view.palette.is_none());
+        assert_eq!(view.page, crate::Page::Processes);
+        assert_eq!(view.table.selected, Some(RowRef::App(hog)));
+        assert_eq!(view.palette_last, [Does::Show(hog)]);
+    });
+
+    // Nothing typed offers it again first. Ctrl+K a second time closes the palette.
+    cx.simulate_keystrokes("ctrl-k");
+    draw(cx);
+    assert_eq!(entries(cx)[0].does, Does::Show(hog));
+    cx.simulate_keystrokes("ctrl-k");
+    draw(cx);
+    assert!(cx.update(|_, cx| view.read(cx).palette.is_none()));
+
+    // "End …" only opens the question; nothing has ended, and the palette ends nothing itself.
+    cx.simulate_keystrokes("ctrl-k");
+    draw(cx);
+    cx.simulate_input("lantern");
+    draw(cx);
+    let end = entries(cx)
+        .iter()
+        .position(|entry| entry.kind == Kind::End)
+        .unwrap();
+    for _ in 0..end {
+        cx.simulate_keystrokes("down");
+    }
+    assert_eq!(chosen(cx), Some(end));
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    let asked = cx.update(|_, cx| view.read(cx).question.clone()).unwrap();
+    assert_eq!(asked.name, "Lanternfish Video");
+    assert!(cx.update(|_, cx| view.read(cx).palette_last == [Does::Show(hog)]));
+    // Over a question Ctrl+K does nothing.
+    cx.simulate_keystrokes("ctrl-k");
+    draw(cx);
+    assert!(cx.update(|_, cx| view.read(cx).palette.is_none()));
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    assert!(cx.update(|_, cx| view.read(cx).question.is_none()));
+    let names: Vec<String> = cx.update(|_, cx| {
+        crate::processes::table(source.latest().as_deref(), &view.read(cx).table, &texts)
+            .unwrap()
+            .rows
+            .iter()
+            .map(|row| row.name.clone())
+            .collect()
+    });
+    assert!(names.iter().any(|name| name == "Lanternfish Video"));
+
+    // A word that names nothing says so, and Enter does nothing.
+    cx.simulate_keystrokes("ctrl-k");
+    draw(cx);
+    cx.simulate_input("wednesday");
+    draw(cx);
+    assert!(entries(cx).is_empty());
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    assert!(cx.update(|_, cx| view.read(cx).palette.is_some()));
+}

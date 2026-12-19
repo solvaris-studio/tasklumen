@@ -552,3 +552,23 @@ a11y-sorted-up = Sorted by { $column }, smallest first
 ## The names of groups that are parts of Windows
 title-shared-host = Service host ({ $count } services)
 title-virtual-machines = Virtual machines
+
+## The command palette (system-pages.md 2.7). { $app } is the name of an app.
+palette-field = Type the name of an app, a page or a command
+palette-esc = Esc
+palette-apps = Apps and processes
+palette-commands = Commands
+palette-pages = Pages
+palette-history = History
+palette-services = Services
+palette-last = Last used
+palette-ask-close = Ask { $app } to close
+palette-end = End { $app }…
+palette-file = Open the file location of { $app }
+palette-ended = Ended
+palette-pause-hour = Pause the history for an hour
+palette-pause-tomorrow = Pause the history until tomorrow
+palette-save-copy = Save a copy of the history
+# { $text } is what was typed.
+palette-nothing = Nothing here is called “{ $text }”.
+palette-what = Type the name of an app, a page, a command or a service.
