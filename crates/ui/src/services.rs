@@ -65,7 +65,7 @@ fn text(texts: &Texts, id: &str) -> String {
     texts.text(id, &[]).unwrap_or_else(|| id.to_owned())
 }
 
-fn state(texts: &Texts, state: ServiceState) -> String {
+pub(crate) fn state(texts: &Texts, state: ServiceState) -> String {
     text(
         texts,
         match state {

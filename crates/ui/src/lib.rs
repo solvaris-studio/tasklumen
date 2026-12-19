@@ -15,6 +15,7 @@ mod details;
 mod look_back;
 mod main_view;
 mod now;
+mod palette;
 mod performance;
 mod processes;
 mod services;
@@ -63,6 +64,8 @@ gpui_kit::actions!(
         ShowMenu,
         /// Alt+Left: from Look back to Now.
         Back,
+        /// Ctrl+K: the command palette (`system-pages.md` 2.7).
+        TogglePalette,
     ]
 );
 
@@ -76,6 +79,7 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("ctrl-shift-tab", PreviousPage, Some(KEYS)),
         KeyBinding::new("escape", Cancel, Some(KEYS)),
         KeyBinding::new("alt-left", Back, Some(KEYS)),
+        KeyBinding::new("ctrl-k", TogglePalette, Some(KEYS)),
         KeyBinding::new("up", Up, Some(TABLE)),
         KeyBinding::new("down", Down, Some(TABLE)),
         KeyBinding::new("home", First, Some(TABLE)),

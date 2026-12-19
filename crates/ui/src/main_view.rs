@@ -106,6 +106,15 @@ pub struct MainView {
     history: Arc<dyn HistoryControl>,
     /// The question before history is deleted.
     history_ask: Option<crate::settings::Ask>,
+    /// The command palette, while it is open, and its field (`system-pages.md` 2.7).
+    palette: Option<crate::palette::Open>,
+    /// Made the first time the palette opens: nothing of it is needed before the first frame.
+    palette_field: Option<(Entity<InputState>, Subscription)>,
+    palette_scroll: gpui_kit::ScrollHandle,
+    /// The commands carried out last, newest first.
+    palette_last: Vec<crate::palette::Does>,
+    /// Where the focus goes back when the palette closes.
+    palette_return: Option<FocusHandle>,
     _news: Task<()>,
     _search: Subscription,
 }
@@ -231,6 +240,11 @@ impl MainView {
             },
             history,
             history_ask: None,
+            palette: None,
+            palette_field: None,
+            palette_scroll: gpui_kit::ScrollHandle::new(),
+            palette_last: Vec::new(),
+            palette_return: None,
             _news: news,
             _search: typed,
         };
@@ -306,6 +320,7 @@ impl Render for MainView {
                 this.search
                     .update(cx, |search, cx| search.focus(window, cx));
             }))
+            .on_action(cx.listener(Self::toggle_palette))
             .on_action(cx.listener(Self::next_page))
             .on_action(cx.listener(Self::previous_page))
             .on_action(cx.listener(Self::cancel))
@@ -335,6 +350,7 @@ impl Render for MainView {
                     ),
             )
             .children(self.menu(&palette, cx))
+            .children(self.palette_overlay(&palette, window, cx))
     }
 }
 
@@ -786,6 +802,7 @@ mod keys;
 mod look_back;
 mod menu;
 mod pages;
+mod palette;
 mod performance;
 mod services;
 mod settings;

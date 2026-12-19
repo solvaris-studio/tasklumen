@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The command palette: Ctrl+K on every page finds an app, a page, a command of the history or a
+  service by a part of its name. An app comes first with what can be done to it; "End …" opens the
+  same question as the menu of its row, and the palette itself ends nothing.
+
 ## [0.1.0-beta.2] - 2026-12-19
 
 The second beta: a history of the last 30 days, kept only on this PC. App history and Look back

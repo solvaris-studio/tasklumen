@@ -17,7 +17,7 @@ use tasklumen_core::model::{Page, RowRef};
 const PAGE: isize = 10;
 
 impl MainView {
-    fn current_table(&self) -> Option<processes::Table> {
+    pub(super) fn current_table(&self) -> Option<processes::Table> {
         processes::table(self.source.latest().as_deref(), &self.table, &self.texts)
     }
 
@@ -201,7 +201,7 @@ impl MainView {
     }
 
     fn turn(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.question.is_some() || self.history_ask.is_some() {
+        if self.question.is_some() || self.history_ask.is_some() || self.palette.is_some() {
             return;
         }
         // Settings stands apart at the end of the list, and comes last.

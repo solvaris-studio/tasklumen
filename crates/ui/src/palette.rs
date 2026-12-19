@@ -1,0 +1,449 @@
+//! The command palette (`system-pages.md` 2.7): what Ctrl+K offers for what was typed. It ends
+//! nothing itself: "End …" opens the same question as the menu of a row.
+
+use crate::processes::{self, Measure};
+use std::{ops::Range, sync::Arc};
+use tasklumen_core::model::{GroupId, Page, PerfView, RowRef, Section, Sig, Snapshot};
+use tasklumen_i18n::{Texts, Value};
+
+/// What an entry does when it is carried out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Does {
+    /// Shows the app on Processes, selected.
+    Show(GroupId),
+    /// Asks the app to close its windows.
+    AskToClose(GroupId),
+    /// Opens the question before the app ends.
+    End(GroupId),
+    /// Opens the folder of its program.
+    File(GroupId),
+    Page(Page),
+    Command(Command),
+    /// Shows the service on Services, selected, by the name Windows uses.
+    Service(Arc<str>),
+}
+
+impl Does {
+    /// The app it belongs to.
+    fn group(&self) -> Option<GroupId> {
+        match self {
+            Self::Show(id) | Self::AskToClose(id) | Self::End(id) | Self::File(id) => Some(*id),
+            _ => None,
+        }
+    }
+}
+
+/// The commands that belong to no app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Command {
+    PauseHour,
+    PauseTomorrow,
+    SaveCopy,
+}
+
+const COMMANDS: [(Command, &str); 3] = [
+    (Command::PauseHour, "palette-pause-hour"),
+    (Command::PauseTomorrow, "palette-pause-tomorrow"),
+    (Command::SaveCopy, "palette-save-copy"),
+];
+
+/// The pages, in the order of the list, with Look back behind Now and Settings last.
+const PAGES: [(Page, &str); 10] = [
+    (Page::Now, "nav-now"),
+    (Page::LookBack, "look-open"),
+    (Page::Processes, "nav-processes"),
+    (Page::Performance(PerfView::Cpu), "nav-performance"),
+    (Page::AppHistory, "nav-history"),
+    (Page::Startup, "nav-startup"),
+    (Page::Users, "nav-users"),
+    (Page::Details, "nav-details"),
+    (Page::Services, "nav-services"),
+    (Page::Settings, "nav-settings"),
+];
+
+/// What kind of thing an entry is, for its icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    App,
+    Ask,
+    End,
+    File,
+    Page,
+    Command,
+    Service,
+}
+
+/// The headings of the list, over the first entry of each part (`pages/html/palette.js`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Heading {
+    Apps,
+    /// What can be done to the first app.
+    Commands,
+    Pages,
+    /// The commands of the history.
+    History,
+    Services,
+    /// Carried out before, when nothing is typed.
+    Last,
+}
+
+impl Heading {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Apps => "palette-apps",
+            Self::Commands => "palette-commands",
+            Self::Pages => "palette-pages",
+            Self::History => "palette-history",
+            Self::Services => "palette-services",
+            Self::Last => "palette-last",
+        }
+    }
+}
+
+/// One line of the list.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Entry {
+    pub(crate) does: Does,
+    pub(crate) kind: Kind,
+    pub(crate) heading: Heading,
+    pub(crate) words: String,
+    /// Where what was typed is in the words, in bytes.
+    pub(crate) typed: Option<Range<usize>>,
+    /// A fact at the end: the memory and the processes of an app, the state of a service, or
+    /// "Ended".
+    pub(crate) fact: Option<String>,
+    /// Off: its app ended while the palette was open.
+    pub(crate) on: bool,
+}
+
+/// The palette while it is open.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Open {
+    /// What was typed.
+    pub(crate) query: String,
+    /// The entry that Enter carries out, as a place in the list.
+    pub(crate) chosen: usize,
+    /// The apps listed for what was typed, with their commands, so that an app that ends stays in
+    /// its place, with "Ended".
+    pub(crate) apps: Vec<Entry>,
+}
+
+/// How many entries are shown before the list scrolls.
+pub(crate) const SHOWN: usize = 8;
+/// How many carried out commands are offered when nothing is typed.
+pub(crate) const LAST: usize = 2;
+/// At most this many apps are listed, so that pages and services are not far below them.
+const APPS: usize = 5;
+/// At most this many services.
+const SERVICES: usize = 6;
+
+impl Open {
+    /// What was typed changed: the apps are found again, and the first entry is chosen.
+    pub(crate) fn typed(&mut self, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) {
+        self.query = query.to_owned();
+        self.apps = apps(query, snapshot, texts);
+        self.chosen = 0;
+    }
+}
+
+/// The list for what was typed (`system-pages.md` 2.7). Nothing typed: the last commands, then the
+/// pages. Something typed: apps, the commands of the first, then pages, the commands of the history
+/// and services. The first entry never ends anything.
+pub(crate) fn entries(
+    open: &Open,
+    snapshot: Option<&Snapshot>,
+    last: &[Does],
+    history: bool,
+    texts: &Texts,
+) -> Vec<Entry> {
+    let query = open.query.trim();
+    if query.is_empty() {
+        let mut list: Vec<Entry> = last
+            .iter()
+            .take(LAST)
+            .filter_map(|does| again(does, snapshot, history, texts))
+            .collect();
+        for entry in pages("", texts) {
+            if !list.iter().any(|known| known.does == entry.does) {
+                list.push(entry);
+            }
+        }
+        return list;
+    }
+    let mut list = still(&open.apps, snapshot, texts);
+    list.extend(pages(query, texts));
+    list.extend(commands(query, history, texts));
+    list.extend(services(query, snapshot, texts));
+    list
+}
+
+/// The apps whose names hold what was typed: those whose names start with it first, then the apps
+/// with a window, then those in the background, then the parts of Windows, each by name. The
+/// first brings its commands with it, after the apps.
+fn apps(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
+    let query = query.trim();
+    let Some(groups) = snapshot.and_then(|snapshot| snapshot.apps.data.value()) else {
+        return Vec::new();
+    };
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let rank = |section: Section| match section {
+        Section::App => 0,
+        Section::Background => 1,
+        Section::Windows => 2,
+    };
+    let mut found: Vec<(bool, u8, String, u32)> = groups
+        .iter()
+        .filter_map(|group| {
+            let name = texts.title(&group.title);
+            let at = processes::find(&name, query)?;
+            Some((
+                at.start != 0,
+                rank(group.section),
+                name.to_lowercase(),
+                group.id.0,
+            ))
+        })
+        .collect();
+    found.sort();
+    let ids: Vec<GroupId> = found
+        .into_iter()
+        .map(|(_, _, _, id)| GroupId(id))
+        .take(APPS)
+        .collect();
+    let mut list: Vec<Entry> = ids
+        .iter()
+        .filter_map(|id| show(*id, query, snapshot, texts))
+        .collect();
+    if let Some(first) = ids.first() {
+        list.extend(commands_of(*first, query, snapshot, texts));
+    }
+    list
+}
+
+/// The app itself: Enter shows it on Processes. It comes before its commands, so that Enter never
+/// ends it.
+fn show(id: GroupId, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Option<Entry> {
+    let group = snapshot?.apps.data.value()?.group(id)?;
+    let words = texts.title(&group.title);
+    Some(Entry {
+        does: Does::Show(id),
+        kind: Kind::App,
+        heading: Heading::Apps,
+        typed: processes::find(&words, query),
+        words,
+        fact: about(id, snapshot, texts),
+        on: true,
+    })
+}
+
+/// What can be done to an app, as the menu of its row offers it.
+fn commands_of(id: GroupId, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
+    let Some(offer) = processes::offer(snapshot, RowRef::App(id), texts) else {
+        return Vec::new();
+    };
+    let app = [("app", Value::Text(offer.target.name.clone()))];
+    let entry = |does: Does, kind: Kind, key: &str| {
+        let words = texts.text(key, &app).unwrap_or_default();
+        Entry {
+            typed: processes::find(&words, query),
+            does,
+            kind,
+            heading: Heading::Commands,
+            words,
+            fact: None,
+            on: true,
+        }
+    };
+    let mut list = Vec::new();
+    if offer.target.closable {
+        list.push(entry(Does::AskToClose(id), Kind::Ask, "palette-ask-close"));
+    }
+    // A part of Windows is not offered to end it.
+    if !offer.target.windows {
+        list.push(entry(Does::End(id), Kind::End, "palette-end"));
+    }
+    if offer.file.is_some() {
+        list.push(entry(Does::File(id), Kind::File, "palette-file"));
+    }
+    list
+}
+
+/// The memory of an app and how many processes it has: "1.20 GB, 3 processes". Apps with the same
+/// name are told apart by it.
+fn about(id: GroupId, snapshot: Option<&Snapshot>, texts: &Texts) -> Option<String> {
+    let group = snapshot?.apps.data.value()?.group(id)?;
+    let count = [("count", Value::Number(group.members.len() as f64))];
+    let processes = texts.text("processes-count", &count)?;
+    Some(match Measure::Memory.of_group(group).0 {
+        Sig::Value(memory) => format!("{}, {processes}", Measure::Memory.text(memory)),
+        _ => processes,
+    })
+}
+
+/// The apps as they were listed, with their facts of now: one that ended stays, off, with "Ended".
+fn still(listed: &[Entry], snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
+    let alive = |id: GroupId| {
+        snapshot
+            .and_then(|snapshot| snapshot.apps.data.value())
+            .is_some_and(|groups| groups.group(id).is_some())
+    };
+    let ended = texts.text("palette-ended", &[]);
+    listed
+        .iter()
+        .map(|entry| {
+            let Some(id) = entry.does.group() else {
+                return entry.clone();
+            };
+            if alive(id) {
+                Entry {
+                    fact: if entry.kind == Kind::App {
+                        about(id, snapshot, texts)
+                    } else {
+                        None
+                    },
+                    ..entry.clone()
+                }
+            } else {
+                Entry {
+                    fact: (entry.kind == Kind::App).then(|| ended.clone()).flatten(),
+                    on: false,
+                    ..entry.clone()
+                }
+            }
+        })
+        .collect()
+}
+
+fn pages(query: &str, texts: &Texts) -> Vec<Entry> {
+    PAGES
+        .iter()
+        .filter_map(|(page, key)| {
+            let words = texts.text(key, &[])?;
+            let typed = processes::find(&words, query);
+            (query.is_empty() || typed.is_some()).then_some(Entry {
+                does: Does::Page(*page),
+                kind: Kind::Page,
+                heading: Heading::Pages,
+                words,
+                typed,
+                fact: None,
+                on: true,
+            })
+        })
+        .collect()
+}
+
+/// The commands of the history, while it is kept.
+fn commands(query: &str, history: bool, texts: &Texts) -> Vec<Entry> {
+    if !history {
+        return Vec::new();
+    }
+    COMMANDS
+        .iter()
+        .filter_map(|(command, key)| {
+            let words = texts.text(key, &[])?;
+            let typed = processes::find(&words, query);
+            (query.is_empty() || typed.is_some()).then_some(Entry {
+                does: Does::Command(*command),
+                kind: Kind::Command,
+                heading: Heading::History,
+                words,
+                typed,
+                fact: None,
+                on: true,
+            })
+        })
+        .collect()
+}
+
+/// The services whose names hold what was typed, by the name for people or the one Windows uses.
+fn services(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
+    let Some(rows) = snapshot.and_then(|snapshot| snapshot.services.data.value()) else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter(|row| {
+            processes::find(&row.display_name, query).is_some()
+                || processes::find(&row.name, query).is_some()
+        })
+        .take(SERVICES)
+        .map(|row| Entry {
+            does: Does::Service(row.name.clone()),
+            kind: Kind::Service,
+            heading: Heading::Services,
+            words: row.display_name.to_string(),
+            typed: processes::find(&row.display_name, query),
+            fact: Some(crate::services::state(texts, row.state)),
+            on: true,
+        })
+        .collect()
+}
+
+/// A command carried out before, as it is now; `None` if it cannot be offered any more.
+fn again(does: &Does, snapshot: Option<&Snapshot>, history: bool, texts: &Texts) -> Option<Entry> {
+    let mut entry = match does {
+        Does::Page(_) => pages("", texts)
+            .into_iter()
+            .find(|entry| entry.does == *does),
+        Does::Command(_) => commands("", history, texts)
+            .into_iter()
+            .find(|entry| entry.does == *does),
+        Does::Service(name) => snapshot
+            .and_then(|snapshot| snapshot.services.data.value())
+            .and_then(|rows| rows.iter().find(|row| row.name == *name))
+            .map(|row| Entry {
+                does: does.clone(),
+                kind: Kind::Service,
+                heading: Heading::Last,
+                words: row.display_name.to_string(),
+                typed: None,
+                fact: Some(crate::services::state(texts, row.state)),
+                on: true,
+            }),
+        Does::Show(id) => show(*id, "", snapshot, texts),
+        _ => {
+            let id = does.group()?;
+            commands_of(id, "", snapshot, texts)
+                .into_iter()
+                .find(|entry| entry.does == *does)
+        }
+    }?;
+    entry.typed = None;
+    entry.heading = Heading::Last;
+    Some(entry)
+}
+
+/// Whether a carried out entry is offered again when nothing is typed: never one that ends
+/// something, because the first entry must not.
+pub(crate) fn remembered(does: &Does) -> bool {
+    !matches!(does, Does::End(_))
+}
+
+/// The entry after `from` that can be carried out, `by` steps on, without going around.
+pub(crate) fn step(list: &[Entry], from: usize, by: isize) -> usize {
+    let usable: Vec<usize> = list
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.on)
+        .map(|(at, _)| at)
+        .collect();
+    let Some(last) = usable.len().checked_sub(1) else {
+        return from;
+    };
+    let now = usable.iter().position(|at| *at >= from).unwrap_or(last);
+    usable[now.saturating_add_signed(by).min(last)]
+}
+
+/// The place of an entry among the children of the list, which has a heading over the first entry
+/// of each part.
+pub(crate) fn place(list: &[Entry], at: usize) -> usize {
+    let headings = (0..=at.min(list.len().saturating_sub(1)))
+        .filter(|at| *at == 0 || list[*at].heading != list[*at - 1].heading)
+        .count();
+    at + headings
+}
+
+#[cfg(test)]
+mod tests;
