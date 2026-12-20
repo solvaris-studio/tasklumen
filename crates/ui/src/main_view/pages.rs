@@ -95,6 +95,7 @@ impl MainView {
         if self.page == Page::Now && page != Page::Now && self.told == super::first_run::Told::Now {
             self.told = super::first_run::Told::Before;
         }
+        self.evidence = None;
         self.page = page;
         if let Page::Performance(view) = page {
             self.last_perf = view;

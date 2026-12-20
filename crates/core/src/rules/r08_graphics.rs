@@ -11,13 +11,11 @@ use super::{
     condition::{Condition, Sample, Test},
     math::lin,
     reading::{New, Now, Seen, highest},
-    sweep::Sweep,
+    sweep::{Amounts, Sweep},
     thresholds::{GB, Graphics},
     track::{Clock, Minute},
 };
-use crate::model::{
-    Column, GpuId, GpuKind, GpuSample, GroupId, PerfView, Sig, SignalId, SignalSet,
-};
+use crate::model::{Column, GpuId, GpuKind, GpuSample, PerfView, Sig, SignalId, SignalSet};
 
 /// What this rule looks at.
 pub(super) const NEEDS: &[SignalId] = &[
@@ -268,7 +266,8 @@ impl Card {
         if let Some((app, _)) = &who {
             found = found.about(now, app);
         }
-        found.evidence.extend(self.evidence(now, busy, group));
+        let named = who.as_ref().map(|(_, leader)| leader);
+        found.evidence.extend(self.evidence(now, busy, named));
         if is_own {
             return Some(found.also());
         }
@@ -318,12 +317,14 @@ impl Card {
         Some(found)
     }
 
-    fn evidence(&self, now: &Now<'_>, busy: f64, named: Option<GroupId>) -> Vec<Evidence> {
+    fn evidence(&self, now: &Now<'_>, busy: f64, named: Option<&Leader>) -> Vec<Evidence> {
         let limit = share(now.limits.r08.load);
         let mut found = vec![beyond(SignalId::GpuLoad, share(busy), limit, &self.busy)];
         let sweep = now.fresh_apps();
         if sweep.is_some_and(|sweep| below::is_fresh(now, sweep.gpu)) {
-            found.extend(largest_apps(now, |amounts| amounts.gpu, share, named));
+            let what = |amounts: &Amounts| amounts.gpu;
+            let named = named.map(|leader| (leader.group, recent_use(now, leader, what)));
+            found.extend(largest_apps(now, what, share, named));
         }
         found
     }

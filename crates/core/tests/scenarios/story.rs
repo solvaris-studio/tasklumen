@@ -429,6 +429,24 @@ fn check_proof(verdict: &Verdict, when: &str) {
         "{when}: both buttons do the same"
     );
     check_picture(proof, when);
+    if let Some(headline) = &verdict.headline {
+        check_table(headline, proof, when);
+    }
+}
+
+/// The table of what was measured says the same about an app as the picture on the page.
+fn check_table(headline: &Finding, proof: &Proof, when: &str) {
+    let Picture::Apps { bars, .. } = &proof.picture else {
+        return;
+    };
+    for line in &headline.evidence {
+        let Evidence::App { group, value, .. } = line else {
+            continue;
+        };
+        if let Some(bar) = bars.iter().find(|bar| bar.groups[..] == [*group]) {
+            assert_eq!(*value, bar.value, "{when}: {line:?}");
+        }
+    }
 }
 
 fn check_picture(proof: &Proof, when: &str) {
@@ -463,15 +481,23 @@ fn check_finding(one: &Finding, when: &str) {
         let subject = one.subject.map(|subject| subject.group());
         assert_eq!(subject, named, "{when}: {one:?}");
     }
-    // The app in the sentence is not one of the others.
-    let others = one.evidence.iter().filter_map(|line| match line {
-        Evidence::App { group, .. } => Some(*group),
+    // The app in the sentence is the first one, and only there. Its number is that of the sentence.
+    let mut apps = one.evidence.iter().filter_map(|line| match line {
+        Evidence::App { group, value, .. } => Some((*group, value)),
         _ => None,
     });
-    assert!(
-        others.into_iter().all(|it| Some(it) != named),
-        "{when}: {one:?}"
-    );
+    if let (Some(named), Some((first, value))) = (named, apps.next()) {
+        assert_eq!(first, named, "{when}: {one:?}");
+        let amounts = [ArgName::Size, ArgName::Share, ArgName::Speed];
+        for said in amounts.into_iter().filter_map(|name| one.args.get(name)) {
+            assert_eq!(value, said, "{when}: {one:?}");
+        }
+        let reads_as_zero = |value: &Arg| matches!(value, Arg::Share(part) if part.get() < 0.005);
+        assert!(
+            apps.all(|(it, value)| it != named && !reads_as_zero(value)),
+            "{when}: {one:?}"
+        );
+    }
 }
 
 /// The page of a device does not call normal what the sentence complains about.

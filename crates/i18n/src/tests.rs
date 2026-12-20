@@ -171,3 +171,42 @@ fn every_reason_note_and_button_of_the_rules_has_a_text() {
 fn the_texts_say_their_language() {
     assert_eq!(super::Texts::english().language(), "en-US");
 }
+
+#[test]
+fn the_table_of_what_was_measured_is_for_people() {
+    use tasklumen_core::model::SignalId;
+    use tasklumen_core::rules::Evidence;
+    let texts = Texts::english();
+    let row = |signal, value, limit, held_s| {
+        let row = texts.evidence(&Evidence::Limit {
+            signal,
+            value,
+            limit,
+            held_s,
+        });
+        row.cells().join(" | ")
+    };
+    let share = |part| Arg::Share(Ratio::try_from(part).unwrap());
+    assert_eq!(
+        row(SignalId::CpuTotal, share(0.92), share(0.85), 22),
+        "Processor | 92% | 85% | 22 s"
+    );
+    assert_eq!(
+        row(SignalId::WinHung, Arg::Seconds(150), Arg::Seconds(5), 90),
+        "Not responding | 2 min | 5 s | 90 s"
+    );
+    // Windows said it: how often, and against which limit, would say nothing.
+    assert_eq!(
+        row(SignalId::EvUpdate, Arg::Count(1), Arg::Count(1), 7300),
+        "Windows is installing updates |  |  | 2 h"
+    );
+    for signal in SignalId::ALL {
+        let name = texts.evidence(&Evidence::Limit {
+            signal: *signal,
+            value: Arg::Count(1),
+            limit: Arg::Count(1),
+            held_s: 0,
+        });
+        assert!(!name.name.is_empty() && name.held.is_empty(), "{signal}");
+    }
+}

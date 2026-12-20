@@ -2,7 +2,13 @@
 //! five readings. What has no room leaves in a fixed order; the sentence, the reason and the button
 //! always stay.
 
-use super::{MainView, lit_paragraph, on, pages::list_width, paragraph, title_bar};
+use super::{
+    MainView,
+    evidence::{self, Line, Place, Table},
+    lit_paragraph, on,
+    pages::list_width,
+    paragraph, title_bar,
+};
 use crate::{
     now::{self, Block, Button, Chart, Said},
     processes::Measure,
@@ -17,7 +23,7 @@ use gpui_kit::{
 };
 use tasklumen_core::history::UserMark;
 use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, RowRef, Snapshot};
-use tasklumen_core::rules::{ActionId, VerdictState};
+use tasklumen_core::rules::{ActionId, Verdict, VerdictState};
 use tasklumen_i18n::{Sentence, Span, Value};
 
 /// The margins of the page at both sides.
@@ -338,6 +344,15 @@ impl MainView {
             .and_then(|now| self.now_hour(now, plot, palette, window, cx));
         let chart = chart.filter(|_| shape.picture);
         let beside = chart.is_some();
+        let table = self.open_table(
+            &verdict,
+            &block,
+            space,
+            beside,
+            shape,
+            |size| height(window, &sentence, tokens.role(size), space.width),
+            window,
+        );
 
         let strip = h_flex()
             .id("now-strip")
@@ -460,11 +475,9 @@ impl MainView {
                         .items_start()
                         .mt(px(space.gap))
                         .gap(px(space.beside()))
-                        .child(
-                            self.block_of_words(
-                                &block, calm, space, beside, shape, palette, lead, cx,
-                            ),
-                        )
+                        .child(self.block_of_words(
+                            &block, calm, space, beside, shape, table, palette, lead, cx,
+                        ))
                         .children(chart.map(|(chart, least)| {
                             let picture = picture(chart, plot, least, room, outlined, palette);
                             div()
@@ -543,6 +556,49 @@ impl MainView {
         }
     }
 
+    /// The table of what was measured, if it is open. `words`: how high the sentence is.
+    #[allow(clippy::too_many_arguments)]
+    fn open_table(
+        &self,
+        verdict: &Verdict,
+        block: &Block,
+        space: Space,
+        beside: bool,
+        shape: Shape,
+        words: impl Fn(&str) -> f32,
+        window: &Window,
+    ) -> Option<Table> {
+        let found = now::measured(verdict).filter(|found| self.evidence == Some(found.rule))?;
+        // Without its line there is nothing that could close it.
+        if block.state.is_none() && !shape.sure {
+            return None;
+        }
+        let begins = space.top + words(SIZES[shape.size].0) + space.gap;
+        let line = if block.state.is_some() {
+            0.
+        } else {
+            self.reason_height(block, space, beside, window) + Gaps::of(space).sure
+        };
+        let high = self.block_height(block, false, space, beside, shape, window);
+        let place = evidence::Space {
+            block: space.block(beside),
+            // The page begins with a line of one pixel.
+            end: space.width + SIDE - 1.,
+            under_line: space.height - begins - line,
+            under_block: space.height - begins - high,
+        };
+        let rows = found.evidence.iter().map(|one| self.texts.evidence(one));
+        Some(Table::of(rows.collect(), &self.texts, place, window))
+    }
+
+    fn reason_height(&self, block: &Block, space: Space, beside: bool, window: &Window) -> f32 {
+        let role = if space.dense { "body" } else { "lead" };
+        let role = Tokens::get().role(role);
+        block.reason.as_ref().map_or(0., |reason| {
+            height(window, reason, role, space.block(beside))
+        })
+    }
+
     /// How high the block of words is in this shape. It counts what [`Self::block_of_words`] draws.
     fn block_height(
         &self,
@@ -563,19 +619,18 @@ impl MainView {
         let width = space.block(beside);
         let line = |role: TypeRole| f32::from(role.line);
         let mut high = 0.;
-        if block.state.is_some() {
-            high += line(body) + 8.;
+        let beside_chevron = width - if block.opens { evidence::CHEVRON } else { 0. };
+        if let Some(state) = &block.state {
+            high += height(window, &plain(state), body, beside_chevron) + 8.;
         }
-        if let Some(reason) = &block.reason {
-            high += height(window, reason, if space.dense { body } else { lead }, width);
-        }
+        high += self.reason_height(block, space, beside, window);
         if calm {
             for note in &block.also {
                 high += height(window, note, body, width) + 8.;
             }
         }
         if let Some(sure) = block.sure.as_ref().filter(|_| shape.sure) {
-            high += gaps.sure + height(window, &plain(sure), body, width);
+            high += gaps.sure + height(window, &plain(sure), body, beside_chevron);
         }
         if block.progress.is_some() {
             high += line(lead) + 12. + 6.;
@@ -600,6 +655,7 @@ impl MainView {
         space: Space,
         beside: bool,
         shape: Shape,
+        table: Option<Table>,
         palette: &Palette,
         lead: TypeRole,
         cx: &mut Context<Self>,
@@ -607,17 +663,25 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let gaps = Gaps::of(space);
+        let is_open = table.is_some();
+        let (mut beside_line, below) = match table {
+            Some(table) if table.place == Place::Below => (None, Some(table)),
+            table => (table, None),
+        };
         let mut words = v_flex()
             .flex_none()
             .items_start()
             .w(px(space.block(beside)));
         if let Some(state) = &block.state {
-            words = words.child(
-                text(body)
-                    .font_weight(body.strong)
-                    .mb(px(8.))
-                    .child(state.clone()),
-            );
+            let line = Line {
+                words: state.clone(),
+                strong: true,
+                opens: block.opens,
+                is_open,
+                table: beside_line.take(),
+            };
+            let line = self.measured_line(line, palette, cx);
+            words = words.child(div().w_full().mb(px(8.)).child(line));
         }
         if let Some(reason) = &block.reason {
             // Without room for "how sure", it is the tooltip of the reason.
@@ -650,12 +714,15 @@ impl MainView {
             }
         }
         if let Some(sure) = block.sure.as_ref().filter(|_| shape.sure) {
-            words = words.child(
-                text(body)
-                    .mt(px(gaps.sure))
-                    .text_color(palette.ink_3)
-                    .child(sure.clone()),
-            );
+            let line = Line {
+                words: sure.clone(),
+                strong: false,
+                opens: block.opens,
+                is_open,
+                table: beside_line.take(),
+            };
+            let line = self.measured_line(line, palette, cx);
+            words = words.child(div().w_full().mt(px(gaps.sure)).child(line));
         }
         if let Some((count, needed)) = block.progress {
             let number = |count: u32| Value::Number(f64::from(count));
@@ -741,7 +808,7 @@ impl MainView {
                     .child(second.label.clone()),
             );
         }
-        words
+        words.children(below.map(|table| self.evidence_below(table, palette, cx)))
     }
 }
 

@@ -6,7 +6,9 @@ use tasklumen_core::model::{
     Actions, GroupId, Page, PageRef, PerfView, ProbeSource, ProcId, Ratio, Refused, RowRef,
     Snapshot, Why,
 };
-use tasklumen_core::rules::{ActionId, Arg, ArgName, Args, Basis, RuleId, Verdict, VerdictState};
+use tasklumen_core::rules::{
+    ActionId, Arg, ArgName, Args, Basis, Finding, RuleId, Verdict, VerdictState,
+};
 use tasklumen_i18n::{Sentence, Texts, Value};
 
 /// What stands where a value cannot be read (`system.md` 12).
@@ -63,6 +65,8 @@ pub(crate) struct Block {
     pub(crate) state: Option<String>,
     pub(crate) reason: Option<Sentence>,
     pub(crate) sure: Option<String>,
+    /// A click on either of these lines shows what was measured.
+    pub(crate) opens: bool,
     /// While the rules are still checking: how many seconds of how many.
     pub(crate) progress: Option<(u32, u32)>,
     pub(crate) button: Option<Button>,
@@ -236,12 +240,22 @@ pub(crate) fn links(snapshot: Option<&Snapshot>) -> (Option<ActionId>, Option<Ac
     (app, view.map(|view| open(Page::Performance(view), None)))
 }
 
+/// The finding of the sentence, if there is something to show about it.
+pub(crate) fn measured(verdict: &Verdict) -> Option<&Finding> {
+    let found = verdict.headline.as_ref()?;
+    let is_shown = verdict.state == VerdictState::Finding && !found.evidence.is_empty();
+    is_shown.then_some(found)
+}
+
 pub(crate) fn block(snapshot: Option<&Snapshot>, texts: &Texts) -> Block {
     let verdict = verdict(snapshot);
     let text =
         |id: &str, args: &[(&str, Value)]| texts.text(id, args).unwrap_or_else(|| id.to_owned());
     let number = |n: u32| Value::Number(f64::from(n));
-    let mut block = Block::default();
+    let mut block = Block {
+        opens: measured(&verdict).is_some(),
+        ..Block::default()
+    };
     let headline_args = verdict.args();
     match verdict.state {
         VerdictState::Checking => {

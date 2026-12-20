@@ -208,6 +208,7 @@ impl Amount {
             Arg::Count(count) => Some((Digits::Whole(count.into()), "count")),
             Arg::Minutes(minutes) => Some((Digits::Whole(minutes.into()), "minutes")),
             Arg::Hours(hours) => Some((Digits::Whole(hours.into()), "hours")),
+            Arg::Seconds(seconds) => Some((Digits::Whole(seconds.into()), "seconds")),
         };
         Self {
             text: clean(&texts.arg(arg)),

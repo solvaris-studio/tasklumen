@@ -55,6 +55,42 @@ evidence-reading = Reading
 evidence-value = Value
 evidence-limit = Limit
 evidence-held = Held for
+evidence-seconds = { $count } s
+evidence-minutes = { $count } min
+evidence-hours = { $count } h
+
+## The readings in this table.
+
+evidence-processor = Processor
+evidence-interrupts = Signals from hardware
+evidence-one-part = One part of the processor
+evidence-speed = Speed of the processor
+evidence-free = Free memory
+evidence-paging = Disk moving memory
+evidence-taken = Memory, with the part on disk
+evidence-grown = Growth of its memory
+evidence-disk = Disk
+evidence-latency = Time for each request
+evidence-space = Free space
+evidence-graphics = Graphics card
+evidence-graphics-memory = Graphics memory
+evidence-down = Receiving
+evidence-up = Sending
+evidence-resent = Data sent again
+evidence-work = Its part of the processor
+evidence-work-disk = Its part of reading and writing
+evidence-opening = Apps that are opening
+evidence-hung = Not responding
+
+## The same, where Windows said it. They have no value and no limit.
+
+evidence-offline = No internet connection
+evidence-restart = Windows waits for a restart
+evidence-update = Windows is installing updates
+evidence-scan = Windows Security is scanning
+evidence-warned = Windows warned: memory is low
+evidence-slowed = Windows noted: the PC slows itself
+evidence-heat = Windows noted: the PC is hot
 
 
 ## The pictures on Now: their headings, and the words at a line. line-busy, line-low, line-slow and line-full are in proof.md 11.

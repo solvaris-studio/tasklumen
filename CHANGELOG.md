@@ -21,6 +21,8 @@ All notable changes are listed here. The format follows
 - Settings can start Tasklumen with Windows. It is off until you turn it on, and brings only the icon.
 - The first start says that a history is kept on this PC, and for how long, with a button that turns it
   off. If you had a version before this one, you see it once too.
+- A click on how sure Tasklumen is, below the sentence on Now, shows what was measured: each reading with its
+  limit and how long it lasted, and the apps that use the most.
 - `tl why` says in a terminal what is slowing the PC down, in the words of the page Now. While Tasklumen is
   running, the answer comes at once; otherwise the command measures for 10 to 20 seconds. `--details` adds
   what was measured, and `--json` is for scripts.
