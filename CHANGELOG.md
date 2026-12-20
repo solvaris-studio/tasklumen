@@ -45,6 +45,8 @@ without growth; that run comes before 1.0.
 - "Record one minute on this PC" is not shown until it exists.
 - In a small window the names of the apps disappeared on Processes, the button on Now could stand outside
   the window, and words on Performance were cut or lay on each other.
+- When an update did not work, setup could stop on its way back to the old version, if a Tasklumen or `tl`
+  ended at the same moment.
 
 ## [0.1.0-beta.2] - 2026-12-19
 
