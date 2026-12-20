@@ -20,8 +20,10 @@ const AWAY: f32 = 1.;
 const THICK: f32 = 2.;
 /// What comes into view with the keyboard keeps this distance from the edge of the page.
 const EDGE: f32 = 16.;
-/// More words of a sentence than this never lead somewhere.
-pub(super) const WORDS: usize = 4;
+/// The words on Now that lead somewhere: at most so many in the sentence, and as many in the less
+/// important findings, which begin here.
+pub(super) const ALSO: usize = 4;
+pub(super) const WORDS: usize = 2 * ALSO;
 
 /// What can be pressed, as a stop of the Tab key. Enter and the space bar press it. The frame is
 /// there only while the keyboard is in use.
@@ -358,6 +360,12 @@ impl MainView {
             self.open_page(self.entry_page(pages[next]), window, cx);
             window.focus(&self.pages_focus, cx);
         }
+    }
+
+    /// The same in the picture on Now, whose columns end at `last`.
+    pub(super) fn column_by(&mut self, way: Way, last: usize, cx: &mut Context<Self>) {
+        self.picture_at = way(self.picture_at.min(last), last);
+        cx.notify();
     }
 
     /// The same in the list of devices on Performance.

@@ -1,18 +1,23 @@
 //! The Tab key and what it leads to (`system.md` 14).
 
 use super::{
-    draw,
+    draw, every_scenario,
     now::{now_after, state},
-    run_until,
+    open, run_until,
 };
-use crate::{Page, main_view::MainView, settings::Ask};
+use crate::{
+    Page,
+    main_view::{MainView, stops::ALSO},
+    now,
+    settings::Ask,
+};
 use gpui_kit::{
     Bounds, Entity, FocusHandle, Focusable as _, KeyUpEvent, Keystroke, Pixels, TestAppContext,
     VisualTestContext, px,
 };
 use tasklumen_core::{
     history::{Deletion, Erasing},
-    model::{PerfView, RowRef},
+    model::{PerfView, ProbeSource as _, RowRef},
     rules::VerdictState,
     sim::Story,
 };
@@ -57,6 +62,17 @@ fn tab_to(what: &'static str, view: &Entity<MainView>, cx: &mut VisualTestContex
         }
     }
     panic!("Tab does not lead to {what}");
+}
+
+/// The same for what is no control with a name.
+fn tab_until(has_focus: &FocusHandle, cx: &mut VisualTestContext) {
+    for _ in 1..60 {
+        press("tab", cx);
+        if focused(cx).as_ref() == Some(has_focus) {
+            return;
+        }
+    }
+    panic!("Tab does not lead there");
 }
 
 #[gpui_kit::test]
@@ -308,6 +324,69 @@ fn page_up_and_page_down_scroll_a_page_without_rows(cx: &mut TestAppContext) {
         press("pageup", cx);
         assert!(scrolled(cx) < most, "{page:?}");
     }
+}
+
+/// The picture on Now is one stop: the arrows choose a column, and Enter opens its app.
+#[gpui_kit::test]
+fn the_arrows_choose_a_column_of_the_picture(cx: &mut TestAppContext) {
+    let (_, view, cx) = now_after(Story::MemoryPressure, 40, cx);
+    let picture = view.read_with(cx, |view, _| view.picture_focus.clone());
+    tab_until(&picture, cx);
+    let first = at(&view, cx).unwrap();
+    press("right", cx);
+    let second = at(&view, cx).unwrap();
+    assert!(second.left() > first.left() && focused(cx) == Some(picture.clone()));
+    // The columns end there: what follows is no app.
+    press("right right right right", cx);
+    let last = at(&view, cx).unwrap();
+    press("home", cx);
+    assert_eq!(at(&view, cx), Some(first));
+    press("end", cx);
+    assert_eq!(at(&view, cx), Some(last));
+    press("home right enter", cx);
+    let column = now::chart(
+        view.read_with(cx, |view, _| view.source.latest())
+            .as_deref(),
+        &tasklumen_i18n::Texts::english(),
+        2,
+    );
+    let Some(now::Chart::Columns(bars)) = column else {
+        panic!("{column:?}");
+    };
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.page, Page::Processes);
+        assert_eq!(view.table.selected, bars[1].app.map(RowRef::App));
+    });
+}
+
+/// The words of the other findings are stops too, and Enter goes where they lead.
+#[gpui_kit::test]
+fn the_words_of_the_other_findings_are_stops(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let mut reached = 0;
+    for (name, source) in every_scenario() {
+        let texts = tasklumen_i18n::Texts::english();
+        let also = now::block(source.latest().as_deref(), &texts).also;
+        let mut words = also.iter().flat_map(|one| one.paragraphs.iter().flatten());
+        if !words.any(|word| word.app || word.res) {
+            continue;
+        }
+        let (view, cx, _) = open(source.clone(), cx);
+        cx.simulate_resize(gpui_kit::size(px(1120.), px(760.)));
+        draw(cx);
+        let word = view.read_with(cx, |view, _| view.word_focus[ALSO].clone());
+        tab_until(&word, cx);
+        assert!(at(&view, cx).is_some(), "{name}");
+        press("enter", cx);
+        let page = view.read_with(cx, |view, _| view.page);
+        assert!(
+            matches!(page, Page::Processes | Page::Performance(_)),
+            "{name}: {page:?}"
+        );
+        reached += 1;
+    }
+    assert!(reached > 5, "{reached}");
 }
 
 /// On every page and in the smallest window: Tab comes around, and each stop is in view.

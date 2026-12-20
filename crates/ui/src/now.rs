@@ -1,13 +1,13 @@
 //! What the page Now shows, made from a snapshot (`system.md` 7 to 9): the sentence, the block of
 //! words under it, "Also", and the five readings of the foot strip. The pictures follow.
 
-use crate::processes;
+use crate::{performance, processes};
 use tasklumen_core::model::{
-    Actions, GroupId, Page, PageRef, PerfView, ProbeSource, ProcId, Ratio, Refused, RowRef,
-    Snapshot, Why,
+    Actions, GpuKind, GroupId, Page, PageRef, PerfView, ProbeSource, ProcId, Ratio, Refused,
+    RowRef, Sig, Snapshot, Why,
 };
 use tasklumen_core::rules::{
-    ActionId, Arg, ArgName, Args, Basis, Finding, RuleId, Verdict, VerdictState,
+    ActionId, Arg, ArgName, Args, Basis, Finding, RuleId, VariantId, Verdict, VerdictState,
 };
 use tasklumen_i18n::{Sentence, Texts, Value};
 
@@ -210,34 +210,82 @@ fn is_open(snapshot: Option<&Snapshot>, app: GroupId, ids: &[ProcId]) -> bool {
     procs.is_none_or(|procs| procs.rows.iter().any(|row| ids.contains(&row.id)))
 }
 
-/// Where the name of the app and the word for the resource in the sentence lead.
-pub(crate) fn links(snapshot: Option<&Snapshot>) -> (Option<ActionId>, Option<ActionId>) {
+/// Where the name of the app and the word for the resource in a sentence lead.
+pub(crate) type Links = (Option<ActionId>, Option<ActionId>);
+
+/// An app in the list of Processes.
+pub(crate) fn to_app(app: GroupId) -> ActionId {
+    ActionId::OpenPage(PageRef {
+        page: Page::Processes,
+        sort: None,
+        select: Some(RowRef::App(app)),
+    })
+}
+
+/// A device on Performance.
+pub(crate) fn to_device(view: PerfView) -> ActionId {
+    ActionId::OpenPage(PageRef {
+        page: Page::Performance(view),
+        sort: None,
+        select: None,
+    })
+}
+
+/// The links of the sentence.
+pub(crate) fn links(snapshot: Option<&Snapshot>) -> Links {
     let verdict = verdict(snapshot);
-    let open = |page, select| {
-        ActionId::OpenPage(PageRef {
-            page,
-            sort: None,
-            select,
-        })
-    };
-    let app = app_of(&verdict.args()).map(|app| open(Page::Processes, Some(RowRef::App(app))));
     let second = verdict.proof.as_ref().and_then(|proof| proof.second);
-    let named = [verdict.action(), second].into_iter().flatten();
-    let named = named.filter_map(|action| match action {
+    let variant = verdict.headline.as_ref().map(|found| found.variant);
+    let actions = [verdict.action(), second];
+    leads(snapshot, &verdict.args(), variant, &actions)
+}
+
+/// The links of the less important findings, in the order of [`Block::also`].
+pub(crate) fn also_links(snapshot: Option<&Snapshot>) -> Vec<Links> {
+    let also = verdict(snapshot).also;
+    let links = also
+        .iter()
+        .map(|found| leads(snapshot, &found.args, Some(found.variant), &[found.action]));
+    links.collect()
+}
+
+fn leads(
+    snapshot: Option<&Snapshot>,
+    args: &Args,
+    variant: Option<VariantId>,
+    actions: &[Option<ActionId>],
+) -> Links {
+    let mut named = actions.iter().flatten().filter_map(|action| match action {
         ActionId::OpenPage(PageRef {
             page: Page::Performance(view),
             ..
-        }) => Some(view),
+        }) => Some(*view),
         _ => None,
     });
-    // Memory and the processor exist once. Which disk or card is meant, only the finding knows.
-    let by_rule = || match verdict.headline.as_ref()?.rule {
-        RuleId::R01 | RuleId::R07 => Some(PerfView::Memory),
-        RuleId::R02 => Some(PerfView::Cpu),
-        _ => None,
+    let by_drive = || {
+        let Some(Arg::Drive(letter)) = args.get(ArgName::Drive) else {
+            return None;
+        };
+        let volumes = snapshot?.vols.data.value()?;
+        let volume = volumes.iter().find(|volume| volume.letter == *letter)?;
+        volume.disk.map(PerfView::Disk)
     };
-    let view = named.into_iter().next().or_else(by_rule);
-    (app, view.map(|view| open(Page::Performance(view), None)))
+    // If the finding does not say which one, it is the busiest of its kind.
+    let by_kind = || {
+        use VariantId as V;
+        let [cpu, memory, disk, network, graphics] = behind(snapshot);
+        match (variant?.rule()?, variant?) {
+            (RuleId::R01 | RuleId::R07, _) => memory,
+            (RuleId::R03, _)
+            | (_, V::UpdateInstallingDisk | V::UpdateMaintenanceDisk | V::AvScanDisk) => disk,
+            (RuleId::R02 | RuleId::R04 | RuleId::R05 | RuleId::R06, _) => cpu,
+            (RuleId::R08, _) => graphics,
+            (RuleId::R11, _) => network,
+            _ => None,
+        }
+    };
+    let view = named.next().or_else(by_drive).or_else(by_kind);
+    (app_of(args).map(to_app), view.map(to_device))
 }
 
 /// The finding of the sentence, if there is something to show about it.
@@ -337,6 +385,8 @@ pub(crate) struct Bar {
     pub(crate) lit: bool,
     /// Free memory, or what would be good: drawn as an outline.
     pub(crate) hollow: bool,
+    /// The app of the column. The bundle, free memory and the like have none.
+    pub(crate) app: Option<GroupId>,
 }
 
 /// Whether the picture is drawn as outlines only: early, or ended (`system.md` 8.5).
@@ -360,6 +410,7 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
         height: size(arg).unwrap_or(0.),
         lit,
         hollow,
+        app: None,
     };
     let mut bars = match &proof.picture {
         Picture::None => return None,
@@ -380,7 +431,10 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
                         BarName::WindowsUpdate => text("title-windows-update"),
                         BarName::WindowsSecurity => text("title-windows-security"),
                     };
-                    bar(name, &found.value, lights && found.lit, false)
+                    Bar {
+                        app: found.groups.first().copied(),
+                        ..bar(name, &found.value, lights && found.lit, false)
+                    }
                 })
                 .collect();
             // Apps without a column of their own, and memory of no app, are one bundle.
@@ -558,6 +612,34 @@ pub(crate) fn readings(snapshot: Option<&Snapshot>, texts: &Texts) -> [Reading; 
             fill: None,
         },
         share("resource-graphics", gpu, None),
+    ]
+}
+
+/// The device behind each of the five readings, in their order: of several the busiest one.
+pub(crate) fn behind(snapshot: Option<&Snapshot>) -> [Option<PerfView>; 5] {
+    /// On a tie the first one counts.
+    fn most<T>(devices: impl Iterator<Item = (T, Option<f32>)>) -> Option<T> {
+        let found = devices.reduce(|most, next| if next.1 > most.1 { next } else { most });
+        found.map(|(device, _)| device)
+    }
+    let Some(now) = snapshot else {
+        return [None; 5];
+    };
+    let disks = now.disks.get().into_iter().flatten();
+    let disks = disks.filter(|disk| performance::lists(now, disk));
+    let nics = now.nics.get().into_iter().flatten();
+    let gpus = now.gpus.get().into_iter().flatten();
+    let gpus = gpus.filter(|gpu| gpu.kind == GpuKind::Gpu);
+    let share = |load: &Sig<Ratio>| load.value().map(|load| load.get());
+    [
+        Some(PerfView::Cpu),
+        Some(PerfView::Memory),
+        most(disks.map(|disk| (PerfView::Disk(disk.id), share(&disk.active)))),
+        most(nics.map(|nic| {
+            let traffic = nic.rx.value().zip(nic.tx.value()).map(|(rx, tx)| rx + tx);
+            (PerfView::Nic(nic.id), traffic)
+        })),
+        most(gpus.map(|gpu| (PerfView::Gpu(gpu.id), share(&gpu.load)))),
     ]
 }
 

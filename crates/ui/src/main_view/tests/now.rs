@@ -1,6 +1,6 @@
 //! The buttons, the link and the words of the page Now do what they say.
 
-use super::{draw, open, run_until, sim};
+use super::{draw, every_scenario, open, run_until, sim};
 use crate::{Page, main_view::MainView, now, processes::Measure};
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use std::sync::Arc;
@@ -215,6 +215,99 @@ fn the_word_for_the_resource_opens_its_page(cx: &mut TestAppContext) {
 }
 
 /// Where the table of what was measured is, if it is open.
+/// What looks like a link is one, in the sentence and in the other findings.
+#[test]
+fn every_word_that_looks_like_a_link_leads_somewhere() {
+    let texts = Texts::english();
+    let (mut others, mut dead) = (0, Vec::new());
+    for (name, source) in every_scenario() {
+        let snapshot = source.latest();
+        let snapshot = snapshot.as_deref();
+        let also = now::block(snapshot, &texts).also;
+        others += also.len();
+        let links = [vec![now::links(snapshot)], now::also_links(snapshot)].concat();
+        let sentences = [vec![now::sentence(snapshot, &texts)], also].concat();
+        assert_eq!(links.len(), sentences.len());
+        for (sentence, (app, resource)) in sentences.iter().zip(links) {
+            for span in sentence.paragraphs.iter().flatten() {
+                if span.app && app.is_none() || span.res && resource.is_none() {
+                    dead.push(format!("{name}: {} in {}", span.text, sentence.plain()));
+                }
+            }
+        }
+    }
+    assert!(others > 5, "{others} other findings");
+    assert!(dead.is_empty(), "{dead:#?}");
+}
+
+fn back_to_now(view: &Entity<MainView>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| view.update(cx, |view, cx| view.open_page(Page::Now, window, cx)));
+    draw(cx);
+}
+
+#[gpui_kit::test]
+fn each_reading_opens_the_busiest_device_of_its_kind(cx: &mut TestAppContext) {
+    let (source, view, cx) = now_after(Story::CpuHog, 40, cx);
+    let snapshot = source.latest().unwrap();
+    let texts = Texts::english();
+    let entries = crate::performance::entries(Some(&snapshot), &source.statics(), &texts);
+    let readings = now::readings(Some(&snapshot), &texts);
+    let names = ["0", "1", "2", "3", "4"].map(|at| &*format!("now-reading-{at}").leak());
+    let mut opened = Vec::new();
+    for (name, reading) in names.into_iter().zip(readings) {
+        back_to_now(&view, cx);
+        click(name, cx);
+        let Page::Performance(device) = view.read_with(cx, |view, _| view.page) else {
+            panic!("{name} opened nothing");
+        };
+        // It is in the list of the page, and shows the number of the reading.
+        let entry = entries.iter().find(|entry| entry.view == device).unwrap();
+        if !matches!(device, PerfView::Memory | PerfView::Nic(_)) {
+            assert_eq!(entry.reading, reading.value, "{name}");
+        }
+        opened.push(device);
+    }
+    assert!(matches!(
+        opened[..],
+        [
+            PerfView::Cpu,
+            PerfView::Memory,
+            PerfView::Disk(_),
+            PerfView::Nic(_),
+            PerfView::Gpu(_)
+        ]
+    ));
+}
+
+/// A reading that the PC does not have is no button.
+#[test]
+fn without_a_device_there_is_nowhere_to_go() {
+    assert_eq!(now::behind(None), [None; 5]);
+    let source = sim(Story::Calm);
+    run_until(&source, 20);
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    snapshot.gpus.data = Sig::from_option(None, tasklumen_core::model::Why::NotSampledYet);
+    let behind = now::behind(Some(&snapshot));
+    assert!(behind[..4].iter().all(Option::is_some) && behind[4].is_none());
+}
+
+#[gpui_kit::test]
+fn a_column_opens_its_app(cx: &mut TestAppContext) {
+    let (source, view, cx) = now_after(Story::MemoryPressure, 40, cx);
+    let chart = now::chart(source.latest().as_deref(), &Texts::english(), 1);
+    let Some(now::Chart::Columns(bars)) = chart else {
+        panic!("{chart:?}");
+    };
+    // The bundle and the free memory are no app.
+    let apps: Vec<_> = bars.iter().filter_map(|bar| bar.app).collect();
+    assert!(apps.len() == 1 && bars.len() > 1);
+    click("now-column-0", cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.page, Page::Processes);
+        assert_eq!(view.table.selected, Some(RowRef::App(apps[0])));
+    });
+}
+
 fn table(cx: &mut VisualTestContext) -> Option<gpui_kit::Bounds<gpui_kit::Pixels>> {
     draw(cx);
     cx.debug_bounds("now-evidence")

@@ -1,6 +1,6 @@
 //! The small window at the icon in the tray: its height, its button, its links and how it closes.
 
-use super::{draw, run_until, sim};
+use super::{draw, every_scenario, run_until, sim};
 use crate::{
     Goes, QUICK_WIDTH, QuickStarted, QuickView, main_view::MainView, now, processes::Measure,
 };
@@ -10,7 +10,7 @@ use tasklumen_core::{
     history::{HistoryControl, MemStore, NoFile},
     model::{Page, ProbeSource as _},
     rules::{Unsure, VerdictState},
-    sim::{Scenario, SimProbe, Story, scenarios},
+    sim::{SimProbe, Story},
 };
 use tasklumen_i18n::Texts;
 
@@ -105,23 +105,7 @@ fn the_window_is_as_high_as_what_it_says(cx: &mut TestAppContext) {
             check(&format!("{story:?} after {seconds} s"), source, cx);
         }
     }
-    // Every scenario takes minutes of simulated time, so they run next to each other.
-    let played = std::thread::scope(|scope| {
-        let play = |scenario: Scenario| {
-            move || {
-                let (name, length) = (scenario.name(), scenario.length_s());
-                let source = Arc::new(SimProbe::play(scenario, 7, 1_766_000_000));
-                run_until(&source, length);
-                (name, source)
-            }
-        };
-        let threads = scenarios().into_iter().map(|one| scope.spawn(play(one)));
-        let threads: Vec<_> = threads.collect();
-        let played = threads.into_iter().map(|thread| thread.join().unwrap());
-        played.collect::<Vec<_>>()
-    });
-    assert!(played.len() > 30, "{} scenarios", played.len());
-    for (name, source) in played {
+    for (name, source) in every_scenario() {
         check(name, source, cx);
     }
 }

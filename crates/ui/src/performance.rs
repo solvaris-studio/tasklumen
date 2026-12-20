@@ -4,7 +4,8 @@
 
 use std::collections::VecDeque;
 use tasklumen_core::model::{
-    DiskId, GpuId, GpuKind, Media, NicId, PerfView, Section, Sig, SignalId, Snapshot, Statics, Why,
+    DiskId, DiskSample, GpuId, GpuKind, Media, NicId, PerfView, Section, Sig, SignalId, Snapshot,
+    Statics, Why,
 };
 use tasklumen_core::rules::{Arg, Args, Standing, Thresholds};
 use tasklumen_i18n::{Sentence, Texts, Value};
@@ -234,6 +235,15 @@ fn standing(snapshot: &Snapshot, view: PerfView) -> Option<Standing> {
     snapshot.verdict.as_ref()?.standing(view)
 }
 
+/// Whether the list has this disk: it is a fixed one, or it has a drive letter.
+pub(crate) fn lists(snapshot: &Snapshot, disk: &DiskSample) -> bool {
+    let letters = || {
+        let vols = snapshot.vols.get();
+        vols.is_some_and(|vols| vols.iter().any(|vol| vol.disk == Some(disk.id)))
+    };
+    disk.fixed || letters()
+}
+
 /// The devices that have a reading now: processor, memory, every fixed disk and every disk with a
 /// drive letter, every adapter, every graphics card.
 pub(crate) fn entries(snapshot: Option<&Snapshot>, statics: &Statics, texts: &Texts) -> Vec<Entry> {
@@ -267,11 +277,7 @@ pub(crate) fn entries(snapshot: Option<&Snapshot>, statics: &Statics, texts: &Te
         add(PerfView::Memory, MISSING.to_owned(), None);
     }
     for disk in snapshot.disks.get().into_iter().flatten() {
-        let lettered = snapshot
-            .vols
-            .get()
-            .is_some_and(|vols| vols.iter().any(|vol| vol.disk == Some(disk.id)));
-        if !disk.fixed && !lettered {
+        if !lists(snapshot, disk) {
             continue;
         }
         let active = disk.active.value().map(|active| active.get());

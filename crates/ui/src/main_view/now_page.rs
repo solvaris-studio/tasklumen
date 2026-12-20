@@ -18,8 +18,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
-    ParentElement as _, ScrollStrategy, StatefulInteractiveElement as _, Styled as _, TextRun,
-    Window,
+    ParentElement as _, ScrollStrategy, StatefulInteractiveElement as _, Styled as _, StyledText,
+    TextRun, Window,
     component::{h_flex, tooltip::Tooltip, v_flex},
     div, font, px,
 };
@@ -369,7 +369,9 @@ impl MainView {
             .children(
                 now::readings(snapshot, &self.texts)
                     .into_iter()
-                    .map(|reading| {
+                    .zip(now::behind(snapshot))
+                    .enumerate()
+                    .map(|(at, (reading, device))| {
                         let tube = div()
                             .w(px(6.))
                             .h(px(36.))
@@ -386,9 +388,17 @@ impl MainView {
                                     .bg(palette.column)
                             }));
                         let detail = reading.detail.filter(|_| !space.dense);
-                        h_flex()
+                        let cell = h_flex()
+                            .id(("now-reading", at))
+                            .debug_selector(|| format!("now-reading-{at}"))
                             .flex_1()
                             .items_start()
+                            // The ground under the pointer is wider than the words, which stay.
+                            .mx(px(-8.))
+                            .px(px(8.))
+                            .my(px(-4.))
+                            .py(px(4.))
+                            .rounded(px(4.))
                             .gap(px(10.))
                             .child(tube)
                             .child(
@@ -400,9 +410,20 @@ impl MainView {
                                     .children(detail.map(|detail| {
                                         text(small).text_color(palette.ink_3).child(detail)
                                     })),
-                            )
+                            );
+                        match device {
+                            None => cell,
+                            Some(device) => cell
+                                .cursor_pointer()
+                                .hover(|style| style.bg(palette.well))
+                                .stop(palette)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.carry_out_now(now::to_device(device), None, window, cx);
+                                })),
+                        }
                     }),
             );
+        let also_links = now::also_links(snapshot);
         let also = also.then(|| {
             h_flex()
                 .items_start()
@@ -414,19 +435,13 @@ impl MainView {
                         .font_weight(body.strong)
                         .child(also_word),
                 )
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .children(block.also.iter().map(|finding| {
-                            let paragraphs = finding.paragraphs.iter();
-                            text(body).text_color(palette.ink_2).children(
-                                paragraphs.map(|spans| {
-                                    paragraph(spans, body.strong, palette.rule_strong)
-                                }),
-                            )
-                        })),
-                )
+                .child(v_flex().flex_1().min_w_0().child(self.other_findings(
+                    &block,
+                    &also_links,
+                    body,
+                    palette,
+                    cx,
+                )))
         });
 
         let news = news.map(|news| {
@@ -460,39 +475,11 @@ impl MainView {
                             .text_size(words.size)
                             .line_height(words.line)
                             .children(sentence.paragraphs.iter().enumerate().map(|(at, spans)| {
-                                let (ranges, actions) = clicks(spans, links);
-                                let spans =
+                                let words =
                                     lit_paragraph(spans, words.strong, palette.rule_strong, light);
-                                let stops = ranges.iter().zip(&actions).map(|(range, action)| {
-                                    let (action, place) = (*action, stop);
-                                    stop += 1;
-                                    let press =
-                                        cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                            this.carry_out_now(action, None, window, cx);
-                                        });
-                                    let focus = self.word_focus.get(place)?;
-                                    let layout = spans.layout().clone();
-                                    Some(stops::word(
-                                        place,
-                                        focus,
-                                        layout,
-                                        range.clone(),
-                                        palette,
-                                        press,
-                                    ))
-                                });
-                                let stops: Vec<_> = stops.flatten().collect();
-                                let view = cx.weak_entity();
-                                let id = format!("now-sentence-{at}");
-                                let words = InteractiveText::new(("now-sentence", at), spans)
-                                    .on_click(ranges, move |which, window, cx| {
-                                        // The window can be gone, and then there is nothing to open.
-                                        let _ = view.update(cx, |this, cx| {
-                                            this.carry_out_now(actions[which], None, window, cx);
-                                        });
-                                    });
-                                let paragraph = div().relative().w_full().debug_selector(|| id);
-                                paragraph.child(words).children(stops)
+                                let found = clicks(spans, links);
+                                let id = ("now-sentence", at);
+                                self.words_that_lead(id, words, found, &mut stop, palette, cx)
                             })),
                     )
                     .child(
@@ -502,16 +489,19 @@ impl MainView {
                             .mt(px(space.gap))
                             .gap(px(space.beside()))
                             .child(self.block_of_words(
-                                &block, calm, space, beside, shape, table, palette, lead, cx,
+                                &block,
+                                calm,
+                                &also_links,
+                                space,
+                                beside,
+                                shape,
+                                table,
+                                palette,
+                                lead,
+                                cx,
                             ))
                             .children(chart.map(|(chart, least)| {
-                                let picture = picture(chart, plot, least, room, outlined, palette);
-                                div()
-                                    .id("now-picture")
-                                    .debug_selector(|| "now-picture".to_owned())
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(picture)
+                                self.picture(chart, plot, least, room, outlined, palette, cx)
                             })),
                     )
                     .children(hour.map(|hour| div().w_full().mt(px(space.gap)).child(hour)))
@@ -525,6 +515,148 @@ impl MainView {
             .size_full()
             .child(page)
             .children(self.history_question(palette, cx))
+    }
+
+    /// A paragraph in which some words lead somewhere: links for the pointer, stops for the Tab key.
+    /// `stop` counts them over the paragraphs.
+    fn words_that_lead(
+        &self,
+        id: (&'static str, usize),
+        words: StyledText,
+        (ranges, actions): (Vec<std::ops::Range<usize>>, Vec<ActionId>),
+        stop: &mut usize,
+        palette: &Palette,
+        cx: &Context<Self>,
+    ) -> gpui_kit::Div {
+        let stops = ranges.iter().zip(&actions).map(|(range, action)| {
+            let (action, place) = (*action, *stop);
+            *stop += 1;
+            let press = cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.carry_out_now(action, None, window, cx);
+            });
+            let focus = self.word_focus.get(place)?;
+            let layout = words.layout().clone();
+            Some(stops::word(
+                place,
+                focus,
+                layout,
+                range.clone(),
+                palette,
+                press,
+            ))
+        });
+        let stops: Vec<_> = stops.flatten().collect();
+        let view = cx.weak_entity();
+        let words = InteractiveText::new(id, words).on_click(ranges, move |which, window, cx| {
+            // The window can be gone, and then there is nothing to open.
+            let _ = view.update(cx, |this, cx| {
+                this.carry_out_now(actions[which], None, window, cx);
+            });
+        });
+        div()
+            .relative()
+            .w_full()
+            .debug_selector(|| format!("{}-{}", id.0, id.1))
+            .child(words)
+            .children(stops)
+    }
+
+    /// The picture, whose columns open their app. It is one stop of the Tab key: the arrows go from
+    /// column to column, and Enter opens the app.
+    #[allow(clippy::too_many_arguments)]
+    fn picture(
+        &self,
+        chart: Chart,
+        plot: f32,
+        least: f32,
+        room: f32,
+        outlined: bool,
+        palette: &Palette,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let apps: Vec<GroupId> = match &chart {
+            Chart::Columns(bars) => bars.iter().filter_map(|bar| bar.app).collect(),
+            Chart::Series { .. } => Vec::new(),
+        };
+        let last = apps.len().saturating_sub(1);
+        let chosen = apps.get(self.picture_at.min(last)).copied();
+        let press = |app, column: gpui_kit::Div| {
+            // Around the column and its words, which stand at the edge.
+            let around = div().absolute().top(px(-4.)).bottom(px(-4.));
+            let around = around.left(px(-6.)).right(px(6.));
+            let frame = (chosen == Some(app)).then(|| stops::frame(&self.picture_focus, palette));
+            let name = format!(
+                "now-column-{}",
+                apps.iter().position(|one| *one == app).unwrap_or(0)
+            );
+            column
+                .id(gpui_kit::SharedString::from(name.clone()))
+                .debug_selector(|| name)
+                .relative()
+                .cursor_pointer()
+                .hover(|style| style.underline())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.carry_out_now(now::to_app(app), None, window, cx);
+                }))
+                .children(frame.map(|frame| around.child(frame)))
+                .into_any_element()
+        };
+        let drawn = picture(chart, plot, least, room, outlined, palette, press);
+        let picture = div()
+            .id("now-picture")
+            .debug_selector(|| "now-picture".to_owned())
+            .flex_1()
+            .min_w_0()
+            .child(drawn);
+        let Some(chosen) = chosen else {
+            return picture.into_any_element();
+        };
+        picture
+            .track_focus(&self.picture_focus)
+            .key_context(super::COLUMNS)
+            .on_action(cx.listener(move |this, _: &crate::Up, _, cx| {
+                this.column_by(stops::PREVIOUS, last, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &crate::Down, _, cx| {
+                this.column_by(stops::NEXT, last, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &crate::First, _, cx| {
+                this.column_by(stops::FIRST, last, cx);
+            }))
+            .on_action(cx.listener(move |this, _: &crate::Last, _, cx| {
+                this.column_by(stops::LAST, last, cx);
+            }))
+            // A click of the pointer is for the column that it hits.
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.is_keyboard() {
+                    this.carry_out_now(now::to_app(chosen), None, window, cx);
+                }
+            }))
+            .into_any_element()
+    }
+
+    /// The less important findings, each on its own line.
+    fn other_findings(
+        &self,
+        block: &Block,
+        links: &[now::Links],
+        body: TypeRole,
+        palette: &Palette,
+        cx: &Context<Self>,
+    ) -> gpui_kit::Div {
+        let (mut stop, mut line) = (stops::ALSO, 0);
+        let findings = block.also.iter().zip(links);
+        let findings = findings.map(|(finding, links)| {
+            let paragraphs = finding.paragraphs.iter().map(|spans| {
+                let words = paragraph(spans, body.strong, palette.rule_strong);
+                let id = ("now-also", line);
+                line += 1;
+                self.words_that_lead(id, words, clicks(spans, *links), &mut stop, palette, cx)
+            });
+            let paragraphs: Vec<_> = paragraphs.collect();
+            text(body).text_color(palette.ink_2).children(paragraphs)
+        });
+        v_flex().w_full().children(findings.collect::<Vec<_>>())
     }
 
     /// Carries out a button, a link or a word of the page. `app` is the one that the label named.
@@ -678,6 +810,7 @@ impl MainView {
         &self,
         block: &Block,
         calm: bool,
+        also_links: &[now::Links],
         space: Space,
         beside: bool,
         shape: Shape,
@@ -729,15 +862,9 @@ impl MainView {
             });
         }
         if calm {
-            for note in &block.also {
-                words = words.child(
-                    text(body).text_color(palette.ink_2).mb(px(8.)).children(
-                        note.paragraphs
-                            .iter()
-                            .map(|spans| paragraph(spans, body.strong, palette.rule_strong)),
-                    ),
-                );
-            }
+            let notes = self.other_findings(block, also_links, body, palette, cx);
+            let between = if block.also.is_empty() { 0. } else { 8. };
+            words = words.child(notes.gap(px(between)).mb(px(between)));
         }
         if let Some(sure) = block.sure.as_ref().filter(|_| shape.sure) {
             let line = Line {
@@ -930,7 +1057,9 @@ fn fitting(
 }
 
 /// The columns of the apps, or one reading over the last minute, on a common ground line
-/// (`system.md` 8.2 and 8.3). `least` is what one column needs for its words.
+/// (`system.md` 8.2 and 8.3). `least` is what one column needs for its words, and `press` makes the
+/// column of an app something to press.
+#[allow(clippy::too_many_arguments)]
 fn picture(
     chart: Chart,
     plot: f32,
@@ -938,6 +1067,7 @@ fn picture(
     room: f32,
     outlined: bool,
     palette: &Palette,
+    press: impl Fn(GroupId, gpui_kit::Div) -> AnyElement,
 ) -> AnyElement {
     let tokens = Tokens::get();
     let (small, value) = (tokens.role("small"), tokens.role("value-l"));
@@ -963,7 +1093,7 @@ fn picture(
             .items_start()
             .children(bars.into_iter().map(|bar| {
                 let height = (plot * bar.height).max(1.);
-                v_flex()
+                let column = v_flex()
                     .flex_1()
                     .min_w(px(least))
                     .max_w(px(least.max(112.)))
@@ -992,7 +1122,11 @@ fn picture(
                             .text_ellipsis()
                             .text_color(palette.ink_2)
                             .child(bar.name),
-                    )
+                    );
+                match bar.app {
+                    Some(app) => press(app, column),
+                    None => column.into_any_element(),
+                }
             }))
             .into_any_element(),
         Chart::Series { values, limit, now } => {
