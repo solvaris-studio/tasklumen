@@ -67,6 +67,17 @@ fn after(
     (source, view, cx, seen)
 }
 
+/// The main window was never open: the app started with Windows, in Hebrew or Arabic.
+#[gpui_kit::test]
+fn english_texts_read_from_left_to_right_on_any_windows(cx: &mut TestAppContext) {
+    use gpui_kit::base::LayoutDirection;
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    cx.update(|cx| LayoutDirection::Rtl.set_global(cx));
+    let (_, cx, _) = open(sim(Story::Calm), Arc::new(NoFile::default()), cx);
+    assert!(!cx.update(|_, cx| LayoutDirection::global(cx).is_rtl()));
+}
+
 fn click(what: &'static str, cx: &mut VisualTestContext) {
     let bounds = cx.debug_bounds(what).unwrap();
     cx.simulate_click(bounds.center(), Modifiers::default());

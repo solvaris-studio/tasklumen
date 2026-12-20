@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tasklumen_ipc::win::registry::{Hive, Registry as _};
+use tasklumen_ui::WidgetSize;
 use windows::{
     Win32::{
         Foundation::{ERROR_CLASS_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM},
@@ -30,15 +31,15 @@ use windows::{
             },
             WindowsAndMessaging::{
                 AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW,
-                DefWindowProcW, DestroyIcon, DestroyMenu, DispatchMessageW, GetMessageW, HICON,
-                LR_DEFAULTCOLOR, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, RegisterClassW,
-                RegisterWindowMessageW, SM_CXSMICON, SPI_GETHIGHCONTRAST,
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetCoalescableTimer, SetForegroundWindow,
-                SetMenuDefaultItem, SystemParametersInfoW, TPM_NONOTIFY, TPM_RETURNCMD,
-                TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU,
-                WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY, WM_NULL, WM_QUERYENDSESSION,
-                WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WM_TIMER, WNDCLASSW,
-                WS_EX_TOOLWINDOW,
+                DefWindowProcW, DestroyIcon, DestroyMenu, DispatchMessageW, GetCursorPos,
+                GetMessageW, HICON, LR_DEFAULTCOLOR, MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG,
+                PostMessageW, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON,
+                SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetCoalescableTimer,
+                SetForegroundWindow, SetMenuDefaultItem, SystemParametersInfoW, TPM_NONOTIFY,
+                TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_STYLE, WM_APP, WM_CLOSE,
+                WM_CONTEXTMENU, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY, WM_NULL,
+                WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WM_TIMER,
+                WNDCLASSW, WS_EX_TOOLWINDOW,
             },
         },
     },
@@ -59,6 +60,8 @@ const ICON_USED: u32 = WM_APP + 1;
 const LOOK_AGAIN: u32 = WM_APP + 2;
 /// The taskbar may look different now.
 const TASKBAR_CHANGED: u32 = WM_APP + 3;
+/// The widget wants its menu.
+const WIDGET_MENU: u32 = WM_APP + 4;
 /// `NIN_SELECT | NINF_KEY`, which the crate does not name: Enter or the space bar.
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 
@@ -78,9 +81,16 @@ pub(super) enum Choice {
     Open,
     WindowsTaskManager,
     Quit,
+    /// The size of the widget, or none.
+    Widget(Option<WidgetSize>),
 }
 
+/// The entries of a menu. `None` is a line between them.
+pub(super) type Menu = Vec<Option<(Choice, HSTRING)>>;
+
 pub(super) enum Event {
+    /// Another screen, resolution, scaling or place of the taskbar.
+    ScreensChanged,
     /// It is time to look at the last reading, or something about the taskbar changed.
     Look,
     Chosen(Choice),
@@ -136,12 +146,18 @@ impl Handle {
         // SAFETY: the message has no pointer in it.
         let _ = unsafe { PostMessageW(Some(self.window()), LOOK_AGAIN, WPARAM(0), LPARAM(0)) };
     }
+
+    pub(super) fn widget_menu(&self) {
+        // SAFETY: as above.
+        let _ = unsafe { PostMessageW(Some(self.window()), WIDGET_MENU, WPARAM(0), LPARAM(0)) };
+    }
 }
 
 /// It belongs to the thread that opened it, and lives until the program ends.
 pub(super) struct Tray {
     window: HWND,
-    menu: [(Choice, HSTRING); 3],
+    menu: Menu,
+    widget_menu: Menu,
     /// What Windows shows now, on which taskbar, and how large in pixels.
     shown: RefCell<Option<(Look, Ground, u32)>>,
     icon: Cell<HICON>,
@@ -153,7 +169,7 @@ pub(super) struct Tray {
 
 impl Tray {
     /// `every`: how often [`Event::Look`] comes.
-    pub(super) fn open(menu: [(Choice, String); 3], every: Duration) -> Result<Self> {
+    pub(super) fn open(menu: Menu, widget_menu: Menu, every: Duration) -> Result<Self> {
         // SAFETY: the text is a constant that ends with a zero.
         let started = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
         EXPLORER_STARTED.store(started, Ordering::Relaxed);
@@ -199,7 +215,8 @@ impl Tray {
         }
         Ok(Self {
             window,
-            menu: menu.map(|(choice, name)| (choice, name.into())),
+            menu,
+            widget_menu,
             shown: RefCell::new(None),
             icon: Cell::new(HICON::default()),
             has_shortcut: Cell::new(false),
@@ -290,7 +307,13 @@ impl Tray {
 
     /// Waits for what happens until the program ends. Everything is handled here and not in
     /// [`procedure`], so that nothing runs inside of something else.
-    pub(super) fn serve(&self, mut handle: impl FnMut(&Self, Event)) {
+    ///
+    /// `size`: that of the widget, for its menu.
+    pub(super) fn serve(
+        &self,
+        size: fn() -> Option<WidgetSize>,
+        mut handle: impl FnMut(&Self, Event),
+    ) {
         let mut message = MSG::default();
         // SAFETY: the message lives as long as the call.
         while unsafe { GetMessageW(&raw mut message, None, 0, 0) }.0 > 0 {
@@ -302,9 +325,22 @@ impl Tray {
                         self.shown.take();
                     }
                     self.ground.set(ground());
+                    handle(self, Event::ScreensChanged);
                     handle(self, Event::Look);
                 }
                 WM_HOTKEY => handle(self, Event::Chosen(Choice::Open)),
+                WIDGET_MENU => {
+                    let mut at = POINT::default();
+                    // SAFETY: Windows writes into the structure.
+                    let known = unsafe { GetCursorPos(&raw mut at) }.is_ok();
+                    let now = Choice::Widget(size());
+                    if let Some(choice) = known
+                        .then(|| self.ask(&self.widget_menu, Some(now), at))
+                        .flatten()
+                    {
+                        handle(self, Event::Chosen(choice));
+                    }
+                }
                 ICON_USED => {
                     if let Some(event) = self.used(message.wParam, message.lParam) {
                         handle(self, event);
@@ -327,18 +363,18 @@ impl Tray {
                 spot: spot::at_icon(self.window, ICON),
             })),
             WM_CONTEXTMENU => {
-                let choice = self.ask(POINT {
+                let at = POINT {
                     x: i32::from(wparam.0 as u16 as i16),
                     y: i32::from((wparam.0 >> 16) as u16 as i16),
-                });
-                choice.map(Event::Chosen)
+                };
+                self.ask(&self.menu, None, at).map(Event::Chosen)
             }
             _ => None,
         }
     }
 
-    /// Shows the menu and waits for the choice.
-    fn ask(&self, at: POINT) -> Option<Choice> {
+    /// Shows the menu and waits for the choice. `now` is what is chosen already.
+    fn ask(&self, entries: &Menu, now: Option<Choice>, at: POINT) -> Option<Choice> {
         MENU_IS_OPEN.set(true);
         // SAFETY: the menu is ours and is destroyed below. The names live as long as `self`. The
         // window must be in front, or the menu would stay open after a click elsewhere, and the empty
@@ -346,13 +382,20 @@ impl Tray {
         let chosen = unsafe {
             let menu = CreatePopupMenu();
             if let Ok(menu) = menu {
-                for (at, (choice, name)) in self.menu.iter().enumerate() {
-                    if *choice == Choice::Quit {
+                for (at, entry) in entries.iter().enumerate() {
+                    let Some((choice, name)) = entry else {
                         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+                        continue;
+                    };
+                    let mut flags = MF_STRING;
+                    if Some(*choice) == now {
+                        flags |= MF_CHECKED;
                     }
-                    let _ = AppendMenuW(menu, MF_STRING, at + 1, name);
+                    let _ = AppendMenuW(menu, flags, at + 1, name);
+                    if *choice == Choice::Open {
+                        let _ = SetMenuDefaultItem(menu, at as u32 + 1, 0);
+                    }
                 }
-                let _ = SetMenuDefaultItem(menu, 1, 0);
                 let _ = SetForegroundWindow(self.window);
                 let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON;
                 let chosen = TrackPopupMenuEx(menu, flags.0, at.x, at.y, self.window, None);
@@ -367,7 +410,8 @@ impl Tray {
         // What was reported meanwhile went past `serve`.
         self.handle().look_again();
         let chosen = usize::try_from(chosen).ok()?.checked_sub(1)?;
-        self.menu.get(chosen).map(|(choice, _)| *choice)
+        let (choice, _) = entries.get(chosen)?.as_ref()?;
+        Some(*choice)
     }
 
     /// The size of an icon in the tray of the main screen, in pixels.
@@ -403,7 +447,8 @@ unsafe extern "system" fn procedure(
             }
             return LRESULT(0);
         }
-        WM_SETTINGCHANGE | WM_THEMECHANGED | WM_SYSCOLORCHANGE | WM_DPICHANGED => {
+        WM_SETTINGCHANGE | WM_THEMECHANGED | WM_SYSCOLORCHANGE | WM_DPICHANGED
+        | WM_DISPLAYCHANGE => {
             queue(TASKBAR_CHANGED, WPARAM(0), LPARAM(0));
         }
         0xC000.. if message == EXPLORER_STARTED.load(Ordering::Relaxed) => {

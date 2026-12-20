@@ -30,6 +30,7 @@ mod users;
 pub use assets::Assets;
 pub use main_view::{Gate, MainView, Page, Started};
 pub use main_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
+pub use main_view::{Widget, WidgetSize, WidgetStarted};
 pub use speed::{NoSpeed, SpeedControl};
 pub use tray::{NoTray, Shortcut, Start, TrayControl, TrayState, in_short};
 

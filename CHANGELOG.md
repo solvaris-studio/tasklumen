@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- A widget, if you turn it on in Settings: a small window that stays on top of the others. Small has five
+  tubes and a few words, Medium the whole sentence, Large also the five readings. Drag it where you want
+  it; it keeps its place on each screen. A click opens Tasklumen, and the right button has its menu. It is
+  there while the icon is in the tray, never takes the focus, and makes room for a program that fills the
+  screen.
 - Settings has the update speed of the window: High (twice a second), Normal (every second), Low (every 4
   seconds) and Paused. While the numbers stand still, the title bar of every page says since when, with
   "Go on" beside it. The sentence, the history and the icon in the tray go on as before. "Paused" ends with
@@ -15,6 +20,11 @@ All notable changes are listed here. The format follows
 - F5 measures at once, also while the numbers stand still. Ctrl+K can measure, pause and go on too.
 - `tl doctor` says in a terminal what Tasklumen can read on this PC, and what not and why. It names no app, no
   file and no user, so the answer can go into a report about a problem.
+
+### Fixed
+
+- The quick view at the icon read from right to left on a Windows in Hebrew or Arabic, although its texts
+  are in English, as long as the main window had not been open.
 
 ## [0.1.0-beta.4] - 2026-12-20
 

@@ -3,7 +3,7 @@
 //! as soon as the user turns to something else.
 
 use super::{
-    MainView, lit_paragraph,
+    MainView, begin, lit_paragraph,
     now_page::{clicks, height, lines, plain, text},
     on, paragraph,
 };
@@ -16,7 +16,7 @@ use gpui_kit::{
     App, AppContext as _, Context, FocusHandle, InteractiveElement as _, InteractiveText,
     IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task,
     Window,
-    component::{ActiveTheme as _, Theme, h_flex, v_flex},
+    component::{ActiveTheme as _, h_flex, v_flex},
     div,
     prelude::FluentBuilder as _,
     px,
@@ -122,11 +122,7 @@ impl QuickView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Theme::sync_system_appearance(Some(window), cx);
-        cx.observe_window_appearance(window, |_, window, cx| {
-            Theme::sync_system_appearance(Some(window), cx);
-        })
-        .detach();
+        begin(&texts, window, cx);
         let news = source.subscribe(Consumer::Flyout);
         let news = cx.spawn(async move |this, cx| {
             while news.recv().await.is_ok() {

@@ -13,6 +13,7 @@ use crate::{
     app::Args,
     autostart,
     instance::{self, Show},
+    main_window::widget,
     settings,
     startup::{self, Ending},
 };
@@ -20,7 +21,7 @@ use parking_lot::Mutex;
 use picture::Chooser;
 pub(crate) use shell::Click;
 use shell::{Choice, Event, Look, Tray};
-pub(crate) use spot::{Spot, known_to_windows, round};
+pub(crate) use spot::{Place, Screen, Spot, edges, known_to_windows, round};
 use std::{
     sync::{
         Arc,
@@ -31,7 +32,7 @@ use std::{
 };
 use tasklumen_core::model::ProbeSource;
 use tasklumen_ipc::{names::exit, win::shell::inbox};
-use tasklumen_ui::{Shortcut, Start, Texts, TrayControl, TrayState};
+use tasklumen_ui::{Shortcut, Start, Texts, TrayControl, TrayState, WidgetSize};
 
 /// So often the icon looks at the last reading. It reads nothing itself.
 const LOOK: Duration = Duration::from_secs(2);
@@ -121,6 +122,7 @@ impl TrayControl for Control {
             stay: settings::current().tray.stay,
             shortcut: *SHORTCUT.lock(),
             start: *START.lock(),
+            widget: widget::wanted(),
         }
     }
 
@@ -128,6 +130,10 @@ impl TrayControl for Control {
         // Without an icon that start would show nothing.
         if !stay && autostart::is_on() {
             change_start(false);
+        }
+        // It would go with the window.
+        if !stay {
+            widget::choose(None);
         }
         if settings::change(|settings| settings.tray.stay = Some(stay))
             && let Some(tray) = TRAY.lock().as_ref()
@@ -141,6 +147,21 @@ impl TrayControl for Control {
         if change_start(start) && start {
             self.set_stay(true);
         }
+    }
+
+    fn set_widget(&self, size: Option<WidgetSize>) {
+        if size.is_some() {
+            self.set_stay(true);
+        }
+        widget::choose(size);
+    }
+}
+
+/// The menu of the widget, at the pointer. It is here and not on the thread of the window, which
+/// draws the widget meanwhile.
+pub(crate) fn widget_menu() {
+    if let Some(tray) = TRAY.lock().as_ref() {
+        tray.widget_menu();
     }
 }
 
@@ -179,13 +200,26 @@ fn serve(
 ) -> windows::core::Result<()> {
     // It waits for the disk, which this thread may do.
     settings::load();
-    let menu = [
-        (Choice::Open, word(texts, "tray-open")),
-        (Choice::WindowsTaskManager, word(texts, "tray-windows")),
-        (Choice::Quit, word(texts, "tray-quit")),
+    let entry = |choice, name: &str| Some((choice, word(texts, name).into()));
+    let menu = vec![
+        entry(Choice::Open, "tray-open"),
+        entry(Choice::WindowsTaskManager, "tray-windows"),
+        None,
+        entry(Choice::Quit, "tray-quit"),
     ];
-    let tray = Tray::open(menu, LOOK)?;
+    let size = |size, name| entry(Choice::Widget(Some(size)), name);
+    let widget_menu = vec![
+        size(WidgetSize::Small, "widget-small"),
+        size(WidgetSize::Medium, "widget-medium"),
+        size(WidgetSize::Large, "widget-large"),
+        None,
+        entry(Choice::Open, "tray-open"),
+        entry(Choice::Widget(None), "widget-hide"),
+    ];
+    let tray = Tray::open(menu, widget_menu, LOOK)?;
     *TRAY.lock() = Some(tray.handle());
+    // The settings are read, so the widget can come.
+    widget::changed();
     let mut chooser = Chooser::default();
     let mut alone: Option<Instant> = None;
     look_at_start();
@@ -193,8 +227,10 @@ fn serve(
     if !refresh(&tray, source, texts, &mut chooser) && !wants_icon() && !instance::has_window() {
         startup::end(exit::OK, Ending::User);
     }
-    tray.serve(|tray, event| match event {
+    tray.serve(widget::wanted, |tray, event| match event {
+        Event::ScreensChanged => widget::changed(),
         Event::Look => {
+            widget::make_room();
             if instance::has_window() {
                 look_at_start();
             }
@@ -209,6 +245,7 @@ fn serve(
         Event::Chosen(Choice::Open) => open(window, None),
         Event::Chosen(Choice::WindowsTaskManager) => in_background(open_inbox),
         Event::Chosen(Choice::Quit) => startup::end(exit::OK, Ending::User),
+        Event::Chosen(Choice::Widget(size)) => widget::choose(size),
     });
     Ok(())
 }

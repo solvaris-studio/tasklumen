@@ -1,7 +1,7 @@
 //! What the window knows of the icon in the tray: the question at the first close, and the group
 //! Tray in Settings (`contracts.md` 12.6, `system-surfaces.md` 2.3).
 
-use crate::settings::Row;
+use crate::{WidgetSize, settings::Row};
 use std::sync::{Mutex, PoisonError};
 use tasklumen_core::model::Snapshot;
 use tasklumen_i18n::Texts;
@@ -40,17 +40,22 @@ pub struct TrayState {
     pub stay: Option<bool>,
     pub shortcut: Shortcut,
     pub start: Start,
+    /// The floating widget. `None`: there is none.
+    pub widget: Option<WidgetSize>,
 }
 
 /// What the user chooses about the icon in the tray.
 pub trait TrayControl: Send + Sync {
     fn state(&self) -> TrayState;
 
-    /// Without the icon, the start with Windows goes too.
+    /// Without the icon, the start with Windows and the widget go too.
     fn set_stay(&self, stay: bool);
 
     /// The start with Windows brings only the icon, so turning it on keeps that too.
     fn set_start(&self, start: bool);
+
+    /// The widget needs Tasklumen also when its window is closed, so turning it on keeps the icon.
+    fn set_widget(&self, size: Option<WidgetSize>);
 }
 
 /// No icon: in the demo, in a measurement and in tests. It only remembers the choice.
@@ -68,6 +73,7 @@ impl TrayControl for NoTray {
         state.shortcut = if stay { Shortcut::On } else { Shortcut::Off };
         if !stay {
             state.start = Start::Off;
+            state.widget = None;
         }
     }
 
@@ -78,7 +84,23 @@ impl TrayControl for NoTray {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         state.start = if start { Start::On } else { Start::Off };
     }
+
+    fn set_widget(&self, size: Option<WidgetSize>) {
+        if size.is_some() {
+            self.set_stay(true);
+        }
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.widget = size;
+    }
 }
+
+/// The choices of the widget with the names of their texts, in the order of Settings and of its menu.
+const WIDGETS: [(Option<WidgetSize>, &str); 4] = [
+    (None, "widget-off"),
+    (Some(WidgetSize::Small), "widget-small"),
+    (Some(WidgetSize::Medium), "widget-medium"),
+    (Some(WidgetSize::Large), "widget-large"),
+];
 
 /// What the icon says when the pointer rests on it: the name, and the finding in a few words.
 pub fn in_short(snapshot: Option<&Snapshot>, texts: &Texts) -> String {
@@ -99,6 +121,9 @@ pub(crate) struct Group {
     pub(crate) starts: bool,
     pub(crate) stay: Row,
     pub(crate) stays: bool,
+    pub(crate) widget: Row,
+    /// Off and the three sizes, with their names, and which one is chosen.
+    pub(crate) widgets: Vec<(Option<WidgetSize>, String, bool)>,
 }
 
 pub(crate) fn group(state: TrayState, texts: &Texts) -> Group {
@@ -123,6 +148,21 @@ pub(crate) fn group(state: TrayState, texts: &Texts) -> Group {
             text: word(texts, text),
         },
         stays: state.stay == Some(true),
+        widget: Row {
+            name: word(texts, "settings-widget"),
+            text: word(
+                texts,
+                if state.widget.is_some() {
+                    "settings-widget-on"
+                } else {
+                    "settings-widget-off"
+                },
+            ),
+        },
+        widgets: WIDGETS
+            .iter()
+            .map(|(size, name)| (*size, word(texts, name), *size == state.widget))
+            .collect(),
     }
 }
 
@@ -158,7 +198,7 @@ mod tests {
         let state = |stay, shortcut| TrayState {
             stay,
             shortcut,
-            start: Start::Off,
+            ..TrayState::default()
         };
         let asked = question(state(None, Shortcut::On), &texts);
         assert_eq!(asked.title, "Keep Tasklumen in the tray?");
@@ -181,6 +221,27 @@ mod tests {
         tray.set_stay(false);
         assert_eq!(tray.state().stay, Some(false));
         assert_eq!(tray.state().shortcut, Shortcut::Off);
+    }
+
+    #[test]
+    fn the_widget_keeps_the_icon_and_goes_with_it() {
+        let texts = Texts::english();
+        let tray = NoTray::default();
+        let chosen = |tray: &NoTray| {
+            let widgets = group(tray.state(), &texts).widgets;
+            let chosen: Vec<_> = widgets.into_iter().filter(|(_, _, on)| *on).collect();
+            assert_eq!(chosen.len(), 1);
+            chosen[0].1.clone()
+        };
+        assert_eq!(chosen(&tray), "Off");
+        tray.set_widget(Some(WidgetSize::Large));
+        assert_eq!(chosen(&tray), "Large");
+        assert_eq!(tray.state().stay, Some(true));
+        tray.set_widget(None);
+        assert_eq!(tray.state().stay, Some(true), "the icon stays");
+        tray.set_widget(Some(WidgetSize::Small));
+        tray.set_stay(false);
+        assert_eq!(tray.state().widget, None);
     }
 
     #[test]

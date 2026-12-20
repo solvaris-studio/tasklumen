@@ -165,6 +165,20 @@ pub(crate) const COLUMNS: &str = "Columns";
 pub(crate) use menu::MENU;
 pub(crate) use quick_view::QUICK;
 pub use quick_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
+pub use widget::{Widget, WidgetSize, WidgetStarted};
+
+/// What every window does first. Any of them can be the first one that opens.
+fn begin<V: 'static>(texts: &Texts, window: &mut Window, cx: &mut Context<V>) {
+    // Left or right to left as the texts read, not as the language of Windows: until the
+    // translations come, a Hebrew Windows shows English texts from left to right.
+    gpui_kit::base::LayoutDirection::from_locale(&texts.language()).set_global(cx);
+    // Light or dark as chosen in Windows, also when that changes while the window is open.
+    Theme::sync_system_appearance(Some(window), cx);
+    cx.observe_window_appearance(window, |_, window, cx| {
+        Theme::sync_system_appearance(Some(window), cx);
+    })
+    .detach();
+}
 
 impl MainView {
     pub fn new(
@@ -176,15 +190,7 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        // Left or right to left as the texts read, not as the language of Windows: until the
-        // translations come, a Hebrew Windows shows English texts from left to right.
-        gpui_kit::base::LayoutDirection::from_locale(&texts.language()).set_global(cx);
-        // Light or dark as chosen in Windows, also when that changes while the window is open.
-        Theme::sync_system_appearance(Some(window), cx);
-        cx.observe_window_appearance(window, |_, window, cx| {
-            Theme::sync_system_appearance(Some(window), cx);
-        })
-        .detach();
+        begin(&texts, window, cx);
         let news = source.subscribe(Consumer::Window);
         let news = cx.spawn(async move |this, cx| {
             // One message can stand for several changes: whoever draws looks at the latest.
@@ -553,6 +559,7 @@ mod stops;
 mod title_bar;
 mod tray;
 mod users;
+mod widget;
 
 #[cfg(test)]
 mod tests;

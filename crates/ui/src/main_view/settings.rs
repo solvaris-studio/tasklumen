@@ -432,7 +432,7 @@ impl MainView {
     }
 
     /// The group Tray: its name and its rows.
-    fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 3] {
+    fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 4] {
         let body = Tokens::get().role("body");
         let group = crate::tray::group(self.tray.state(), &self.texts);
         let choice = |id: &'static str, on: bool, set: fn(&dyn TrayControl, bool)| {
@@ -451,6 +451,19 @@ impl MainView {
             tray.set_start(on)
         });
         let stay = choice("settings-stay", group.stays, |tray, on| tray.set_stay(on));
+        let faces = group.widgets.into_iter().enumerate();
+        let widgets = segments(palette).children(faces.map(|(at, (size, name, chosen))| {
+            let face = segment(("settings-widget", at), name, chosen, true, palette)
+                .debug_selector(move || format!("settings-widget-{at}"));
+            if chosen {
+                face
+            } else {
+                face.on_click(cx.listener(move |this, _, _, cx| {
+                    this.tray.set_widget(size);
+                    cx.notify();
+                }))
+            }
+        }));
         [
             words(body)
                 .font_weight(body.strong)
@@ -460,6 +473,7 @@ impl MainView {
                 .into_any_element(),
             row(&group.start, true, start, palette).into_any_element(),
             row(&group.stay, false, stay, palette).into_any_element(),
+            row(&group.widget, false, widgets.into_any_element(), palette).into_any_element(),
         ]
     }
 
