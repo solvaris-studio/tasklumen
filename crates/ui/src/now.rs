@@ -1,8 +1,10 @@
 //! What the page Now shows, made from a snapshot (`system.md` 7 to 9): the sentence, the block of
 //! words under it, "Also", and the five readings of the foot strip. The pictures follow.
 
+use crate::processes;
 use tasklumen_core::model::{
-    GroupId, Page, PageRef, PerfView, ProcId, Ratio, RowRef, Snapshot, Why,
+    Actions, GroupId, Page, PageRef, PerfView, ProbeSource, ProcId, Ratio, Refused, RowRef,
+    Snapshot, Why,
 };
 use tasklumen_core::rules::{
     ActionId, Arg, ArgName, Args, Basis, Confidence, RuleId, Verdict, VerdictState,
@@ -168,6 +170,30 @@ impl Said {
             _ => None,
         }
     }
+}
+
+/// Asks this app to close. Nothing without the app: then there is nobody to ask, and the next sentence
+/// is about something else.
+pub(crate) fn ask_to_close(
+    app: Option<GroupId>,
+    source: &dyn ProbeSource,
+    actions: &dyn Actions,
+    texts: &Texts,
+) -> Option<Said> {
+    let app = app?;
+    let target = processes::target(source.latest().as_deref(), RowRef::App(app), texts)?;
+    // The same limit as on Processes: not a part of Windows, and not what has no window.
+    if !target.closable {
+        return Some(Said::NotAsked(app));
+    }
+    Some(match actions.ask_to_close(&target.ids) {
+        Ok(()) | Err(Refused::Ended) => Said::Asked {
+            app,
+            name: target.name,
+            ids: target.ids,
+        },
+        Err(_) => Said::NotAsked(app),
+    })
 }
 
 /// Whether one of these processes still runs, or the app has started itself again with others.

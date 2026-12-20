@@ -28,8 +28,9 @@ roadmap: there is no separate project board.
 1. **History.** Done: the last 30 days on your PC, with app history, Look back and their settings. The
    first start says that a history is kept.
 2. **More of the app.** The command palette (Ctrl+K), the search for who uses a file, a folder or a port,
-   and the icon in the tray are there; next are its quick view, the widget and the `tl` command. Actions
-   that are shown but off today, such as starting a service or switching a startup app of the whole PC.
+   and the icon in the tray with its quick view are there; next are the widget and the `tl` command.
+   Actions that are shown but off today, such as starting a service or switching a startup app of the
+   whole PC.
 3. **An install for one user**, without an administrator.
 4. **The optional service** for data that needs administrator rights, and the replacement of
    Ctrl+Shift+Esc. Both are off until you turn them on.

@@ -13,9 +13,11 @@ All notable changes are listed here. The format follows
   next one turns it back. For the others a tooltip says where they are switched.
 - An icon in the tray. It shows how busy the processor is, and lights up when Tasklumen is sure what
   slows the PC down; the sentence is its tooltip. The first time you close the window, Tasklumen asks
-  whether it should stay there, and Settings changes it. A click on the icon, or Ctrl+Alt+Esc on every
-  screen, opens the window again. Its menu also opens Windows Task Manager and quits, even if the window
-  hangs. While Tasklumen stays in the tray, the history goes on.
+  whether it should stay there, and Settings changes it. A double click on the icon, or Ctrl+Alt+Esc on
+  every screen, opens the window again. Its menu also opens Windows Task Manager and quits, even if the
+  window hangs. While Tasklumen stays in the tray, the history goes on.
+- A click on the icon opens a quick view: the sentence of Now with its button, the five readings, and on
+  a calm PC the last thing that slowed it down in this hour. It closes when you click somewhere else.
 - Settings can start Tasklumen with Windows. It is off until you turn it on, and brings only the icon.
 - The first start says that a history is kept on this PC, and for how long, with a button that turns it
   off. If you had a version before this one, you see it once too.

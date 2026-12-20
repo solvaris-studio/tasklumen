@@ -7,6 +7,7 @@
 
 mod picture;
 mod shell;
+mod spot;
 
 use crate::{
     app::Args,
@@ -17,7 +18,9 @@ use crate::{
 };
 use parking_lot::Mutex;
 use picture::Chooser;
+pub(crate) use shell::Click;
 use shell::{Choice, Event, Look, Tray};
+pub(crate) use spot::{Spot, known_to_windows, round};
 use std::{
     sync::{
         Arc,
@@ -202,7 +205,8 @@ fn serve(
                 startup::end(exit::OK, Ending::User);
             }
         }
-        Event::Chosen(Choice::Open) => open(window),
+        Event::Clicked(click) => open(window, Some(click)),
+        Event::Chosen(Choice::Open) => open(window, None),
         Event::Chosen(Choice::WindowsTaskManager) => in_background(open_inbox),
         Event::Chosen(Choice::Quit) => startup::end(exit::OK, Ending::User),
     });
@@ -252,9 +256,11 @@ fn may_take_the_shortcut() -> bool {
     true
 }
 
-/// Asks for the window. If its thread does not answer, the user gets Windows Task Manager.
-fn open(window: &async_channel::Sender<Show>) {
-    let (request, accepted) = Show::new(None, None);
+/// Asks for the window, or after a click on the icon for the small one. If its thread does not answer,
+/// the user gets Windows Task Manager.
+fn open(window: &async_channel::Sender<Show>, click: Option<Click>) {
+    let (mut request, accepted) = Show::new(None, None);
+    request.click = click;
     let sent = window.try_send(request).is_ok();
     in_background(move || {
         if !sent || accepted.recv_timeout(ANSWER).is_err() {

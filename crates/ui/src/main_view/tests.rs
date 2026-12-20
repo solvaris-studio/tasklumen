@@ -1066,4 +1066,5 @@ fn on_now_the_button_the_picture_and_the_readings_stand_in_every_window(cx: &mut
 mod find;
 mod first_run;
 mod now;
+mod quick_view;
 mod startup;

@@ -67,6 +67,11 @@ probe reads at the slower pace for nobody watching; the next one is made from sc
 like a start: if it does not come, Windows Task Manager opens. A program with neither a window nor an
 icon ends after a minute.
 
+**The quick view at the icon is a window of its own,** on the thread of the windows, and shares the rules
+and the words of the page Now. The thread of the icon finds its place in pixels of the screen and sends it
+along with the click. The window opens hidden, gets its size from what it has to say, and only then comes
+to the screen. It is gone as soon as it loses the focus, and the probe goes back to the slower pace.
+
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes
 without it, and before the PC sleeps or the app ends. Measurements, demos and tests write nothing.
