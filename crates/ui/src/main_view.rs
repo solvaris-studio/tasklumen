@@ -36,6 +36,8 @@ pub struct Started {
     pub speed: Arc<dyn crate::SpeedControl>,
     /// What AI assistants may read.
     pub assistants: Arc<dyn crate::AssistantsControl>,
+    /// What needs an administrator: Start, Stop and Restart on Services.
+    pub admin: Arc<dyn crate::AdminControl>,
 }
 
 /// Why the start is settled.
@@ -98,6 +100,13 @@ pub struct MainView {
     speeds: Arc<dyn crate::SpeedControl>,
     /// Only Settings looks at it.
     assistants: Arc<dyn crate::AssistantsControl>,
+    /// The service of Tasklumen, what it does now, and the question before the question of Windows.
+    admin: Arc<dyn crate::AdminControl>,
+    admin_now: crate::Admin,
+    admin_explain: Option<crate::Ask>,
+    /// Whether Services has asked whether this copy has a service.
+    admin_looked: std::cell::Cell<bool>,
+    _admin: Task<()>,
     /// The numbers stand still until the user goes on or the window closes.
     paused: bool,
     /// The speed that the source was told.
@@ -217,6 +226,17 @@ impl MainView {
                 }
             }
         });
+        let changes = started.admin.subscribe();
+        let admin_news = cx.spawn_in(window, async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                if this
+                    .update_in(cx, |this, window, cx| this.take_admin(window, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
         let placeholder = texts.text("search", &[]).unwrap_or_default();
         let search = cx.new(|cx| {
             InputState::new(window, cx)
@@ -283,6 +303,11 @@ impl MainView {
             recent,
             speeds: started.speed,
             assistants: started.assistants,
+            admin_now: started.admin.now(),
+            admin: started.admin,
+            admin_explain: None,
+            admin_looked: std::cell::Cell::new(false),
+            _admin: admin_news,
             paused: false,
             told_speed: None,
             held: None,
@@ -459,7 +484,8 @@ impl Render for MainView {
                                     .then(|| stops::frame(&self.table_focus, &palette)),
                             ),
                     )
-                    .children(self.stay_question(&palette, cx)),
+                    .children(self.stay_question(&palette, cx))
+                    .children(self.admin_question(&palette, cx)),
             )
             .children(self.menu(&palette, cx))
             .children(self.palette_overlay(&palette, window, cx))
@@ -547,6 +573,7 @@ fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
     now::sentence(view.latest().as_deref(), &view.texts)
 }
 
+mod admin;
 mod app_history;
 mod details;
 mod evidence;

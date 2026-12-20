@@ -1,6 +1,7 @@
 pub(crate) mod widget;
 
 use crate::{
+    admin,
     app::{Args, Source},
     history, instance,
     marks::{self, Mark},
@@ -22,8 +23,8 @@ use tasklumen_core::{
 use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
-    AssistantsControl, Goes, MainView, NoAssistants, NoSpeed, NoTray, QUICK_WIDTH, QuickStarted,
-    QuickView, SpeedControl, Started, Texts, TrayControl,
+    AdminControl, AssistantsControl, Goes, MainView, NoAdmin, NoAssistants, NoSpeed, NoTray,
+    QUICK_WIDTH, QuickStarted, QuickView, SpeedControl, Started, Texts, TrayControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
@@ -130,6 +131,9 @@ struct Shell {
     tray: Arc<dyn TrayControl>,
     speed: Arc<dyn SpeedControl>,
     assistants: Arc<dyn AssistantsControl>,
+    admin: Arc<dyn AdminControl>,
+    /// The connection to the service, which a demo does not have.
+    service: Option<Arc<admin::Control>>,
     texts: Arc<Texts>,
     /// Only the one Tasklumen of the user writes the history (`contracts.md` C34) and has an icon.
     keeps_history: bool,
@@ -172,6 +176,12 @@ impl Shell {
             }
             Source::Live(_) => Arc::new(NoFile::default()),
         };
+        // Nothing of the service before somebody asks for it (service.md 6).
+        let service = live.as_ref().map(|_| admin::control());
+        let admin: Arc<dyn AdminControl> = match &service {
+            Some(service) => service.clone(),
+            None => Arc::new(NoAdmin),
+        };
         let (source, actions): (Arc<dyn ProbeSource>, Arc<dyn Actions>) = match probe {
             Source::Live(probe) => (probe.clone(), probe),
             // The apps of the story close in the story, never on this PC.
@@ -199,6 +209,8 @@ impl Shell {
             } else {
                 Arc::new(NoAssistants::default())
             },
+            admin,
+            service,
             texts: Arc::new(Texts::english()),
             keeps_history,
             has_icon,
@@ -269,6 +281,10 @@ impl Shell {
                 }
             })
             .detach();
+        // The question of Windows for an administrator belongs to this window.
+        if let Some(service) = &self.service {
+            service.set_window(tray::known_to_windows(window));
+        }
         let settle = self.settle.clone();
         let started = Started {
             first_frame: Box::new(move || {
@@ -284,6 +300,7 @@ impl Shell {
             tray: self.tray.clone(),
             speed: self.speed.clone(),
             assistants: self.assistants.clone(),
+            admin: self.admin.clone(),
             settled: Box::new(move |_| {
                 marks::reached(Mark::GateFrame);
                 settle();
@@ -318,6 +335,9 @@ impl Shell {
             return;
         }
         self.window.take();
+        if let Some(service) = &self.service {
+            service.set_window(None);
+        }
         if !tray::stays() {
             cx.quit();
             return;

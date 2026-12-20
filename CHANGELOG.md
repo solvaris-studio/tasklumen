@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- On Services, Start, Stop and Restart work in the copy that setup installed, through the Tasklumen
+  service. The first click says why Windows asks for an administrator and what that allows; Windows then
+  asks once until Tasklumen quits. Stop and Restart first name the services that stop with it, and
+  nothing changes before a second click. While the approval lasts, a shield in the title bar and a line
+  and an entry in the menu of the icon in the tray give it up. A portable copy says why it cannot.
 ## [0.1.0-beta.6] - 2026-12-20
 
 The sixth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while

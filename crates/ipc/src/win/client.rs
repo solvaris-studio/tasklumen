@@ -36,6 +36,7 @@ use windows::Win32::Storage::FileSystem::{
     SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
 };
 use windows::Win32::System::Pipes::{GetNamedPipeServerProcessId, WaitNamedPipeW};
+use windows::Win32::System::Services::SERVICE_QUERY_STATUS;
 
 /// How long to wait after an error before the next try: the first, the second, and every later
 /// one.
@@ -360,6 +361,11 @@ pub fn ask_for_approval(request: GrantRequestId, window: Option<HWND>) -> Result
     let arguments = [arg::APPROVE, &request.to_string()];
     let started = Process::start_as_administrator(&program, &arguments, window)?;
     Ok(started.is_some())
+}
+
+/// Whether this PC has the service. Nothing starts for this.
+pub fn is_installed() -> WinResult<bool> {
+    Ok(Service::open(names::service::NAME, SERVICE_QUERY_STATUS)?.is_some())
 }
 
 /// The program of the version that we belong to ourselves. The service gives no approval to a

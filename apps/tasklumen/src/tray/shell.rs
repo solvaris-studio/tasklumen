@@ -81,6 +81,8 @@ pub(super) enum Choice {
     Open,
     WindowsTaskManager,
     Quit,
+    /// Ends the approval of an administrator. Only while there is one.
+    GiveUpAdmin,
     /// The size of the widget, or none.
     Widget(Option<WidgetSize>),
 }
@@ -387,6 +389,9 @@ impl Tray {
                         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
                         continue;
                     };
+                    if *choice == Choice::GiveUpAdmin && !crate::admin::is_live() {
+                        continue;
+                    }
                     let mut flags = MF_STRING;
                     if Some(*choice) == now {
                         flags |= MF_CHECKED;

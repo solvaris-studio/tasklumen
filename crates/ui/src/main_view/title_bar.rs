@@ -24,7 +24,7 @@ pub(super) const PAGES: f32 = 184.;
 /// The caption buttons of Windows: 46 by 48.
 const BUTTON: f32 = 46.;
 /// The glyphs of the caption buttons, as Windows draws them.
-const GLYPHS: &str = "Segoe MDL2 Assets";
+pub(super) const GLYPHS: &str = "Segoe MDL2 Assets";
 
 impl MainView {
     pub(super) fn title_bar(
@@ -77,6 +77,9 @@ impl MainView {
         let left = |room: f32, chip: &Option<(_, f32)>| {
             room - chip.as_ref().map_or(0., |(_, width)| width + 8.)
         };
+        // The shield goes first: it cannot be turned off.
+        let admin = self.admin_chip(room, palette, window, cx);
+        let room = left(room, &admin);
         let minute = self.minute_chip(room, palette, window, cx);
         let room = left(room, &minute);
         // In a narrow window, a recording goes before the numbers that stand still.
@@ -207,7 +210,7 @@ impl MainView {
             .flex_none()
             .child(name)
             .children(
-                [minute, paused]
+                [admin, minute, paused]
                     .into_iter()
                     .flatten()
                     .map(|(chip, _)| div().flex_none().pr(px(8.)).child(chip)),

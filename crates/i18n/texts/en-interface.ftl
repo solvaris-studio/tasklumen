@@ -283,7 +283,6 @@ services-pid = PID
 services-start = Start
 services-stop = Stop
 services-restart = Restart
-services-need = Starting and stopping a service needs the Tasklumen service, which this version does not connect yet.
 services-reading = Reading the services…
 services-failed = The services could not be read.
 services-unchanged = Nothing on this PC was changed.
@@ -300,6 +299,83 @@ service-start-automatic = Automatic
 service-start-delayed = Automatic, delayed
 service-start-manual = When needed
 service-start-disabled = Turned off
+
+## Start, Stop and Restart, which the service of Tasklumen does for an administrator (service.md 6, 7). { $name } is the name of a service.
+
+admin-explain-title = Ask Windows for an administrator?
+admin-explain-text = Starting and stopping services needs one. Windows asks now, and once is enough until Tasklumen quits. While admin access is on, other programs running under your account could use it through Tasklumen: give it up with the shield in the title bar or the menu of the icon when you are done. You see what changes before anything does.
+admin-explain-go = Ask Windows
+admin-title-start = Start { $name }?
+admin-title-stop = Stop { $name }?
+admin-title-restart = Restart { $name }?
+admin-text-start = Windows also starts the services that it needs.
+admin-text-stop = Programs that use it may stop working until it runs again.
+admin-text-restart = Programs that use it may stop working for a moment.
+# { $names } are the names of services.
+admin-also-start = { $count ->
+    [one] One more service starts with it: { $names }.
+   *[other] { $count } more services start with it: { $names }.
+}
+admin-also-stop = { $count ->
+    [one] One service needs it and stops first: { $names }.
+   *[other] { $count } services need it and stop first: { $names }.
+}
+admin-also-restart = { $count ->
+    [one] One service needs it. It stops first and starts again afterwards: { $names }.
+   *[other] { $count } services need it. They stop first and start again afterwards: { $names }.
+}
+admin-names-more = { $names } and { $count } more
+admin-asking = Asking the Tasklumen service…
+admin-approving = Waiting for an administrator to answer the question of Windows…
+admin-acting-start = Starting { $name }…
+admin-acting-stop = Stopping { $name }…
+admin-acting-restart = Restarting { $name }…
+admin-done-start = { $name } was started.
+admin-done-stop = { $name } was stopped.
+admin-done-restart = { $name } was restarted.
+admin-done-start-more = { $count ->
+    [one] { $name } and one more service were started.
+   *[other] { $name } and { $count } more services were started.
+}
+admin-done-stop-more = { $count ->
+    [one] { $name } and one service that needs it were stopped.
+   *[other] { $name } and { $count } services that need it were stopped.
+}
+admin-done-restart-more = { $count ->
+    [one] { $name } and one service that needs it were restarted.
+   *[other] { $name } and { $count } services that need it were restarted.
+}
+# { $why } is one of the reasons below.
+admin-not-start = { $name } was not started. { $why }
+admin-not-stop = { $name } was not stopped. { $why }
+admin-not-restart = { $name } was not restarted. { $why }
+admin-why-error = Windows answered with error { $code }.
+admin-why-slow = It did not finish within 30 seconds.
+admin-why-critical = Windows stops working without it.
+admin-why-protected = Windows protects it.
+admin-why-core = It is a core part of Windows.
+admin-why-security = It protects this PC. Its own program can turn it off.
+admin-why-self = It belongs to Tasklumen.
+admin-why-hosts = Other services run in its process.
+admin-why-too-many = Too many services need it.
+admin-why-gone = It is no longer there.
+admin-why-changed = Something changed meanwhile. Look at the list and try again.
+admin-why-acl = Windows does not allow it, even for an administrator.
+admin-why-unchecked = Tasklumen could not check it, so it leaves it alone.
+admin-refused = Tasklumen leaves { $name } alone. { $why }
+admin-not-approved = Nothing was changed: no administrator approved.
+admin-missing-installed = Starting and stopping services needs the Tasklumen service, which this PC does not have.
+admin-missing-copy = Only the copy of Tasklumen that setup installed can start and stop services. This copy cannot.
+admin-no-answer = The Tasklumen service did not answer. Nothing was changed.
+admin-grant-ended = The approval of the administrator has ended. Nothing was changed.
+admin-expired = The question was open for more than a minute. Nothing was changed.
+admin-lost = The connection to the Tasklumen service broke while it worked. The list shows what runs now.
+# The shield in the title bar while an administrator has approved. It cannot be turned off.
+admin-shield = Administrator
+admin-give-up = Give up
+admin-shield-tip = Tasklumen may act as administrator until it quits. "Give up" ends this now.
+admin-tray = May act as administrator until it quits
+
 startup-title = { $count ->
     [0] No app starts with Windows.
     [one] One app starts with Windows.
@@ -535,6 +611,7 @@ ask-stay-quit = Quit
 
 tray-open = Open Tasklumen
 tray-windows = Open Windows Task Manager
+tray-give-up-admin = Give up admin access
 tray-quit = Quit
 tray-no-window = The window could not be opened. Windows Task Manager opens instead.
 

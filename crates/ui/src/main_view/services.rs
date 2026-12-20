@@ -7,6 +7,7 @@ use super::{
     stops::frame,
 };
 use crate::{
+    admin::{self, Ask, ServiceOp},
     services::{self, Cell, Columns, List, Row},
     theme::{Palette, Tokens, TypeRole},
 };
@@ -106,8 +107,41 @@ impl MainView {
         let columns = Columns::fit(width);
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
 
-        // Start, Stop and Restart need the service of Tasklumen, which is not connected yet.
-        let need = word("services-need");
+        // Start, Stop and Restart: the service of Tasklumen does them for an administrator. Whether
+        // this copy has one is found out on a thread of the app, after this frame.
+        if !self.admin_looked.replace(true) {
+            let admin = self.admin.clone();
+            window.on_next_frame(move |_, _| admin.look());
+        }
+        let chosen = rows
+            .iter()
+            .find(|row| row.selected)
+            .map(|row| (row.key.clone(), row.name.clone(), row.now, row.disabled));
+        let can = chosen.as_ref().map_or([false; 3], |(_, _, now, disabled)| {
+            admin::can(*now, *disabled, &self.admin_now)
+        });
+        let mut buttons = Vec::with_capacity(3);
+        for ((id, label, op), enabled) in [
+            ("service-start", "services-start", ServiceOp::Start),
+            ("service-stop", "services-stop", ServiceOp::Stop),
+            ("service-restart", "services-restart", ServiceOp::Restart),
+        ]
+        .into_iter()
+        .zip(can)
+        {
+            let chosen = chosen.clone();
+            buttons.push(
+                button(id, word(label), enabled, false, palette).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        if let Some((key, name, _, _)) = chosen.clone()
+                            && enabled
+                        {
+                            this.press_service(Ask::Service { key, name, op }, window, cx);
+                        }
+                    },
+                )),
+            );
+        }
         let commands = h_flex()
             .w_full()
             .pl(px(M))
@@ -115,17 +149,14 @@ impl MainView {
             .pt(px(12.))
             .pb(px(16.))
             .gap(px(8.))
-            .children(
-                [
-                    ("service-start", "services-start"),
-                    ("service-stop", "services-stop"),
-                    ("service-restart", "services-restart"),
-                ]
-                .map(|(id, label)| {
-                    let need = need.clone();
-                    button(id, word(label), false, false, palette)
-                        .tooltip(move |window, cx| Tooltip::new(need.clone()).build(window, cx))
-                }),
+            .children(buttons)
+            .child(
+                words(small)
+                    .flex_1()
+                    .min_w_0()
+                    .pl(px(8.))
+                    .text_color(palette.ink_2)
+                    .children(admin::note(&self.admin_now, &self.texts)),
             );
 
         let head = |label: String, w: Option<f32>, end: bool| {
