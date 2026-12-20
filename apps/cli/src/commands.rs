@@ -7,7 +7,7 @@ use crate::{
     record, why,
 };
 use clap::{Arg, ArgAction, ArgMatches, Command, builder::PossibleValuesParser, value_parser};
-use std::{process::ExitCode, time::Duration};
+use std::{path::PathBuf, process::ExitCode, time::Duration};
 use tasklumen_core::history::Metric;
 
 pub(crate) fn run() -> ExitCode {
@@ -16,6 +16,7 @@ pub(crate) fn run() -> ExitCode {
         Some(("why", found)) => why::run(&why::Options {
             json: found.get_flag("json"),
             details: found.get_flag("details"),
+            from: found.get_one::<PathBuf>("from").cloned(),
         }),
         Some(("history", found)) => {
             let Some(last) = word(found, "last").and_then(Last::from_name) else {
@@ -82,7 +83,15 @@ fn all() -> Command {
                      10 to 20 seconds. It changes nothing and writes no files.",
                 )
                 .arg(flag("json", "Print the answer as JSON, for scripts"))
-                .arg(flag("details", "Also print what was measured").conflicts_with("json")),
+                .arg(flag("details", "Also print what was measured").conflicts_with("json"))
+                .arg(
+                    Arg::new("from")
+                        .long("from")
+                        .value_name("FILE")
+                        .help("Play a recording of \"tl record\" instead, and say what changes")
+                        .value_parser(value_parser!(PathBuf))
+                        .conflicts_with("details"),
+                ),
         )
         .subcommand(
             Command::new("history")
@@ -204,6 +213,8 @@ mod tests {
             "tl why",
             "tl why --json",
             "tl why --details",
+            "tl why --from recording.jsonl",
+            "tl why --from recording.jsonl --json",
             "tl history",
             "tl history --last 7d --json",
             "tl history --metric cpu --last 1h",
@@ -224,6 +235,8 @@ mod tests {
             "tl wy",
             "tl why now",
             "tl why --json --details",
+            "tl why --from",
+            "tl why --from recording.jsonl --details",
             "tl history --last 2h",
             "tl history --metric speed",
             "tl ps --sort name",

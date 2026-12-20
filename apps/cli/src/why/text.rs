@@ -54,7 +54,7 @@ pub(super) fn sure(answer: &Answer, texts: &Texts) -> Option<String> {
     let number = |n: u32| Value::Number(f64::from(n));
     let verdict = &answer.verdict;
     match (verdict.state, answer.by) {
-        (VerdictState::Checking, _) | (VerdictState::Calm, By::App) => None,
+        (VerdictState::Checking, _) | (VerdictState::Calm, By::App | By::Recording) => None,
         // So short a look says less than that of the app, and so the answer says how short it was.
         (VerdictState::Calm, By::Here { seconds }) => {
             let basis = Basis::Measured {
@@ -67,7 +67,7 @@ pub(super) fn sure(answer: &Answer, texts: &Texts) -> Option<String> {
             (By::Here { .. }, Some(Basis::Measured { s, .. })) => {
                 texts.text("sure-early-once", &[("count", number(s))])
             }
-            (By::App, Some(Basis::Measured { s, of: Some(of) })) => texts.text(
+            (By::App | By::Recording, Some(Basis::Measured { s, of: Some(of) })) => texts.text(
                 "sure-early",
                 &[("count", number(s.min(of))), ("needed", number(of))],
             ),
