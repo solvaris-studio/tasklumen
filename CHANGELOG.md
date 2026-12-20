@@ -23,6 +23,10 @@ All notable changes are listed here. The format follows
   off. If you had a version before this one, you see it once too.
 - A click on how sure Tasklumen is, below the sentence on Now, shows what was measured: each reading with its
   limit and how long it lasted, and the apps that use the most.
+- Everything in the window works with the keyboard. Tab and Shift+Tab go through the page from top to bottom,
+  Enter or the space bar presses what has the frame, and the arrows move in the list of pages, in the tables
+  and in the list of devices. Page Up and Page Down scroll. The frame is there only while you use the
+  keyboard.
 - `tl why` says in a terminal what is slowing the PC down, in the words of the page Now. While Tasklumen is
   running, the answer comes at once; otherwise the command measures for 10 to 20 seconds. `--details` adds
   what was measured, and `--json` is for scripts.

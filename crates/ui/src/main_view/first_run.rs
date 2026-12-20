@@ -7,6 +7,7 @@ use super::{
     now_page::{height, plain, text},
     pages::button,
     settings::{COLUMN, row},
+    stops::Stop as _,
     title_bar,
 };
 use crate::{
@@ -99,6 +100,7 @@ impl MainView {
                     .cursor_pointer()
                     .text_color(palette.ink_2)
                     .hover(|style| style.text_color(palette.ink).underline())
+                    .stop(palette)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_page(Page::Settings, window, cx);
                     }))

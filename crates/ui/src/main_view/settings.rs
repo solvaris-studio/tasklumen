@@ -4,6 +4,7 @@
 use super::{
     MainView,
     pages::{M, button, button_face},
+    stops::Stop as _,
 };
 use crate::{
     TrayControl, copy,
@@ -124,6 +125,12 @@ pub(super) fn segment(
             )
         })
         .child(name);
+    // The chosen one too, so that the keyboard stays where it is after a choice.
+    let face = if usable {
+        face.stop_inside(palette)
+    } else {
+        face
+    };
     if usable && !chosen {
         face.cursor_pointer().hover(|style| style.bg(palette.well))
     } else {
@@ -169,7 +176,8 @@ impl MainView {
         // The name of its row says what it switches.
         let keep = switch(group.on, palette)
             .id("settings-keep")
-            .cursor_pointer();
+            .cursor_pointer()
+            .stop(palette);
         let keep = keep.on_click(cx.listener(move |this, _, window, cx| {
             if this.history.state().keep {
                 this.ask_about_history(Ask::TurnOff, window, cx);
@@ -336,6 +344,7 @@ impl MainView {
             .id("settings")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.page_scroll)
             .items_start()
             .pl(px(M))
             .pr(px(R))
@@ -405,6 +414,7 @@ impl MainView {
                 .id(id)
                 .debug_selector(move || id.into())
                 .cursor_pointer()
+                .stop(palette)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     set(&*this.tray, !on);
                     cx.notify();
@@ -524,6 +534,7 @@ impl MainView {
                         .text_ellipsis()
                         .child(app.name.clone()),
                 )
+                .stop_inside(palette)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.choose_not_recorded(chosen.clone(), window, cx);
                 }))
@@ -665,7 +676,7 @@ impl MainView {
             self.app_history.wanted = true;
             self.ask_app_history(cx);
         }
-        window.focus(&self.focus, cx);
+        window.focus(self.rest(), cx);
         cx.notify();
     }
 

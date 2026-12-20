@@ -68,6 +68,14 @@ pub struct MainView {
     focus: FocusHandle,
     /// The table of Processes, for its keys.
     table_focus: FocusHandle,
+    /// The list of pages, the devices on Performance, and the words in the sentence on Now.
+    pages_focus: FocusHandle,
+    devices_focus: FocusHandle,
+    word_focus: [FocusHandle; stops::WORDS],
+    /// How far the page is scrolled, and whether the next frame brings the focus into view.
+    page_scroll: gpui_kit::ScrollHandle,
+    reveal: std::rc::Rc<stops::Reveal>,
+    _focus_lost: Subscription,
     /// The question before a task is ended: Enter presses its main button.
     question_focus: FocusHandle,
     /// The menu of a row, while it is open, and its keys.
@@ -137,6 +145,8 @@ pub(crate) const TABLE: &str = "Table";
 /// A table whose rows have a switch. Only there the space bar is not a letter for a search.
 pub(crate) const SWITCHES: &str = "Table Switches";
 pub(crate) const QUESTION: &str = "Question";
+/// The list of pages, where the arrows open the page above or below.
+pub(crate) const PAGES: &str = "Pages";
 pub(crate) use menu::MENU;
 pub(crate) use quick_view::QUICK;
 pub use quick_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
@@ -193,21 +203,16 @@ impl MainView {
                 this.filter(value, cx);
             }
         });
-        let (focus, table_focus) = (cx.focus_handle(), cx.focus_handle());
+        let focus = cx.focus_handle();
+        let stop = || cx.focus_handle().tab_index(0).tab_stop(true);
+        let (table_focus, pages_focus, devices_focus) = (stop(), stop(), stop());
+        let word_focus = std::array::from_fn(|_| stop());
         // The content of the first page has the keyboard: on Processes the table.
         window.focus(
-            if matches!(
-                started.page,
-                Page::Processes
-                    | Page::Startup
-                    | Page::Users
-                    | Page::Details
-                    | Page::Services
-                    | Page::LookBack
-            ) {
+            if stops::has_rows(started.page) {
                 &table_focus
             } else {
-                &focus
+                &pages_focus
             },
             cx,
         );
@@ -235,6 +240,12 @@ impl MainView {
             search,
             focus,
             table_focus,
+            pages_focus,
+            devices_focus,
+            word_focus,
+            page_scroll: gpui_kit::ScrollHandle::new(),
+            reveal: std::rc::Rc::default(),
+            _focus_lost: cx.on_focus_lost(window, Self::focus_lost),
             question_focus: cx.focus_handle(),
             menu: None,
             menu_focus: cx.focus_handle(),
@@ -357,6 +368,10 @@ impl Render for MainView {
             .on_action(cx.listener(Self::next_page))
             .on_action(cx.listener(Self::previous_page))
             .on_action(cx.listener(Self::cancel))
+            .on_action(cx.listener(Self::next_stop))
+            .on_action(cx.listener(Self::previous_stop))
+            .on_action(cx.listener(|this, _: &crate::PageUp, _, cx| this.scroll_page(-0.9, cx)))
+            .on_action(cx.listener(|this, _: &crate::PageDown, _, cx| this.scroll_page(0.9, cx)))
             .on_action(cx.listener(|this, _: &crate::Back, window, cx| {
                 if !this.leave_find(window, cx) {
                     this.leave_look_back(window, cx);
@@ -374,6 +389,7 @@ impl Render for MainView {
                     .child(self.pages(&palette, window, cx))
                     .child(
                         div()
+                            .relative()
                             .flex_1()
                             .h_full()
                             .overflow_hidden()
@@ -382,7 +398,21 @@ impl Render for MainView {
                             .border_l_1()
                             .border_color(palette.rule)
                             .rounded_tl(px(8.))
-                            .child(page),
+                            .capture_action(to_rows::<crate::Up>(cx))
+                            .capture_action(to_rows::<crate::Down>(cx))
+                            .capture_action(to_rows::<crate::First>(cx))
+                            .capture_action(to_rows::<crate::Last>(cx))
+                            .capture_action(to_rows::<crate::PageUp>(cx))
+                            .capture_action(to_rows::<crate::PageDown>(cx))
+                            .capture_action(to_rows::<crate::Open>(cx))
+                            .capture_action(to_rows::<crate::Shut>(cx))
+                            .child(stops::outside(&self.reveal))
+                            .child(page)
+                            .child(stops::reveal(&self.reveal, &self.page_scroll))
+                            .children(
+                                self.no_row_chosen()
+                                    .then(|| stops::frame(&self.table_focus, &palette)),
+                            ),
                     )
                     .children(self.stay_question(&palette, cx)),
             )
@@ -400,6 +430,16 @@ impl MainView {
     /// Opens a page that another program asked for, as if the user had chosen it in the list.
     pub fn go_to(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.open_page(page, window, cx);
+    }
+}
+
+/// Before a key moves the row: the rows get the keyboard.
+fn to_rows<A: gpui_kit::Action>(
+    cx: &Context<MainView>,
+) -> impl Fn(&A, &mut Window, &mut gpui_kit::App) + use<A> {
+    let view = cx.weak_entity();
+    move |_, window, cx| {
+        let _ = view.update(cx, |this, cx| this.focus_rows(window, cx));
     }
 }
 
@@ -478,6 +518,7 @@ mod quick_view;
 mod services;
 mod settings;
 mod startup_apps;
+mod stops;
 mod title_bar;
 mod tray;
 mod users;

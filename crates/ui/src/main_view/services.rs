@@ -4,6 +4,7 @@
 use super::{
     MainView,
     pages::{M, button},
+    stops::frame,
 };
 use crate::{
     services::{self, Cell, Columns, List, Row},
@@ -181,6 +182,7 @@ impl MainView {
         let shown = rows.clone();
         let view = cx.entity().downgrade();
         let colours = palette.clone();
+        let focus = self.table_focus.clone();
         let list =
             uniform_list("services", rows.len(), move |range, _, _| {
                 let palette = &colours;
@@ -201,6 +203,7 @@ impl MainView {
                             .h(px(ROW))
                             .pl(px(M))
                             .pr(px(R))
+                            .relative()
                             .when(row.selected, |row| row.bg(palette.raise))
                             .hover(|style| style.bg(palette.hover))
                             .child(
@@ -270,6 +273,7 @@ impl MainView {
                                     cx.notify();
                                 });
                             })
+                            .children(row.selected.then(|| frame(&focus, palette)))
                     })
                     .collect()
             })

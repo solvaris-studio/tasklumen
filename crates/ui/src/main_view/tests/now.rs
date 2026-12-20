@@ -12,7 +12,7 @@ use tasklumen_core::{
 use tasklumen_i18n::Texts;
 
 /// The page Now of a simulated PC after this many seconds.
-fn now_after(
+pub(super) fn now_after(
     story: Story,
     seconds: u64,
     cx: &mut TestAppContext,
@@ -33,7 +33,7 @@ fn click(what: &'static str, cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-fn state(source: &SimProbe) -> VerdictState {
+pub(super) fn state(source: &SimProbe) -> VerdictState {
     now::verdict(source.latest().as_deref()).state
 }
 

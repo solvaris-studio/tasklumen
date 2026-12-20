@@ -2,7 +2,7 @@
 //! Windows and those that do not, each with its switch. The switch of an entry of the user works at
 //! once, without a question: it can be turned back.
 
-use super::{MainView, pages::M, settings::switch};
+use super::{MainView, pages::M, settings::switch, stops::frame};
 use crate::{
     details::Cell,
     startup_apps::{self, Page as Shown, Row},
@@ -259,6 +259,7 @@ impl MainView {
                     .w_full()
                     .flex_1()
                     .overflow_y_scroll()
+                    .track_scroll(&self.page_scroll)
                     .children(rows),
             )
             .into_any_element()
@@ -333,6 +334,7 @@ impl MainView {
             .pl(px(M))
             .pr(px(R))
             .cursor_pointer()
+            .relative()
             .when(row.selected, |line| line.bg(palette.raise))
             .hover(|style| style.bg(palette.hover))
             .child(
@@ -374,6 +376,7 @@ impl MainView {
                 this.startup.selected = Some(key.clone());
                 cx.notify();
             }))
+            .children(row.selected.then(|| frame(&self.table_focus, palette)))
             .into_any_element()
     }
 

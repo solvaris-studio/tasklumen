@@ -4,6 +4,7 @@
 use super::{
     MainView,
     pages::{M, button},
+    stops::frame,
 };
 use crate::{
     details::Cell,
@@ -273,6 +274,7 @@ impl MainView {
                     .w_full()
                     .flex_1()
                     .overflow_y_scroll()
+                    .track_scroll(&self.page_scroll)
                     .children(rows),
             )
             .into_any_element()
@@ -377,6 +379,7 @@ impl MainView {
             .h(px(ROW))
             .pl(px(M - 24.))
             .pr(px(R))
+            .relative()
             .when(line.selected, |row| row.bg(palette.raise))
             .when(!child, |row| {
                 row.cursor_pointer().hover(|style| style.bg(palette.hover))
@@ -439,6 +442,7 @@ impl MainView {
                     this.choose_user(who, cx);
                 }))
             })
+            .children(line.selected.then(|| frame(&self.table_focus, palette)))
             .into_any_element()
     }
 
