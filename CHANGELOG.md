@@ -17,6 +17,8 @@ All notable changes are listed here. The format follows
   screen, opens the window again. Its menu also opens Windows Task Manager and quits, even if the window
   hangs. While Tasklumen stays in the tray, the history goes on.
 - Settings can start Tasklumen with Windows. It is off until you turn it on, and brings only the icon.
+- The first start says that a history is kept on this PC, and for how long, with a button that turns it
+  off. If you had a version before this one, you see it once too.
 
 ### Fixed
 
