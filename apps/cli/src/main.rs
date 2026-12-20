@@ -5,7 +5,11 @@ mod commands;
 #[cfg(windows)]
 mod doctor;
 #[cfg(windows)]
+mod files;
+#[cfg(windows)]
 mod history;
+#[cfg(windows)]
+mod mcp;
 #[cfg(windows)]
 mod measure;
 #[cfg(windows)]

@@ -49,10 +49,7 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
         output::print(&words).context("The answer could not be written")?;
         return Ok(ExitCode::SUCCESS);
     }
-    let answer = match measure::ask_the_app(object::INSTANCE) {
-        Some(answer) => answer,
-        None => measure::here().context("This PC could not be measured")?,
-    };
+    let answer = ask()?;
     let is_open = answer.verdict.state == VerdictState::Checking;
     let words = if options.json {
         json::of(&answer, &texts)?
@@ -67,6 +64,18 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// The answer as `--json` prints it.
+pub(crate) fn answer() -> anyhow::Result<String> {
+    Ok(json::of(&ask()?, &Texts::english())?)
+}
+
+fn ask() -> anyhow::Result<Answer> {
+    match measure::ask_the_app(object::INSTANCE) {
+        Some(answer) => Ok(answer),
+        None => measure::here().context("This PC could not be measured"),
+    }
 }
 
 #[cfg(test)]

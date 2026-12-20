@@ -1,42 +1,14 @@
 //! `tl history` beside a portable copy, with a file that the store of the app has written.
 #![cfg(windows)]
 
+mod past;
+
 use std::{
     fs,
     path::Path,
     process::{Command, Output},
-    time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tasklumen_core::{
-    history::HistorySink as _,
-    model::{Mono, ProbeSource as _},
-    rules::Frame,
-    sim::{SimProbe, Story},
-};
-use tasklumen_history::{PcFacts, SqliteStore};
 use tasklumen_ipc::names::file;
-
-const LONG: Duration = Duration::from_secs(60);
-
-/// Six minutes that end now, in which one app takes most of the processor.
-fn write(history: &Path) {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let source = SimProbe::new(Story::CpuHog, 7, now.as_secs() as i64 - 360);
-    let facts = PcFacts {
-        os_build: 26_100,
-        ram_mib: 32_768,
-        cpus: 16,
-    };
-    let mut store = SqliteStore::open(history, facts, false).unwrap();
-    let begins = source.begins().0;
-    for second in 0..=360 {
-        source.pump(Mono(begins + second * 1000));
-        let snapshot = source.latest().unwrap();
-        let verdict = snapshot.verdict.clone().unwrap();
-        store.push(&Frame::from(&*snapshot), &verdict);
-    }
-    assert!(store.close(LONG));
-}
 
 fn ask(program: &Path, words: &[&str]) -> Output {
     Command::new(program).args(words).output().unwrap()
@@ -49,7 +21,7 @@ fn it_reads_what_the_app_beside_it_has_written() {
     fs::copy(env!("CARGO_BIN_EXE_tl"), &program).unwrap();
     fs::write(folder.path().join(file::PORTABLE), b"").unwrap();
     let history = folder.path().join(file::HISTORY);
-    write(&history);
+    past::write(&history);
     let before = fs::read(&history).unwrap();
 
     let found = ask(&program, &["history", "--last", "1h"]);

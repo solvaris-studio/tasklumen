@@ -15,11 +15,17 @@ All notable changes are listed here. The format follows
 - `tl why --from` plays such a recording: what the rules of this version say about it, and when.
 - "Record one minute on this PC" does the same in the window. Now offers it when no reason is clear, the
   command palette always. The recording stays in the memory of the window until you save it.
+- `tl mcp` answers an AI assistant on this PC, over the Model Context Protocol: what slows the PC down, what
+  the apps use, and what was recorded before. It only reads. It is off until you allow it in Settings, with a
+  switch of its own for the history. [PRIVACY.md](PRIVACY.md) says what an assistant gets.
 
 ### Fixed
 
 - Setup could stop with an error if an update had been interrupted and files of both versions were missing, for
   example because an antivirus had removed them. Only a second start repaired it; now the first one does.
+- `tl history` of a portable copy without a history showed the history of an installed Tasklumen.
+- Started by a program that hands over only a few environment variables, Tasklumen and `tl` left a folder named
+  `%ProgramData%` where they ran. Windows Update made it, when it was asked whether a restart is due.
 
 ## [0.1.0-beta.5] - 2026-12-20
 

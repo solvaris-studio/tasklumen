@@ -10,6 +10,7 @@ pub use gpui_kit;
 
 mod app_history;
 mod assets;
+mod assistants;
 mod copy;
 mod details;
 mod find;
@@ -29,6 +30,7 @@ mod tray;
 mod users;
 
 pub use assets::Assets;
+pub use assistants::{Assistants, AssistantsControl, NoAssistants};
 pub use main_view::{Gate, MainView, Page, Started};
 pub use main_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
 pub use main_view::{Widget, WidgetSize, WidgetStarted};

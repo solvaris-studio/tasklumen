@@ -1,6 +1,7 @@
 //! Parts of Windows that answer through COM. The thread needs an [`super::Apartment`].
 
-use super::{OrWhy, text};
+use super::{OrWhy, startup::known_folder, text};
+use std::env;
 use tasklumen_core::model::Why;
 use windows::{
     Win32::{
@@ -10,16 +11,31 @@ use windows::{
             SecurityCenter::{IWSCProductList, WSC_SECURITY_PROVIDER, WSCProductList},
             UpdateAgent::{ISystemInformation, SystemInformation},
         },
+        UI::Shell::FOLDERID_ProgramData,
     },
     core::{GUID, Interface},
 };
 
 /// Whether an update waits for a restart.
 pub(crate) fn restart_pending() -> Result<bool, Why> {
+    name_program_data()?;
     let system: ISystemInformation = make(&SystemInformation)?;
     // SAFETY: COM is ready on this thread, because there is an object.
     let pending = unsafe { system.RebootRequired() }.or_why()?;
     Ok(pending.as_bool())
+}
+
+/// Windows Update keeps a file of its own below `%ProgramData%`. Where that variable is missing, it
+/// takes these letters for the name of a folder, and makes it wherever this program runs. Programs
+/// that start others with only a few variables are not rare: those of AI assistants do it.
+fn name_program_data() -> Result<(), Why> {
+    const NAME: &str = "ProgramData";
+    if env::var_os(NAME).is_none() {
+        let folder = known_folder(&FOLDERID_ProgramData)?;
+        // SAFETY: on Windows, a variable can be changed at any time and from every thread.
+        unsafe { env::set_var(NAME, folder) };
+    }
+    Ok(())
 }
 
 /// Where the programs are that registered themselves as protection of this kind. Some give a link

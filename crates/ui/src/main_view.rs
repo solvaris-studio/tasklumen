@@ -34,6 +34,8 @@ pub struct Started {
     pub tray: Arc<dyn crate::TrayControl>,
     /// How often the numbers change.
     pub speed: Arc<dyn crate::SpeedControl>,
+    /// What AI assistants may read.
+    pub assistants: Arc<dyn crate::AssistantsControl>,
 }
 
 /// Why the start is settled.
@@ -94,6 +96,8 @@ pub struct MainView {
     /// window keeps its picture.
     recent: crate::performance::Recent,
     speeds: Arc<dyn crate::SpeedControl>,
+    /// Only Settings looks at it.
+    assistants: Arc<dyn crate::AssistantsControl>,
     /// The numbers stand still until the user goes on or the window closes.
     paused: bool,
     /// The speed that the source was told.
@@ -278,6 +282,7 @@ impl MainView {
             scroll: UniformListScrollHandle::new(),
             recent,
             speeds: started.speed,
+            assistants: started.assistants,
             paused: false,
             told_speed: None,
             held: None,

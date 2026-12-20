@@ -4,10 +4,9 @@
 mod json;
 mod text;
 
-use crate::output;
+use crate::{files, output};
 use anyhow::{Context, bail};
 use std::{
-    path::PathBuf,
     process::ExitCode,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -16,10 +15,7 @@ use tasklumen_core::history::{
 };
 use tasklumen_history::{SqliteReader, StoreError};
 use tasklumen_i18n::Texts;
-use tasklumen_ipc::{
-    names::{PRODUCT, file},
-    win::folders,
-};
+use tasklumen_ipc::names::file;
 
 pub(crate) struct Options {
     pub(crate) last: Last,
@@ -45,6 +41,9 @@ pub(crate) struct Last {
 }
 
 impl Last {
+    /// What is asked for if nobody says anything.
+    pub(crate) const DAY: Self = Self::ALL[1];
+
     pub(crate) const ALL: [Self; 4] = [
         Self {
             name: "1h",
@@ -175,40 +174,57 @@ fn last_until(last: Last, now: i64) -> TimeRange {
 }
 
 pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let now = now.unwrap_or(Duration::ZERO).as_secs();
-    let now = i64::try_from(now).context("The clock of this PC is wrong")?;
-    let utc_offset_s = tasklumen_probe::utc_offset();
     let texts = Texts::english();
-    let store = open()?;
     let Options { last, metric, json } = *options;
-    let words = if let Some(metric) = metric {
-        let step_s = if json { last.point_s } else { last.line_s };
-        let reading = Reading::new(&store, metric, last, step_s, now, utc_offset_s);
-        drop(store);
-        if json {
-            json::reading(&reading)?
-        } else {
-            text::reading(&reading, &texts)
-        }
-    } else {
-        let seen = store.look_back(last_until(last, now));
-        let since = store.recorded_since();
-        let past = Past::new(&store, last, now, utc_offset_s, seen, since);
-        // Nobody can delete the file while it is open.
-        drop(store);
-        if json {
-            json::past(&past, &texts)?
-        } else {
-            text::past(&past, &texts, output::width())
-        }
+    let words = match look(last, metric, if json { last.point_s } else { last.line_s })? {
+        Seen::Past(past) if json => json::past(&past, &texts)?,
+        Seen::Past(past) => text::past(&past, &texts, output::width()),
+        Seen::Reading(reading) if json => json::reading(&reading)?,
+        Seen::Reading(reading) => text::reading(&reading, &texts),
     };
     output::print(&words).context("The answer could not be written")?;
     Ok(ExitCode::SUCCESS)
 }
 
+/// The answer as `--json` prints it, with as few points as the table for people has lines.
+pub(crate) fn answer(last: Last, metric: Option<Metric>) -> anyhow::Result<String> {
+    Ok(match look(last, metric, last.line_s)? {
+        Seen::Past(past) => json::past(&past, &Texts::english())?,
+        Seen::Reading(reading) => json::reading(&reading)?,
+    })
+}
+
+enum Seen {
+    Past(Past),
+    Reading(Reading),
+}
+
+/// Nobody can delete the file while it is open, so it is closed before anything is written.
+fn look(last: Last, metric: Option<Metric>, step_s: i64) -> anyhow::Result<Seen> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or(Duration::ZERO).as_secs();
+    let now = i64::try_from(now).context("The clock of this PC is wrong")?;
+    let utc_offset_s = tasklumen_probe::utc_offset();
+    let store = open()?;
+    Ok(if let Some(metric) = metric {
+        Seen::Reading(Reading::new(
+            &store,
+            metric,
+            last,
+            step_s,
+            now,
+            utc_offset_s,
+        ))
+    } else {
+        let seen = store.look_back(last_until(last, now));
+        let since = store.recorded_since();
+        Seen::Past(Past::new(&store, last, now, utc_offset_s, seen, since))
+    })
+}
+
 fn open() -> anyhow::Result<SqliteReader> {
-    let file = file().context("Windows did not say where programs keep their data")?;
+    let file =
+        files::find(file::HISTORY).context("Windows did not say where programs keep their data")?;
     match SqliteReader::open(&file) {
         Err(StoreError::NoFile) => bail!(
             "There is no history on this PC. Tasklumen keeps one while it runs, unless it is turned \
@@ -216,18 +232,6 @@ fn open() -> anyhow::Result<SqliteReader> {
         ),
         store => store.context("The history could not be read"),
     }
-}
-
-/// Where the app of this copy writes: beside a portable copy, if it could write there, and else in
-/// the folder for the data of programs.
-fn file() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok();
-    let beside = program.as_deref().and_then(folders::portable);
-    let beside = beside.map(|folder| folder.join(file::HISTORY));
-    beside.filter(|file| file.is_file()).or_else(|| {
-        let folder = folders::local_app_data().ok()?;
-        Some(folder.join(PRODUCT).join(file::HISTORY))
-    })
 }
 
 #[cfg(test)]

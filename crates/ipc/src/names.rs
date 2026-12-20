@@ -33,6 +33,8 @@ pub mod file {
     pub const PORTABLE: &str = "tasklumen.portable";
     /// The history, in the folder for the files of the user.
     pub const HISTORY: &str = "history.db";
+    /// What the user chose, beside the history.
+    pub const SETTINGS: &str = "settings.json";
     /// Windows' own Task Manager, in System32.
     pub const TASK_MANAGER: &str = "Taskmgr.exe";
 }
