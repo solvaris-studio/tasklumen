@@ -165,6 +165,8 @@ impl MainView {
             self.answer_stay(Some(true), window, cx);
         } else if self.history_ask.is_some() {
             self.answer_about_history(false, window, cx);
+        } else if self.replacement_ask {
+            self.answer_replacement(false, window, cx);
         } else if let Some(target) = self.question.take() {
             if target.closable {
                 self.ask_to_close(&target);
@@ -184,6 +186,8 @@ impl MainView {
             self.answer_stay(None, window, cx);
         } else if self.history_ask.is_some() {
             self.answer_about_history(false, window, cx);
+        } else if self.replacement_ask {
+            self.answer_replacement(false, window, cx);
         } else if self.question.take().is_some() {
             window.focus(&self.table_focus, cx);
             cx.notify();

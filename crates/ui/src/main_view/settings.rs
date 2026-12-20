@@ -1,5 +1,6 @@
 //! The page Settings (`system-surfaces.md` 2.3): one column, groups with a name, and rows with
-//! their control on the end side. So far the groups Window, Tray, History and AI assistants.
+//! their control on the end side. So far the groups Window, Tray, History, AI assistants and Task
+//! Manager.
 
 use super::{
     MainView,
@@ -7,7 +8,7 @@ use super::{
     stops::Stop as _,
 };
 use crate::{
-    Assistants, TrayControl, assistants, copy,
+    Assistants, TrayControl, assistants, copy, replacement,
     settings::{self, Ask, Copying, Pause, Picking, Row},
     theme::{Palette, Tokens, TypeRole},
 };
@@ -397,13 +398,15 @@ impl MainView {
                         h_flex().gap(px(8.)).children(deletes).into_any_element(),
                         palette,
                     ))
-                    .children(self.assistants_group(palette, cx)),
+                    .children(self.assistants_group(palette, cx))
+                    .children(self.task_manager_group(palette, window, cx)),
             );
         div()
             .relative()
             .size_full()
             .child(column)
             .children(self.history_question(palette, cx))
+            .children(self.replacement_question(palette, cx))
             .into_any_element()
     }
 
@@ -513,6 +516,109 @@ impl MainView {
             .into_iter()
             .chain(second)
             .collect()
+    }
+
+    /// The group Task Manager: the switch that lets Windows open Tasklumen in place of its Task
+    /// Manager, and the way to the one of Windows. Each visit reads again what Windows opens.
+    fn task_manager_group(
+        &self,
+        palette: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [AnyElement; 3] {
+        if !self.replacement_looked.replace(true) {
+            let control = self.replacement.clone();
+            window.on_next_frame(move |_, _| control.look());
+        }
+        let body = Tokens::get().role("body");
+        let group = replacement::group(&self.replacement.now(), &self.texts);
+        const SWITCH: &str = "settings-instead";
+        let instead = if group.usable {
+            let on = group.on;
+            switch(on, palette)
+                .id(SWITCH)
+                .debug_selector(|| SWITCH.into())
+                .cursor_pointer()
+                .stop(palette)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    // Turning it off needs no question: Windows asks for an administrator anyway.
+                    if on {
+                        this.replacement.set(false);
+                        cx.notify();
+                    } else {
+                        this.ask_replacement(window, cx);
+                    }
+                }))
+                .into_any_element()
+        } else {
+            // Grey, like a button that cannot be pressed.
+            switch(group.on, palette)
+                .bg(palette.rule)
+                .id(SWITCH)
+                .debug_selector(|| SWITCH.into())
+                .into_any_element()
+        };
+        let open = button("settings-own-open", group.open, true, false, palette)
+            .on_click(cx.listener(|this, _, _, _| this.replacement.open_task_manager()));
+        [
+            words(body)
+                .font_weight(body.strong)
+                .mt(px(32.))
+                .mb(px(2.))
+                .child(group.title)
+                .into_any_element(),
+            row(&group.instead, true, instead, palette).into_any_element(),
+            row(&group.own, false, open.into_any_element(), palette).into_any_element(),
+        ]
+    }
+
+    /// Opens the question before Tasklumen takes the place of Windows Task Manager.
+    pub(super) fn ask_replacement(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replacement_ask = true;
+        window.focus(&self.question_focus, cx);
+        cx.notify();
+    }
+
+    /// Closes it. `go`: setup is to turn it on.
+    pub(super) fn answer_replacement(
+        &mut self,
+        go: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !std::mem::take(&mut self.replacement_ask) {
+            return;
+        }
+        if go {
+            self.replacement.set(true);
+        }
+        window.focus(self.rest(), cx);
+        cx.notify();
+    }
+
+    /// The text of `distribution.md` 6.3. "Cancel" comes first and is the main button, so that
+    /// Enter changes nothing.
+    pub(super) fn replacement_question(
+        &self,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.replacement_ask {
+            return None;
+        }
+        let question = replacement::question(&self.replacement.now(), &self.texts);
+        let cancel = button("instead-cancel", question.cancel, true, true, palette)
+            .h(px(36.))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.answer_replacement(false, window, cx);
+            }));
+        let go = button("instead-go", question.go, true, false, palette)
+            .h(px(36.))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.answer_replacement(true, window, cx);
+            }));
+        let buttons = h_flex().gap(px(8.)).pt(px(24.)).child(cancel).child(go);
+        Some(self.question_card(question.title, question.text, buttons, palette, cx))
     }
 
     /// Pauses the history for an hour or until tomorrow, or lets it go on. Look back and the last

@@ -96,6 +96,10 @@ impl MainView {
         if self.page == Page::Ports {
             self.forget_find();
         }
+        if page == Page::Settings && self.page != Page::Settings {
+            // Another program may have changed it meanwhile.
+            self.replacement_looked.set(false);
+        }
         if self.page == Page::Now && page != Page::Now && self.told == super::first_run::Told::Now {
             self.told = super::first_run::Told::Before;
         }
@@ -718,7 +722,11 @@ impl MainView {
 
     /// A question is open, which has to be answered first.
     pub(super) fn asks(&self) -> bool {
-        self.question.is_some() || self.history_ask.is_some() || self.stay_ask || self.admin_asks()
+        self.question.is_some()
+            || self.history_ask.is_some()
+            || self.stay_ask
+            || self.replacement_ask
+            || self.admin_asks()
     }
 
     /// The card of every question, over what it lies on: one sentence, one reason, its buttons.
