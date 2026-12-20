@@ -40,7 +40,7 @@ roadmap: there is no separate project board.
 3. **An install for one user**, without an administrator. Done: setup offers it, and the copy removes
    itself in Settings > Apps.
 4. **The optional service** for data that needs administrator rights, and the replacement of
-   Ctrl+Shift+Esc. Both are off until you turn them on.
+   Ctrl+Shift+Esc. Both are off until you turn them on. Done: the switch for Ctrl+Shift+Esc in Settings.
 5. **Updates** that install themselves, signed with our own key.
 6. **Languages and accessibility.** Nine languages, keyboard, screen reader. High contrast and themes.
 7. **1.0**, then winget and a code signature.

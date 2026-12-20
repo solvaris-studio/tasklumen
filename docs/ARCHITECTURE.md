@@ -139,3 +139,9 @@ service checks, and the window shows it before a second click carries it out, un
 starts or one app is switched: both can be turned back. From the request for an approval until it ends, the connection stays open, also while Tasklumen is
 only in the tray. A shield in the title bar, and a line and an entry in the menu of the icon, show it and
 give it up.
+
+**Ctrl+Shift+Esc opens Tasklumen** only after setup has set one registry value of Windows, which names the
+launcher, and two scheduled tasks that remove it again if the launcher cannot run. Only setup writes it.
+The switch in Settings first looks for what setup would refuse and a normal user can see, so that nobody
+approves for nothing, then starts setup, which asks Windows for an administrator. While the value is ours,
+every way of this app to Windows Task Manager goes through the launcher, which knows the way past it.

@@ -18,6 +18,11 @@ All notable changes are listed here. The format follows
 - Setup can install Tasklumen only for you, without an administrator. That copy removes itself in
   Settings > Apps: it asks whether your settings and the history go too, lets its open window save and
   end first, and changes nothing while another program uses one of its files.
+- Settings has a group Task Manager. In the copy that setup installed, its switch lets Ctrl+Shift+Esc and
+  the taskbar open Tasklumen in place of Windows Task Manager. It asks first: Ctrl+Alt+Esc changes nothing
+  in Windows, some security programs remove the change, and Settings > Apps takes it back without
+  Tasklumen. Then Windows asks for an administrator. Its other row opens Windows Task Manager itself.
+
 ## [0.1.0-beta.6] - 2026-12-20
 
 The sixth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
