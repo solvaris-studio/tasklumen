@@ -1,8 +1,8 @@
 //! What the page Startup apps shows (`system-pages.md` 2.2): the apps that start with Windows, then
 //! those that do not. The list is asked for when the page opens, so a row moves to the other group
-//! only when the page is opened again.
+//! only when the page is opened again, also one that was switched here.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 use tasklumen_core::model::{
     Answer, Found, Impact, Refused, RequestId, Sig, StartupItem, StartupSource,
 };
@@ -18,6 +18,17 @@ pub(crate) struct Asked {
     pub(crate) items: Option<Result<Vec<StartupItem>, Refused>>,
     /// The selected row, by [`key`].
     pub(crate) selected: Option<Arc<str>>,
+    /// What was switched since the page opened, by [`key`].
+    pub(crate) switched: BTreeMap<Arc<str>, Switched>,
+    /// Why the last switch did not work.
+    pub(crate) note: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Switched {
+    /// The group that its row stays in.
+    started: bool,
+    on: bool,
 }
 
 impl Asked {
@@ -30,6 +41,63 @@ impl Asked {
             Found::Startup(items) => items,
             _ => Vec::new(),
         }));
+    }
+
+    /// The page opens again: what was switched goes to its group.
+    pub(crate) fn settle(&mut self) {
+        let switched = std::mem::take(&mut self.switched);
+        self.note = None;
+        if let Some(Ok(items)) = &mut self.items {
+            for item in items {
+                if let Some(change) = switched.get(&key(item)) {
+                    item.enabled = Sig::Value(change.on);
+                }
+            }
+        }
+    }
+
+    /// Whether it starts with Windows now. `None`: Windows did not say.
+    fn is_on(&self, item: &StartupItem) -> Option<bool> {
+        let change = self.switched.get(&key(item));
+        change.map_or(item.enabled.value().copied(), |change| Some(change.on))
+    }
+
+    /// The entry with this key and what a click on its switch asks for, if it can be switched.
+    pub(crate) fn turn(&self, wanted: &str) -> Option<(&StartupItem, bool)> {
+        let items = self.items.as_ref()?.as_ref().ok()?;
+        let item = items.iter().find(|item| *key(item) == *wanted)?;
+        if locked(item).is_some() {
+            return None;
+        }
+        Some((item, !self.is_on(item)?))
+    }
+
+    /// Why the switch of the entry with this key cannot be used.
+    pub(crate) fn why_locked(&self, wanted: &str, texts: &Texts) -> Option<String> {
+        let items = self.items.as_ref()?.as_ref().ok()?;
+        let item = items.iter().find(|item| *key(item) == *wanted)?;
+        locked(item).map(|why| text(texts, why))
+    }
+
+    /// Windows has switched it.
+    pub(crate) fn has_switched(&mut self, key: Arc<str>, on: bool) {
+        self.note = None;
+        let change = self
+            .switched
+            .entry(key)
+            .or_insert(Switched { started: !on, on });
+        change.on = on;
+    }
+}
+
+/// Why the switch of this entry cannot be used, by its text.
+fn locked(item: &StartupItem) -> Option<&'static str> {
+    match item.source {
+        StartupSource::Package => Some("startup-in-settings"),
+        StartupSource::ScheduledTask => Some("startup-is-task"),
+        _ if item.needs_admin || !item.source.is_of_the_user() => Some("startup-admin"),
+        _ if item.enabled.value().is_none() => Some("startup-unknown"),
+        _ => None,
     }
 }
 
@@ -48,8 +116,8 @@ pub(crate) struct Row {
     pub(crate) publisher: Cell,
     /// `None`: Windows did not say.
     pub(crate) on: Option<bool>,
-    /// Only an administrator can switch it.
-    pub(crate) shield: bool,
+    /// Why its switch cannot be used here.
+    pub(crate) locked: Option<String>,
     pub(crate) selected: bool,
 }
 
@@ -96,10 +164,10 @@ fn weight(item: &StartupItem) -> u8 {
     }
 }
 
-fn row(item: &StartupItem, selected: Option<&str>, texts: &Texts) -> Row {
+fn row(asked: &Asked, item: &StartupItem, texts: &Texts) -> Row {
     let key = key(item);
     Row {
-        selected: selected == Some(&*key),
+        selected: asked.selected.as_ref() == Some(&key),
         key,
         name: item.name.to_string(),
         kind: match item.source {
@@ -125,8 +193,8 @@ fn row(item: &StartupItem, selected: Option<&str>, texts: &Texts) -> Row {
             Sig::Value(publisher) => Cell::value(publisher.to_string(), false),
             Sig::Unavailable(why) => missing(texts, "startup-no-publisher", *why),
         },
-        on: item.enabled.value().copied(),
-        shield: item.needs_admin,
+        on: asked.is_on(item),
+        locked: locked(item).map(|why| text(texts, why)),
     }
 }
 
@@ -141,11 +209,15 @@ pub(crate) fn page(asked: &Asked, texts: &Texts) -> Page {
     }
     let mut sorted: Vec<&StartupItem> = items.iter().collect();
     sorted.sort_by_cached_key(|item| (weight(item), item.name.to_lowercase()));
-    let selected = asked.selected.as_deref();
-    let (on, off): (Vec<&StartupItem>, Vec<&StartupItem>) = sorted
-        .into_iter()
-        .partition(|item| item.enabled.value() != Some(&false));
-    let starting = on.len();
+    let starting = items.iter().filter(|item| asked.is_on(item) != Some(false));
+    let starting = starting.count();
+    let (on, off): (Vec<&StartupItem>, Vec<&StartupItem>) =
+        sorted
+            .into_iter()
+            .partition(|item| match asked.switched.get(&key(item)) {
+                Some(change) => change.started,
+                None => item.enabled.value() != Some(&false),
+            });
     let groups = [("startup-on", on), ("startup-off", off)]
         .into_iter()
         .filter(|(_, items)| !items.is_empty())
@@ -153,7 +225,7 @@ pub(crate) fn page(asked: &Asked, texts: &Texts) -> Page {
             title: text(texts, title),
             rows: items
                 .into_iter()
-                .map(|item| row(item, selected, texts))
+                .map(|item| row(asked, item, texts))
                 .collect(),
         })
         .collect();

@@ -131,16 +131,14 @@ pub(super) fn segment(
     }
 }
 
-/// A switch without a word beside it: the name of its row says what it switches.
-fn switch(on: bool, palette: &Palette) -> gpui_kit::Stateful<gpui_kit::Div> {
+/// The switch itself (`system-surfaces.md` 1.4), without a word beside it.
+pub(super) fn switch(on: bool, palette: &Palette) -> gpui_kit::Div {
     h_flex()
-        .id("settings-keep")
         .w(px(40.))
         .h(px(20.))
         .flex_none()
         .rounded(px(10.))
         .px(px(4.))
-        .cursor_pointer()
         .bg(if on { palette.accent } else { palette.ink_2 })
         .when(on, |track| track.justify_end())
         .when(!on, |track| track.justify_start())
@@ -168,7 +166,11 @@ impl MainView {
         let list = super::pages::list_width(window);
         let width = (f32::from(window.viewport_size().width) - list - M - R).clamp(240., COLUMN);
 
-        let keep = switch(group.on, palette).on_click(cx.listener(move |this, _, window, cx| {
+        // The name of its row says what it switches.
+        let keep = switch(group.on, palette)
+            .id("settings-keep")
+            .cursor_pointer();
+        let keep = keep.on_click(cx.listener(move |this, _, window, cx| {
             if this.history.state().keep {
                 this.ask_about_history(Ask::TurnOff, window, cx);
             } else {

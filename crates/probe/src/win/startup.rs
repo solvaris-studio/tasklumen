@@ -19,6 +19,12 @@ use windows::{
     core::{BSTR, GUID, Interface, PCWSTR, PWSTR, Result},
 };
 
+/// Below the key of the user or of the PC: what starts when somebody signs in.
+pub(crate) const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+/// Beside it: whether each of them counts. It has a key for each place.
+pub(crate) const APPROVED: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+
 /// Where a link on the desktop or in the start menu leads to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Shortcut {

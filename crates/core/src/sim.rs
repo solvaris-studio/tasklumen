@@ -30,7 +30,7 @@ use crate::{
     history::{HistorySink, MemStore, Past, UserMark},
     model::{
         Actions, Answer, Consumer, Demand, Mono, ProbeSource, ProcId, Query, Refused, RequestId,
-        Requests, Snapshot, Speed, Statics, Subscribers,
+        Requests, Snapshot, Speed, StartupSource, Statics, Subscribers,
     },
     rules::Frame,
 };
@@ -184,6 +184,16 @@ impl Actions for SimProbe {
     /// The simulated PC has no files to show.
     fn show_file(&self, _path: &str) -> Result<(), Refused> {
         Ok(())
+    }
+
+    fn switch_startup(&self, source: StartupSource, entry: &str, on: bool) -> Result<(), Refused> {
+        if !source.is_of_the_user() {
+            return Err(Refused::AccessDenied);
+        }
+        match &mut self.lock().play {
+            Some(play) => answers::switch_startup(&mut play.world, source, entry, on),
+            None => Err(Refused::NotFound),
+        }
     }
 
     fn user_marked(&self, what: UserMark) {

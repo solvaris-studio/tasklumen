@@ -1,7 +1,8 @@
 //! The page Startup apps (`system-pages.md` 2.2): a title, the head, then the apps that start with
-//! Windows and those that do not, each with its switch.
+//! Windows and those that do not, each with its switch. The switch of an entry of the user works at
+//! once, without a question: it can be turned back.
 
-use super::{MainView, pages::M};
+use super::{MainView, pages::M, settings::switch};
 use crate::{
     details::Cell,
     startup_apps::{self, Page as Shown, Row},
@@ -15,7 +16,9 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use tasklumen_core::model::{Consumer, Query};
+use std::sync::Arc;
+use tasklumen_core::model::{Consumer, Query, Refused};
+use tasklumen_i18n::Value;
 
 const R: f32 = 40.;
 const ROW: f32 = 32.;
@@ -72,6 +75,7 @@ impl MainView {
         if let Some(id) = self.startup.id.take() {
             self.source.cancel(id);
         }
+        self.startup.settle();
         self.startup.id = Some(self.source.request(Consumer::Window, Query::StartupItems));
     }
 
@@ -82,6 +86,28 @@ impl MainView {
         {
             self.startup.take(answer);
         }
+    }
+
+    /// Switches whether Windows starts this entry, if it can be switched here.
+    fn turn_startup(&mut self, key: Arc<str>, cx: &mut Context<Self>) {
+        let Some((item, on)) = self.startup.turn(&key) else {
+            // The keyboard does not see the tooltip of the switch.
+            self.startup.note = self.startup.why_locked(&key, &self.texts);
+            cx.notify();
+            return;
+        };
+        match self.actions.switch_startup(item.source, &item.entry, on) {
+            Ok(()) => self.startup.has_switched(key, on),
+            Err(why) => {
+                let app = Value::Text(item.name.to_string());
+                let text = match why {
+                    Refused::NotFound => "startup-gone",
+                    _ => "startup-refused",
+                };
+                self.startup.note = self.texts.text(text, &[("app", app)]);
+            }
+        }
+        cx.notify();
     }
 
     pub(super) fn startup_page(
@@ -102,8 +128,13 @@ impl MainView {
             .relative()
             .size_full()
             .items_start()
-            .key_context(super::TABLE)
+            .key_context(super::SWITCHES)
             .track_focus(&self.table_focus)
+            .on_action(cx.listener(|this, _: &crate::Switch, _, cx| {
+                if let Some(key) = this.startup.selected.clone() {
+                    this.turn_startup(key, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &crate::Up, _, cx| this.step_startup(-1, cx)))
             .on_action(cx.listener(|this, _: &crate::Down, _, cx| this.step_startup(1, cx)))
             .on_action(cx.listener(|this, _: &crate::First, _, cx| {
@@ -183,6 +214,7 @@ impl MainView {
             rows.push(
                 h_flex()
                     .w_full()
+                    .flex_none()
                     .h(px(48.))
                     .pt(px(12.))
                     .pl(px(M))
@@ -206,7 +238,20 @@ impl MainView {
             }
         }
 
-        page.child(heading(heading_text))
+        // In the room below the title: the rows stay where they are, also under a second click.
+        let note = self.startup.note.clone().map(|note| {
+            words(small)
+                .absolute()
+                .left(px(M))
+                .right(px(R))
+                .bottom(px(2.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_color(palette.ink_2)
+                .child(note)
+        });
+        page.child(heading(heading_text).relative().children(note))
             .child(heads)
             .child(
                 v_flex()
@@ -233,47 +278,57 @@ impl MainView {
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         let key = row.key.clone();
         let off = row.on == Some(false);
-        // The switch shows the state. Switching comes later, so it is drawn off and says why.
-        let mut why = word("startup-later");
-        if row.shield {
-            why = format!("{why} {}", word("startup-admin"));
-        }
         let on = row.on == Some(true);
-        let switch = h_flex()
+        let track = if row.locked.is_none() {
+            switch(on, palette)
+        } else {
+            // It shows the state, and the tooltip says why it cannot be used.
+            h_flex()
+                .w(px(40.))
+                .h(px(20.))
+                .flex_none()
+                .rounded(px(10.))
+                .px(px(4.))
+                .when(on, |track| track.justify_end().bg(palette.ink_off))
+                .when(!on, |track| {
+                    track
+                        .justify_start()
+                        .border_1()
+                        .border_color(palette.ink_off)
+                })
+                .child(div().size(px(12.)).rounded(px(6.)).bg(if on {
+                    palette.layer
+                } else {
+                    palette.ink_off
+                }))
+        };
+        let face = h_flex()
             .id(("startup-switch", at))
+            .debug_selector(|| format!("startup-switch-{}", row.name))
             .w(px(STARTS))
             .flex_none()
             .pl(px(16.))
             .gap(px(10.))
-            .child(
-                h_flex()
-                    .w(px(40.))
-                    .h(px(20.))
-                    .flex_none()
-                    .rounded(px(10.))
-                    .px(px(4.))
-                    .when(on, |track| track.justify_end().bg(palette.ink_off))
-                    .when(!on, |track| {
-                        track
-                            .justify_start()
-                            .border_1()
-                            .border_color(palette.ink_off)
-                    })
-                    .child(div().size(px(12.)).rounded(px(6.)).bg(if on {
-                        palette.layer
-                    } else {
-                        palette.ink_off
-                    })),
-            )
+            .child(track)
             .child(words(body).text_color(palette.ink_2).child(match row.on {
                 Some(true) => word("startup-is-on"),
                 Some(false) => word("startup-is-off"),
                 None => crate::now::MISSING.to_owned(),
-            }))
-            .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx));
+            }));
+        let switch = match row.locked.clone() {
+            Some(why) => {
+                face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            }
+            None => {
+                let key = key.clone();
+                // The click also reaches the row, which becomes the selected one.
+                face.on_click(cx.listener(move |this, _, _, cx| this.turn_startup(key.clone(), cx)))
+            }
+        };
         h_flex()
             .id(("startup-row", at))
             .w_full()
+            .flex_none()
             .h(px(ROW))
             .pl(px(M))
             .pr(px(R))

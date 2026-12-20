@@ -1,6 +1,10 @@
 //! What the window does to other programs after a click of the user (`system.md` 10.2). It runs
 //! with the rights of the user, so Windows refuses what belongs to others or to Windows itself.
 
+mod startup;
+
+pub(crate) use startup::switch_startup;
+
 use crate::win::{Process, desktop::Window, own_process, refused, windows_folder};
 use std::{os::windows::process::CommandExt as _, path::Path, process::Command};
 use tasklumen_core::model::{ProcId, Refused};

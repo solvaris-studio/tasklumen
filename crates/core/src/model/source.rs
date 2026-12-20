@@ -2,7 +2,7 @@
 
 use super::{
     Answer, Column, ColumnSet, DiskId, GpuId, GroupId, Mono, NicId, ProcId, Query, Refused,
-    RequestId, SignalSet, Snapshot, Statics,
+    RequestId, SignalSet, Snapshot, StartupSource, Statics,
 };
 use crate::history::UserMark;
 use serde::{Deserialize, Serialize};
@@ -55,6 +55,10 @@ pub trait Actions: Send + Sync {
 
     /// Opens File Explorer in the folder of this file, with the file selected.
     fn show_file(&self, path: &str) -> Result<(), Refused>;
+
+    /// Switches whether Windows starts this entry when the user signs in. The entry itself stays. Only
+    /// for those of [`StartupSource::is_of_the_user`].
+    fn switch_startup(&self, source: StartupSource, entry: &str, on: bool) -> Result<(), Refused>;
 
     /// What the user did with the sentence on the page Now: the rules and the history take it in.
     fn user_marked(&self, what: UserMark);

@@ -16,7 +16,7 @@ use tasklumen_core::{
     history::UserMark,
     model::{
         Actions, Answer, Consumer, Demand, ProbeSource, ProcId, Query, Refused, RequestId,
-        ServiceLink, Snapshot, Speed, Statics, Surface,
+        ServiceLink, Snapshot, Speed, StartupSource, Statics, Surface,
         raw::{RawExtra, RawTick, Reading},
     },
 };
@@ -37,6 +37,10 @@ impl Actions for LiveProbe {
 
     fn show_file(&self, path: &str) -> Result<(), Refused> {
         act::show_file(path)
+    }
+
+    fn switch_startup(&self, source: StartupSource, entry: &str, on: bool) -> Result<(), Refused> {
+        act::switch_startup(source, entry, on)
     }
 
     fn user_marked(&self, what: UserMark) {
