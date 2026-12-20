@@ -107,6 +107,7 @@ impl MainView {
         if let Page::Performance(view) = page {
             self.last_perf = view;
         }
+        self.held_needs_a_page();
         self.demand();
     }
 
@@ -165,11 +166,11 @@ impl MainView {
             _ => ColumnSet::EMPTY,
         };
         let rows = match self.page {
-            Page::Processes => processes::shown(self.source.latest().as_deref(), &self.table)
+            Page::Processes => processes::shown(self.latest().as_deref(), &self.table)
                 .into_iter()
                 .collect(),
             Page::Details => crate::details::shown(
-                self.source.latest().as_deref(),
+                self.latest().as_deref(),
                 &self.details,
                 &self.table.filter,
                 self.details_top,
@@ -763,6 +764,7 @@ impl MainView {
             Ok(()) => self.texts.text("now-asked", &[("app", app)]),
             Err(_) => self.texts.text("processes-ask-none", &[]),
         };
+        self.show_what_follows();
     }
 
     pub(super) fn end(&mut self, target: &processes::Target) {
@@ -783,6 +785,7 @@ impl MainView {
         if failed == 0 {
             self.select(None);
         }
+        self.show_what_follows();
     }
 
     /// Selects a row, or none. The probe reads the program file of the selected one.
@@ -805,7 +808,7 @@ impl MainView {
             self.show(Page::Processes);
         }
         if let Some(selected) = self.table.selected {
-            let snapshot = self.source.latest();
+            let snapshot = self.latest();
             let shown = processes::table(snapshot.as_deref(), &self.table, &self.texts)
                 .is_some_and(|table| table.rows.iter().any(|row| row.id == Some(selected)));
             if !shown {

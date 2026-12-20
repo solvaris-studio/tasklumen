@@ -97,6 +97,10 @@ impl Situation {
 pub(crate) struct Wishes {
     pub(crate) demands: Vec<(Consumer, Demand)>,
     pub(crate) speed: Speed,
+    /// When a page opened last. See [`Speed::at`].
+    pub(crate) page_opened: Option<Mono>,
+    /// When the user asked for new numbers last.
+    pub(crate) asked: Option<Mono>,
     /// This window opens since this moment. Until it says what it shows, it counts as visible.
     pub(crate) opening: Option<(Consumer, Mono)>,
     /// The start is over, so that the rest of the probe can begin.
@@ -109,6 +113,8 @@ pub(crate) struct Orders {
     pub(crate) table: Timetable,
     /// What was read before this moment says nothing any more, because the PC slept.
     pub(crate) awake_since: Mono,
+    /// The user asked for new numbers at this moment, so everything is read that is not new.
+    pub(crate) asked: Option<Mono>,
     /// The pages on the screen.
     pub(crate) pages: SmallVec<[Page; 4]>,
     /// The processes on the screen, and the columns that are shown of them.
@@ -208,6 +214,8 @@ impl Shared {
             wishes: Mutex::new(Wishes {
                 demands: Vec::new(),
                 speed,
+                page_opened: None,
+                asked: None,
                 opening: None,
                 settled: None,
             }),
@@ -215,6 +223,7 @@ impl Shared {
             orders: Mutex::new(Arc::new(Orders {
                 table: Timetable::at_start(now),
                 awake_since: Mono(0),
+                asked: None,
                 pages: SmallVec::new(),
                 rows: Vec::new(),
                 columns: ColumnSet::EMPTY,

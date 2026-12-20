@@ -161,6 +161,7 @@ impl MainView {
             window.focus(&self.table_focus, cx);
         }
         self.find = Asked::new(what);
+        self.show_what_follows();
         self.demand();
         self.take_find();
         cx.notify();
@@ -172,7 +173,7 @@ impl MainView {
         if self.page != Page::Ports {
             return;
         }
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         if let What::Path(search) = &mut self.find.what
             && let Some(id) = search.id
             && let Some(answer) = self.source.take(id)
@@ -272,7 +273,7 @@ impl MainView {
     }
 
     pub(super) fn shown_find(&self) -> Shown {
-        find::page(&self.find, self.source.latest().as_deref(), &self.texts)
+        find::page(&self.find, self.latest().as_deref(), &self.texts)
     }
 
     /// The app of this process, to be asked to close, and the process itself, to be ended: another
@@ -298,7 +299,7 @@ impl MainView {
         }
         self.open_page(Page::Details, window, cx);
         self.details.selected = Some(id);
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let place = self
             .details_table(snapshot.as_deref())
             .and_then(|table| table.rows.iter().position(|row| row.id == id));
@@ -385,7 +386,7 @@ impl MainView {
                 this.step_find(isize::MAX / 2, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::EndTask, window, cx| {
-                let snapshot = this.source.latest();
+                let snapshot = this.latest();
                 let target = this
                     .shown_find()
                     .chosen()

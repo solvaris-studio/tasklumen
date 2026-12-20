@@ -87,9 +87,12 @@ impl Planner {
         let Wishes {
             mut demands,
             speed,
+            page_opened,
+            asked,
             opening,
             settled,
         } = wishes;
+        let speed = speed.at(now, page_opened.max(asked));
         if let Some((consumer, since)) = opening
             && now.since(since) < OPENING
         {
@@ -134,6 +137,7 @@ impl Planner {
         let orders = Orders {
             table: self.table.clone(),
             awake_since: self.awake_since,
+            asked,
             pages: pages.into(),
             rows: unique(seen.iter().flat_map(|demand| demand.rows.iter().copied())),
             columns: seen
@@ -258,6 +262,8 @@ mod tests {
         Wishes {
             demands: demands.to_vec(),
             speed: Speed::Normal,
+            page_opened: None,
+            asked: None,
             opening: None,
             settled: Some(Arc::new(StartInfo::default())),
         }
@@ -295,11 +301,6 @@ mod tests {
         found(&mut planner, Ok(false));
         assert_eq!(streams(&mut planner, &list), (true, true));
         assert_eq!(streams(&mut planner, &nobody), (false, false));
-        let stands_still = Wishes {
-            speed: Speed::Paused,
-            ..list.clone()
-        };
-        assert_eq!(streams(&mut planner, &stands_still), (false, false));
         found(&mut planner, Ok(true));
         assert_eq!(streams(&mut planner, &list), (true, false));
 
@@ -313,6 +314,31 @@ mod tests {
             streams(&mut planner, &window(Page::Now, &[])),
             (true, false)
         );
+    }
+
+    #[test]
+    fn a_slow_window_gets_a_new_page_and_new_numbers_at_the_normal_speed() {
+        let mut planner = planner();
+        let list = window(Page::Processes, &[]);
+        let mut sweep = |at: u64, page_opened, asked| {
+            let wishes = Wishes {
+                speed: Speed::Low,
+                page_opened,
+                asked,
+                ..list.clone()
+            };
+            let (orders, _) = planner.plan(Mono(at), wishes);
+            assert_eq!(orders.asked, asked);
+            orders.table.period(Row::Sweep).unwrap().as_secs()
+        };
+        let opened = Some(Mono(1_000_000));
+        assert_eq!(sweep(1_000_000, None, None), 4);
+        assert_eq!(sweep(1_000_000, opened, None), 1);
+        assert_eq!(sweep(1_002_900, opened, None), 1);
+        assert_eq!(sweep(1_003_000, opened, None), 4);
+        let asked = Some(Mono(1_010_000));
+        assert_eq!(sweep(1_010_000, opened, asked), 1);
+        assert_eq!(sweep(1_013_000, opened, asked), 4);
     }
 
     #[test]

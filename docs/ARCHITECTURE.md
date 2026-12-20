@@ -76,6 +76,12 @@ and the words of the page Now. The thread of the icon finds its place in pixels 
 along with the click. The window opens hidden, gets its size from what it has to say, and only then comes
 to the screen. It is gone as soon as it loses the focus, and the probe goes back to the slower pace.
 
+**A slow window keeps a picture.** The setting "update speed" changes only what the window asks for; the
+rules, the history and the icon go on as always. At Low and Paused the window draws one snapshot that it
+keeps, and takes the next when it is time, when the user asks with F5 or does something such as ending a
+task, or when a page that opens needs a value that the picture lacks. While it is paused, the probe reads
+as at Low, so that such a page does not begin from nothing.
+
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes
 without it, and before the PC sleeps or the app ends. Measurements, demos and tests write nothing.

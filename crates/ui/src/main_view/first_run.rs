@@ -37,11 +37,14 @@ pub(super) enum Told {
 
 impl MainView {
     /// Says it once the settings are read, if no start before this one did.
-    pub(super) fn look_for_first_run(&mut self) {
-        if self.told == Told::NotYet && self.page == Page::Now && self.history.state().is_news {
+    pub(super) fn look_for_first_run(&mut self) -> bool {
+        let tells =
+            self.told == Told::NotYet && self.page == Page::Now && self.history.state().is_news;
+        if tells {
             self.told = Told::Now;
             self.history.told();
         }
+        tells
     }
 
     /// Nothing once the history is off: then there is nothing to know.

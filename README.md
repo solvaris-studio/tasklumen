@@ -24,6 +24,8 @@ for it, and what you can do. The numbers are one click away.
 - **Finds the culprit** that keeps a file or a folder open, or that uses a network port.
 - **Ctrl+K** finds an app, a page, a service or a command by a part of its name. Everything else in the
   window works with the keyboard too: Tab, the arrows and Enter.
+- **Stands still when you want to read it.** Settings sets how often the numbers change, or pauses them;
+  F5 measures at once.
 - **Stays in the tray**, if you want it to: the icon shows how busy the processor is, and lights up when
   something slows the PC down. A click shows what it is, without the whole window. Ctrl+Alt+Esc opens
   that. It can also start with Windows.

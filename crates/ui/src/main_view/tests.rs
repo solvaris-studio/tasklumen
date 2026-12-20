@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 use tasklumen_core::history::{Deletion, Erasing, MemStore, NoFile};
-use tasklumen_core::model::{Mono, PerfView, ProbeSource, RowRef};
+use tasklumen_core::model::{Mono, PerfView, ProbeSource, RowRef, Speed};
 use tasklumen_core::sim::{Scenario, SimProbe, Story, scenarios};
 use tasklumen_i18n::Texts;
 
@@ -38,6 +38,7 @@ fn open_with(
         utc_offset: || 0,
         save_file,
         tray: Arc::new(crate::NoTray::default()),
+        speed: Arc::new(crate::NoSpeed::default()),
     };
     let texts = Arc::new(Texts::english());
     let (view, cx) = cx.add_window_view(|window, cx| {
@@ -525,6 +526,108 @@ fn the_first_close_asks_and_only_an_answer_closes_the_window(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn a_paused_window_stands_still_until_f5_or_go_on(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let source = sim(Story::Calm);
+    let (view, cx, _) = open(source.clone(), cx);
+    run_until(&source, 20);
+    draw(cx);
+    let mut second = 20;
+    let mut pass = |seconds: u64, cx: &mut VisualTestContext| {
+        for _ in 0..seconds {
+            second += 1;
+            source.pump(Mono(source.begins().0 + second * 1000));
+            draw(cx);
+        }
+    };
+    let shown = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| view.read(cx).latest().map(|shown| shown.at.0).unwrap())
+    };
+    let newest = || source.latest().unwrap().at.0;
+    let click = |at: &'static str, cx: &mut VisualTestContext| {
+        let at = cx.debug_bounds(at).unwrap().center();
+        cx.simulate_click(at, gpui_kit::Modifiers::default());
+        draw(cx);
+    };
+    let go_to = |page, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(page, window, cx)));
+        draw(cx);
+    };
+    pass(3, cx);
+    assert_eq!(shown(cx), newest());
+    assert!(cx.debug_bounds("speed-go-on").is_none());
+
+    // The last choice in Settings is "Paused". Every page says so, and nothing moves once the page
+    // has what it needs.
+    go_to(crate::Page::Settings, cx);
+    click("settings-speed-3", cx);
+    for page in [crate::Page::Processes, crate::Page::Settings] {
+        go_to(page, cx);
+        pass(8, cx);
+        let still = shown(cx);
+        pass(10, cx);
+        assert!(cx.debug_bounds("speed-go-on").is_some());
+        assert_eq!(shown(cx), still);
+    }
+    let still = shown(cx);
+    assert!(newest() > still);
+
+    // F5 measures once.
+    cx.simulate_keystrokes("f5");
+    pass(20, cx);
+    let measured = shown(cx);
+    assert!(measured > still && measured < newest());
+
+    // "Go on" in the title bar returns to the speed from before, and the pause was not kept.
+    click("speed-go-on", cx);
+    pass(2, cx);
+    assert_eq!(shown(cx), newest());
+    assert!(cx.debug_bounds("speed-go-on").is_none());
+    let kept = |cx: &mut VisualTestContext| cx.update(|_, cx| view.read(cx).speeds.speed());
+    assert_eq!(kept(cx), Speed::Normal);
+
+    // "Low" is kept. It shows a new picture every 4 seconds.
+    click("settings-speed-2", cx);
+    assert_eq!(kept(cx), Speed::Low);
+    pass(10, cx);
+    let mut pictures = std::collections::BTreeSet::new();
+    for _ in 0..20 {
+        pass(1, cx);
+        pictures.insert(shown(cx));
+    }
+    assert!((4..=6).contains(&pictures.len()), "{pictures:?}");
+}
+
+#[gpui_kit::test]
+fn a_paused_window_shows_at_once_what_the_user_did(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::CpuHog);
+    let (view, cx, _) = open(source.clone(), cx);
+    run_until(&source, 40);
+    draw(cx);
+    let texts = Texts::english();
+    let hog = |cx: &mut VisualTestContext| {
+        let shown = cx.update(|_, cx| view.read(cx).latest()).unwrap();
+        let apps = shown.apps.data.value().unwrap();
+        let mut apps = apps.iter();
+        let hog = apps.find(|group| texts.title(&group.title) == "Lanternfish Video");
+        hog.map(|group| crate::processes::target(Some(&shown), RowRef::App(group.id), &texts))
+    };
+    let target = hog(cx).unwrap().unwrap();
+    view.update(cx, |view, cx| {
+        view.choose_speed(Speed::Paused, cx);
+        view.end(&target);
+    });
+    for second in 41..=44 {
+        source.pump(Mono(source.begins().0 + second * 1000));
+        draw(cx);
+    }
+    assert!(hog(cx).is_none());
+    assert!(cx.update(|_, cx| view.read(cx).paused));
+}
+
+#[gpui_kit::test]
 fn an_app_that_is_not_recorded_is_chosen_asked_about_and_recorded_again(cx: &mut TestAppContext) {
     use crate::settings::{Ask, Picking};
     use tasklumen_core::history::HistoryControl as _;
@@ -908,7 +1011,7 @@ fn ctrl_k_finds_an_app_shows_it_and_asks_before_it_ends(cx: &mut TestAppContext)
                 &open,
                 source.latest().as_deref(),
                 &view.palette_last,
-                false,
+                crate::palette::State::default(),
                 &texts,
             )
         })

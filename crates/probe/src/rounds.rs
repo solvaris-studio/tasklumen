@@ -129,6 +129,8 @@ impl Turn<'_> {
 pub(crate) struct Rounds {
     members: Vec<Member>,
     awake_since: Mono,
+    /// The last [`Orders::asked`] that was answered.
+    asked: Option<Mono>,
 }
 
 struct Member {
@@ -159,6 +161,7 @@ impl Rounds {
         Self {
             members: entries.into_iter().map(member).collect(),
             awake_since: shared.orders().awake_since,
+            asked: shared.orders().asked,
         }
     }
 
@@ -201,10 +204,15 @@ impl Rounds {
     pub(crate) fn follow(&mut self, orders: &Orders, now: Mono) {
         let slept = self.awake_since != orders.awake_since;
         self.awake_since = orders.awake_since;
+        let asked = self.asked != orders.asked;
+        self.asked = orders.asked;
         for member in self.members.iter_mut().filter(|m| m.may_run(orders)) {
             member.dues.follow(&orders.table, now);
             if slept {
                 member.dues.restart(now);
+            }
+            if asked {
+                member.dues.measure_now(now);
             }
             member.demand = match (member.dues.needed(), member.demand) {
                 (true, _) => Needed::Yes,

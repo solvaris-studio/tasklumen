@@ -326,7 +326,7 @@ impl MainView {
     /// The click on the line.
     fn turn_evidence(&mut self, cx: &mut Context<Self>) {
         if !self.close_evidence(cx) {
-            let verdict = now::verdict(self.source.latest().as_deref());
+            let verdict = now::verdict(self.latest().as_deref());
             self.evidence = now::measured(&verdict).map(|finding| finding.rule);
             cx.notify();
         }
@@ -344,7 +344,7 @@ impl MainView {
     /// comes back later.
     pub(super) fn keep_evidence(&mut self) {
         if self.evidence.is_some() {
-            let verdict = now::verdict(self.source.latest().as_deref());
+            let verdict = now::verdict(self.latest().as_deref());
             let rule = now::measured(&verdict).map(|finding| finding.rule);
             self.evidence = self.evidence.filter(|open| Some(*open) == rule);
         }

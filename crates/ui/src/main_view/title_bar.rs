@@ -73,8 +73,10 @@ impl MainView {
         };
         let gap = if width < 800. { 8. } else { 16. };
 
+        let room = width - PAGES - field - gap - 3. * BUTTON - 24.;
+        let paused = self.paused_chip(room, palette, window, cx);
         // The finding in a few words leads to Now. It is not shown on Now, and it is never cut.
-        let room = width - PAGES - field - gap - 3. * BUTTON - 2. * 10. - 24.;
+        let room = room - paused.as_ref().map_or(0., |(_, width)| width + 8.) - 2. * 10.;
         let finding = (self.page != Page::Now)
             .then(|| now::short(snapshot, &self.texts))
             .and_then(|words| {
@@ -197,6 +199,7 @@ impl MainView {
             .h(px(HEIGHT))
             .flex_none()
             .child(name)
+            .children(paused.map(|(chip, _)| div().flex_none().pr(px(8.)).child(chip)))
             .children(finding)
             .child(
                 div()

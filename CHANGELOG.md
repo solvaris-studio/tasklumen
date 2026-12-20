@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Settings has the update speed of the window: High (twice a second), Normal (every second), Low (every 4
+  seconds) and Paused. While the numbers stand still, the title bar of every page says since when, with
+  "Go on" beside it. The sentence, the history and the icon in the tray go on as before. "Paused" ends with
+  the window; the other speeds are kept.
+- F5 measures at once, also while the numbers stand still. Ctrl+K can measure, pause and go on too.
 - `tl doctor` says in a terminal what Tasklumen can read on this PC, and what not and why. It names no app, no
   file and no user, so the answer can go into a report about a problem.
 

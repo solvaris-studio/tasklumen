@@ -79,6 +79,18 @@ impl Dues {
         }
     }
 
+    /// The user asked for new numbers. What was read just now is new enough: a load over a shorter
+    /// time than this would say little.
+    pub(crate) fn measure_now(&mut self, now: Mono) {
+        const NEW_ENOUGH: Duration = Duration::from_millis(250);
+        for due in &mut self.0 {
+            let new = due.last.is_some_and(|last| now.since(last) < NEW_ENOUGH);
+            if matches!(due.pace, Pace::Every(_)) && !new {
+                due.next = Some(now);
+            }
+        }
+    }
+
     /// Something changed, so whatever somebody needs is read now, and not only when its time comes.
     pub(crate) fn look_again(&mut self, now: Mono) {
         for due in self.0.iter_mut().filter(|due| !due.stopped()) {
@@ -273,6 +285,29 @@ mod tests {
         assert_eq!(read(&mut dues, 7000), [Row::Minute, Row::Once]);
         // The next minute begins with this reading.
         assert_eq!(dues.next(), Some(Mono(67_000)));
+    }
+
+    #[test]
+    fn who_asks_for_new_numbers_gets_what_is_not_new() {
+        let mut dues = Dues::new(&[Row::Fast, Row::Space, Row::Once]);
+        dues.follow(
+            &table(&[
+                (Row::Fast, Pace::Every(SECOND)),
+                (Row::Space, Pace::Every(SECOND * 60)),
+            ]),
+            Mono(0),
+        );
+        read(&mut dues, 0);
+        read(&mut dues, 1000);
+        // The processor was read just before. What is read only once does not come again.
+        dues.measure_now(Mono(1200));
+        assert_eq!(read(&mut dues, 1200), [Row::Space]);
+        dues.measure_now(Mono(1300));
+        assert_eq!(read(&mut dues, 1300), [Row::Fast]);
+        // The key was held down.
+        dues.measure_now(Mono(1330));
+        assert_eq!(read(&mut dues, 1330), []);
+        assert_eq!(dues.next(), Some(Mono(2000)));
     }
 
     #[test]

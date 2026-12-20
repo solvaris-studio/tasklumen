@@ -21,6 +21,7 @@ mod performance;
 mod processes;
 mod services;
 mod settings;
+mod speed;
 mod startup_apps;
 pub mod theme;
 mod tray;
@@ -29,6 +30,7 @@ mod users;
 pub use assets::Assets;
 pub use main_view::{Gate, MainView, Page, Started};
 pub use main_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
+pub use speed::{NoSpeed, SpeedControl};
 pub use tray::{NoTray, Shortcut, Start, TrayControl, TrayState, in_short};
 
 gpui_kit::actions!(
@@ -70,6 +72,8 @@ gpui_kit::actions!(
         Back,
         /// Ctrl+K: the command palette (`system-pages.md` 2.7).
         TogglePalette,
+        /// F5: measures now, and not only when it is time.
+        Measure,
         /// Space: the switch of the selected row.
         Switch,
         /// Tab: the next thing that can be pressed.
@@ -90,6 +94,7 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("escape", Cancel, Some(KEYS)),
         KeyBinding::new("alt-left", Back, Some(KEYS)),
         KeyBinding::new("ctrl-k", TogglePalette, Some(KEYS)),
+        KeyBinding::new("f5", Measure, Some(KEYS)),
         KeyBinding::new("tab", NextStop, Some(KEYS)),
         KeyBinding::new("shift-tab", PreviousStop, Some(KEYS)),
         KeyBinding::new("pageup", PageUp, Some(KEYS)),

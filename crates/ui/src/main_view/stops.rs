@@ -373,7 +373,7 @@ impl MainView {
         let Page::Performance(view) = self.page else {
             return;
         };
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let entries =
             performance::entries(snapshot.as_deref(), &self.source.statics(), &self.texts);
         let now = entries.iter().position(|entry| entry.view == view);

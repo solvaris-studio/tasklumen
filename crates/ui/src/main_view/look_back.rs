@@ -71,7 +71,7 @@ impl MainView {
         match look {
             Look::Back => self.page == Page::LookBack,
             Look::Hour => {
-                let snapshot = self.source.latest();
+                let snapshot = self.latest();
                 self.page == Page::Now
                     && crate::now::verdict(snapshot.as_deref()).state
                         == tasklumen_core::rules::VerdictState::Calm
@@ -92,10 +92,12 @@ impl MainView {
         };
         let erasing = self.history.state().erasing;
         let utc_offset = (self.utc_offset)();
+        let paused = self.paused;
         let asked = self.asked(look);
-        let stale = asked
-            .asked_at
-            .is_none_or(|at| !(at..at + AGAIN_S).contains(&now));
+        let stale = !paused
+            && asked
+                .asked_at
+                .is_none_or(|at| !(at..at + AGAIN_S).contains(&now));
         if !asked.wanted && !stale && asked.erasing == erasing {
             return;
         }

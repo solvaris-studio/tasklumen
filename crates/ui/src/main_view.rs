@@ -13,7 +13,7 @@ use gpui_kit::{
 use std::sync::Arc;
 use tasklumen_core::history::HistoryControl;
 pub use tasklumen_core::model::Page;
-use tasklumen_core::model::{Actions, Consumer, PerfView, ProbeSource};
+use tasklumen_core::model::{Actions, Consumer, PerfView, ProbeSource, Speed};
 use tasklumen_i18n::Texts;
 
 /// What the app wants to hear about the start.
@@ -32,6 +32,8 @@ pub struct Started {
     pub save_file: fn(&std::path::Path, &[u8]) -> std::io::Result<()>,
     /// What the user chooses about the icon in the tray.
     pub tray: Arc<dyn crate::TrayControl>,
+    /// How often the numbers change.
+    pub speed: Arc<dyn crate::SpeedControl>,
 }
 
 /// Why the start is settled.
@@ -88,8 +90,16 @@ pub struct MainView {
     row_bounds: menu::RowBounds,
     /// Keeps the row with the focus in view.
     scroll: UniformListScrollHandle,
-    /// The last minute, for the charts of Performance (`system.md` 11.2).
+    /// The last minute, for the charts of Performance (`system.md` 11.2). It goes on also while the
+    /// window keeps its picture.
     recent: crate::performance::Recent,
+    speeds: Arc<dyn crate::SpeedControl>,
+    /// The numbers stand still until the user goes on or the window closes.
+    paused: bool,
+    /// The speed that the source was told.
+    told_speed: Option<Speed>,
+    /// What the window shows at a slow speed. `None`: the newest snapshot.
+    held: Option<crate::speed::Held>,
     /// The device that Performance opened last.
     last_perf: PerfView,
     /// The service selected on Services, by the name Windows uses.
@@ -180,16 +190,15 @@ impl MainView {
             // One message can stand for several changes: whoever draws looks at the latest.
             while news.recv().await.is_ok() {
                 let shown = this.update(cx, |this, cx| {
-                    if let Some(snapshot) = this.source.latest() {
-                        this.recent.push(&snapshot);
-                    }
-                    this.look_for_first_run();
+                    let changed = this.take_news() | this.look_for_first_run();
                     this.take_answers();
                     this.take_find();
                     this.ask_app_history(cx);
                     this.ask_look(look_back::Look::Back, cx);
                     this.ask_look(look_back::Look::Hour, cx);
-                    cx.notify();
+                    if changed || !this.shows_only_numbers() {
+                        cx.notify();
+                    }
                 });
                 if shown.is_err() {
                     break;
@@ -260,6 +269,10 @@ impl MainView {
             row_bounds: menu::RowBounds::default(),
             scroll: UniformListScrollHandle::new(),
             recent,
+            speeds: started.speed,
+            paused: false,
+            told_speed: None,
+            held: None,
             last_perf,
             service: None,
             service_scroll: UniformListScrollHandle::new(),
@@ -294,6 +307,14 @@ impl MainView {
             _news: news,
             _search: typed,
         };
+        view.keep_speed();
+        // The small window at the tray goes on.
+        cx.on_release(|this, _| {
+            if this.paused {
+                this.source.set_update_speed(this.speeds.speed());
+            }
+        })
+        .detach();
         view.demand();
         if view.page == Page::Startup {
             view.ask_startup();
@@ -316,7 +337,7 @@ impl Render for MainView {
         if self.page == Page::Details {
             self.follow_details_scroll();
         }
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let snapshot = snapshot.as_deref();
         if let Some(report) = self.first_frame.take() {
             // The callback runs before the frame is presented. The task it starts runs after the
@@ -373,6 +394,7 @@ impl Render for MainView {
                     .update(cx, |search, cx| search.focus(window, cx));
             }))
             .on_action(cx.listener(Self::toggle_palette))
+            .on_action(cx.listener(Self::measure_now))
             .on_action(cx.listener(Self::next_page))
             .on_action(cx.listener(Self::previous_page))
             .on_action(cx.listener(Self::cancel))
@@ -507,7 +529,7 @@ fn lit_paragraph(
 /// For the tests: the sentence as it stands on the screen.
 #[cfg(test)]
 fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
-    now::sentence(view.source.latest().as_deref(), &view.texts)
+    now::sentence(view.latest().as_deref(), &view.texts)
 }
 
 mod app_history;
@@ -525,6 +547,7 @@ mod performance;
 mod quick_view;
 mod services;
 mod settings;
+mod speed;
 mod startup_apps;
 mod stops;
 mod title_bar;

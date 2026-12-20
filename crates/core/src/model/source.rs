@@ -7,7 +7,7 @@ use super::{
 use crate::history::UserMark;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 /// All that the window, the command line and the server for AI tools know about the source of their
 /// data. It can be this PC, a recording or a simulation.
@@ -35,6 +35,12 @@ pub trait ProbeSource: Send + Sync {
     fn take(&self, id: RequestId) -> Option<Answer>;
 
     fn cancel(&self, id: RequestId);
+
+    /// The setting "update speed". A source without a speed has nothing to do here.
+    fn set_update_speed(&self, _speed: Speed) {}
+
+    /// Reads everything now that is read again and again, and not only when its time comes.
+    fn measure_now(&self) {}
 
     /// Moves a source on that has no thread of its own. The others have nothing to do here.
     fn pump(&self, _now: Mono) {}
@@ -117,7 +123,27 @@ pub enum Speed {
     #[default]
     Normal,
     Low,
+    /// The window keeps what it shows. Behind it the readings go on as at [`Self::Low`], so that a
+    /// page that opens has everything it needs.
     Paused,
+}
+
+impl Speed {
+    /// A page that opens, or a user who asks for new numbers, does not wait for the slow speeds. So
+    /// long everything is read at the normal one, because a load needs two readings.
+    pub const HURRY: Duration = Duration::from_secs(3);
+
+    /// The speed at this moment. `asked`: when a page opened or the user asked for new numbers.
+    pub fn at(self, now: Mono, asked: Option<Mono>) -> Self {
+        match self {
+            Self::Low | Self::Paused
+                if asked.is_some_and(|asked| now.since(asked) < Self::HURRY) =>
+            {
+                Self::Normal
+            }
+            speed => speed,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

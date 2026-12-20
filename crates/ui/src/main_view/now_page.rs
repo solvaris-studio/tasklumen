@@ -255,6 +255,9 @@ impl MainView {
         let outlined = now::outlined(&verdict);
         let sentence = now::sentence(snapshot, &self.texts);
         let mut block = now::block(snapshot, &self.texts);
+        if self.paused {
+            crate::speed::stands_still(&mut block, &verdict, &self.texts);
+        }
         if let Some(said) = &self.said {
             said.put_into(&mut block, snapshot, &self.texts);
         }
@@ -672,7 +675,10 @@ impl MainView {
             ActionId::OpenPage(to) => self.open_at(to, window, cx),
             ActionId::OpenSettings(link) => cx.open_url(link.uri()),
             ActionId::CoolingHelp => self.said = Some(Said::CoolingTips),
-            ActionId::StillSlow => self.actions.user_marked(UserMark::StillSlow),
+            ActionId::StillSlow => {
+                self.actions.user_marked(UserMark::StillSlow);
+                self.show_what_follows();
+            }
             // They are not shown: `now::block`.
             ActionId::RecordMinute | ActionId::AboutService => {}
         }
@@ -685,6 +691,7 @@ impl MainView {
         if let Some(said) = now::ask_to_close(app, source, actions, &self.texts) {
             self.said = Some(said);
         }
+        self.show_what_follows();
     }
 
     /// Opens a page where the finding is: sorted by what it is about, or with its app selected.
