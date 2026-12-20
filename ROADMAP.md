@@ -20,6 +20,8 @@ roadmap: there is no separate project board.
 - [x] **First public beta**, 0.1.0-beta.1
 - [x] **Second beta**, 0.1.0-beta.2: a history of 30 days, with App history, Look back and its
   settings
+- [x] **Third beta**, 0.1.0-beta.3: the command palette, the search for who uses a file, a folder or
+  a port, buttons on Now that work, and pages that fit a window of any size
 
 ## Next
 

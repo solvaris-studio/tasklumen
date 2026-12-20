@@ -6,7 +6,7 @@
 [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
 
-> **Public beta.** Version 0.1.0-beta.2 is the newest one to try:
+> **Public beta.** Version 0.1.0-beta.3 is the newest one to try:
 > [download it](https://github.com/solvaris-studio/tasklumen/releases). It is not finished. The
 > [roadmap](ROADMAP.md) says what comes next.
 
@@ -21,6 +21,8 @@ for it, and what you can do. The numbers are one click away.
   and services. The history of 30 days stays on your PC, and Settings turns it off or deletes it.
 - **Looks back.** What made the PC slow ten minutes ago, or last Tuesday? Look back shows each time
   something slowed it down, with what Tasklumen said then.
+- **Finds the culprit** that keeps a file or a folder open, or that uses a network port.
+- **Ctrl+K** finds an app, a page, a service or a command by a part of its name.
 - **Asks before it ends anything.** "Ask to close" comes first; "End task" says what will be lost.
 
 Tasklumen suggests and you decide: it never ends or changes anything on its own. A value it cannot read
@@ -28,7 +30,6 @@ is shown as missing, never as zero. It installs no driver.
 
 ## What comes next
 
-- **Find the culprit** that holds a file, a folder or a network port.
 - **Work outside the window:** a tray icon with a quick view, a small floating widget, and a command
   line tool, `tl`, with JSON output.
 - **Ctrl+Shift+Esc**, if you want Tasklumen there instead of Task Manager.

@@ -149,7 +149,12 @@ pub fn end_all(install: &Install, version: &AppVersion) -> Result<()> {
                 }
                 program => program?,
             };
-            if install.version_of(&program.image()?, &names).as_ref() == Some(version) {
+            let image = match program.image() {
+                // It is ending by itself, and then Windows does not say where it came from.
+                Err(_) if program.wait(Some(END))? => continue,
+                image => image?,
+            };
+            if install.version_of(&image, &names).as_ref() == Some(version) {
                 end(&program)?;
             }
         }
@@ -189,6 +194,33 @@ mod tests {
     use super::*;
     use crate::win::testing::{end as close, running};
     use std::fs;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Windows still lists a program that is ending, and no longer says where it came from.
+    #[test]
+    fn a_program_that_ends_meanwhile_is_no_obstacle() {
+        let folder = tempfile::tempdir().unwrap();
+        let install = Install::at(folder.path().to_owned());
+        let version = AppVersion::new("1.4.0").unwrap();
+        let other = folder.path().join(r"app-1.3.2\tl.exe");
+        close(running(&other));
+        let done = AtomicBool::new(false);
+        let result = std::thread::scope(|threads| {
+            for _ in 0..3 {
+                threads.spawn(|| {
+                    while !done.load(Ordering::Relaxed) {
+                        // Without input it ends at once.
+                        let mut short = Command::new(&other);
+                        let _ = short.stdin(Stdio::null()).stderr(Stdio::null()).status();
+                    }
+                });
+            }
+            let result = (0..100).try_for_each(|_| end_all(&install, &version));
+            done.store(true, Ordering::Relaxed);
+            result
+        });
+        result.unwrap();
+    }
 
     #[test]
     fn only_the_programs_of_this_version_end() {
