@@ -614,6 +614,33 @@ settings-assistants-now = Let AI assistants ask Tasklumen
 settings-assistants-now-text = An assistant that you connect with "tl mcp" can then read the names of your apps and what they use. It can change nothing. Most assistants send what they read to their maker.
 settings-assistants-history = Also the history
 settings-assistants-history-text = What slowed this PC down before, and which apps used the most then.
+
+# The group Task Manager: whether Ctrl+Shift+Esc opens Tasklumen. Setup changes it, after the
+# question of Windows for an administrator. "Ctrl+Alt+Esc" and "Settings > Apps" stay as they are.
+settings-task-manager = Task Manager
+settings-instead = Open Tasklumen instead
+settings-instead-off = Often Ctrl+Alt+Esc is enough, and it changes nothing in Windows.
+settings-instead-on = Ctrl+Shift+Esc and the menu of the taskbar open Tasklumen in place of Windows Task Manager.
+settings-instead-other = Now { $tool } opens in place of Windows Task Manager.
+settings-instead-removed = Windows Task Manager opens again, because something removed the change. Security programs often do that. Ctrl+Alt+Esc needs no change.
+settings-instead-portable = This needs the installed version.
+settings-instead-running = Setup is changing it. Windows asks for an administrator first.
+settings-instead-unchanged = Nothing was changed.
+settings-instead-safe-mode = Nothing was changed. Windows is in safe mode.
+settings-instead-unusual-path = Nothing was changed. The path of the folder for programs has letters that a scheduled task of Windows cannot use.
+settings-instead-path-filter = Nothing was changed. Another tool has changed how Windows starts its Task Manager.
+settings-instead-policy = Nothing was changed. Your organisation does not allow you to open a task manager.
+settings-instead-app-locker = Nothing was changed. This PC has rules for which programs may run. They could block Tasklumen at any time, and then no task manager would open.
+settings-instead-blocked = Nothing was changed. Tasklumen cannot start in place of Windows Task Manager on this PC. A security program or a rule of your organisation may block it.
+settings-own = Windows Task Manager
+settings-own-text = Opens the Task Manager of Windows, also while Tasklumen opens in its place.
+settings-own-open = Open
+instead-ask = Open Tasklumen instead of Windows Task Manager?
+instead-ask-other = Now { $tool } opens in its place. Tasklumen takes over, and turning this off brings { $tool } back if it is still there.
+instead-ask-shortcut = Ctrl+Alt+Esc opens Tasklumen without changing anything in Windows, as long as Tasklumen stays in the tray. If that is enough for you, stop here.
+instead-ask-change = If you turn this on, Windows starts Tasklumen instead of its own Task Manager. For that, setup sets one value in the registry and adds two scheduled tasks, which bring Windows Task Manager back if Tasklumen is damaged. Windows Task Manager itself is not changed.
+instead-ask-security = Some security programs, such as Kaspersky and Malwarebytes, report or remove this value, because malware uses it too. You can turn it off here at any time. Without Tasklumen, remove Tasklumen in Settings > Apps, or type this in a terminal that runs as administrator: { $command }
+instead-ask-go = Turn on
 widget-off = Off
 widget-small = Small
 widget-medium = Medium

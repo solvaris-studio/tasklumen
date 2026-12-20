@@ -38,6 +38,17 @@ fn open_all(
     admin: Arc<dyn crate::AdminControl>,
     cx: &mut TestAppContext,
 ) -> (Entity<MainView>, &mut VisualTestContext, Reports) {
+    let replacement = Arc::new(crate::NoReplacement);
+    open_parts(source, history, admin, replacement, cx)
+}
+
+fn open_parts(
+    source: Arc<SimProbe>,
+    history: Arc<NoFile>,
+    admin: Arc<dyn crate::AdminControl>,
+    replacement: Arc<dyn crate::ReplacementControl>,
+    cx: &mut TestAppContext,
+) -> (Entity<MainView>, &mut VisualTestContext, Reports) {
     let reports = Reports::default();
     let (first, settled) = (reports.clone(), reports.clone());
     let started = Started {
@@ -50,6 +61,7 @@ fn open_all(
         speed: Arc::new(crate::NoSpeed::default()),
         assistants: Arc::new(crate::NoAssistants::default()),
         admin,
+        replacement,
     };
     let texts = Arc::new(Texts::english());
     let (view, cx) = cx.add_window_view(|window, cx| {
@@ -1205,6 +1217,7 @@ mod keyboard;
 mod minute;
 mod now;
 mod quick_view;
+mod replacement;
 mod services;
 mod startup;
 mod widget;

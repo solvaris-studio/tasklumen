@@ -38,6 +38,8 @@ pub struct Started {
     pub assistants: Arc<dyn crate::AssistantsControl>,
     /// What needs an administrator: Start, Stop and Restart on Services.
     pub admin: Arc<dyn crate::AdminControl>,
+    /// Whether Ctrl+Shift+Esc opens Tasklumen.
+    pub replacement: Arc<dyn crate::ReplacementControl>,
 }
 
 /// Why the start is settled.
@@ -107,6 +109,13 @@ pub struct MainView {
     /// Whether Services has asked whether this copy has a service.
     admin_looked: std::cell::Cell<bool>,
     _admin: Task<()>,
+    /// Whether Ctrl+Shift+Esc opens Tasklumen. Only Settings looks at it.
+    replacement: Arc<dyn crate::ReplacementControl>,
+    /// The question before it is turned on is open.
+    replacement_ask: bool,
+    /// Whether Settings has read it again since it was opened.
+    replacement_looked: std::cell::Cell<bool>,
+    _replacement: Task<()>,
     /// The numbers stand still until the user goes on or the window closes.
     paused: bool,
     /// The speed that the source was told.
@@ -226,6 +235,14 @@ impl MainView {
                 }
             }
         });
+        let replacing = started.replacement.subscribe();
+        let replacement_news = cx.spawn_in(window, async move |this, cx| {
+            while replacing.recv().await.is_ok() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
         let changes = started.admin.subscribe();
         let admin_now = started.admin.now();
         let lacks = admin_now.missing;
@@ -310,6 +327,10 @@ impl MainView {
             admin_explain: None,
             admin_looked: std::cell::Cell::new(false),
             _admin: admin_news,
+            replacement: started.replacement,
+            replacement_ask: false,
+            replacement_looked: std::cell::Cell::new(false),
+            _replacement: replacement_news,
             paused: false,
             told_speed: None,
             held: None,

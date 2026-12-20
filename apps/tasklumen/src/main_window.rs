@@ -23,8 +23,9 @@ use tasklumen_core::{
 use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
-    AdminControl, AssistantsControl, Goes, MainView, NoAdmin, NoAssistants, NoSpeed, NoTray,
-    QUICK_WIDTH, QuickStarted, QuickView, SpeedControl, Started, Texts, TrayControl,
+    AdminControl, AssistantsControl, Goes, MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed,
+    NoTray, QUICK_WIDTH, QuickStarted, QuickView, ReplacementControl, SpeedControl, Started, Texts,
+    TrayControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
@@ -134,6 +135,8 @@ struct Shell {
     admin: Arc<dyn AdminControl>,
     /// The connection to the service, which a demo does not have.
     service: Option<Arc<admin::Control>>,
+    /// Whether Ctrl+Shift+Esc opens Tasklumen. A demo changes nothing on this PC.
+    replacement: Arc<dyn ReplacementControl>,
     texts: Arc<Texts>,
     /// Only the one Tasklumen of the user writes the history (`contracts.md` C34) and has an icon.
     keeps_history: bool,
@@ -182,6 +185,10 @@ impl Shell {
             Some(service) => service.clone(),
             None => Arc::new(NoAdmin),
         };
+        let replacement: Arc<dyn ReplacementControl> = match &live {
+            Some(_) => Arc::new(crate::replacement::Control::new()),
+            None => Arc::new(NoReplacement),
+        };
         let (source, actions): (Arc<dyn ProbeSource>, Arc<dyn Actions>) = match probe {
             Source::Live(probe) => (probe.clone(), probe),
             // The apps of the story close in the story, never on this PC.
@@ -211,6 +218,7 @@ impl Shell {
             },
             admin,
             service,
+            replacement,
             texts: Arc::new(Texts::english()),
             keeps_history,
             has_icon,
@@ -301,6 +309,7 @@ impl Shell {
             speed: self.speed.clone(),
             assistants: self.assistants.clone(),
             admin: self.admin.clone(),
+            replacement: self.replacement.clone(),
             settled: Box::new(move |_| {
                 marks::reached(Mark::GateFrame);
                 settle();

@@ -22,6 +22,7 @@ mod now;
 mod palette;
 mod performance;
 mod processes;
+mod replacement;
 mod services;
 mod settings;
 mod speed;
@@ -39,6 +40,7 @@ pub use assistants::{Assistants, AssistantsControl, NoAssistants};
 pub use main_view::{Gate, MainView, Page, Started};
 pub use main_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
 pub use main_view::{Widget, WidgetSize, WidgetStarted};
+pub use replacement::{Change, Hindrance, NoReplacement, Opens, Replacement, ReplacementControl};
 pub use speed::{NoSpeed, SpeedControl};
 pub use tray::{NoTray, Shortcut, Start, TrayControl, TrayState, in_short};
 

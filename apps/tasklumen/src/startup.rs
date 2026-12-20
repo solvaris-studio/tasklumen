@@ -3,6 +3,7 @@
 
 use parking_lot::{Condvar, Mutex};
 use std::{panic, sync::Once, thread, time::Duration};
+use tasklumen_ipc::win::{registry::Hive, replacement::Replacement, shell::open_inbox};
 use windows::{
     Win32::{
         Foundation::MAX_PATH,
@@ -130,6 +131,14 @@ pub(crate) fn end_process(code: u32) -> ! {
 }
 
 pub(crate) fn open_windows_task_manager() {
+    // While Windows opens Tasklumen in its place, a normal start would only bring Tasklumen again.
+    // The launcher knows the way past it, and it is quick.
+    if matches!(Replacement::of(&Hive::machine()), Ok(Replacement::Ours)) {
+        match open_inbox() {
+            Ok(opened) => return opened.wait(),
+            Err(error) => eprintln!("Windows Task Manager could not be opened: {error}"),
+        }
+    }
     let mut folder = [0; MAX_PATH as usize];
     // SAFETY: the function writes at most as many characters as the buffer has.
     let length = unsafe { GetSystemDirectoryW(Some(&mut folder)) } as usize;
