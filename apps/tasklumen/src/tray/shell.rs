@@ -214,6 +214,11 @@ impl Tray {
         data.uCallbackMessage = ICON_USED;
         data.hIcon = icon;
         copy(&look.tip, &mut data.szTip);
+        #[cfg(feature = "fault-switches")]
+        if crate::faults::no_icon() {
+            free(icon);
+            return false;
+        }
         // First as if it were there: "TaskbarCreated" also comes when the scaling of the main screen
         // changes, and then the icon is still there, so that adding it could be refused.
         // SAFETY: the description and the icon live as long as the call.

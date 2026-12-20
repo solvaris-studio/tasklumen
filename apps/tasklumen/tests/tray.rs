@@ -12,9 +12,13 @@ use tasklumen_ipc::win::instance::{Found, Running, find_at};
 use tasklumen_ipc::win::random;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
+use windows::Win32::UI::Shell::{
+    NIF_ICON, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, FindWindowW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
-    WM_KEYDOWN, WM_KEYUP,
+    CreateWindowExW, DestroyWindow, FindWindowExW, GetWindowThreadProcessId, IDI_APPLICATION,
+    IsWindowVisible, LoadIconW, PostMessageW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_KEYDOWN,
+    WM_KEYUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -27,11 +31,17 @@ struct App {
 
 impl App {
     fn start(name: &str, settings: &str, words: &[&str]) -> Self {
+        Self::start_with("1", name, settings, words)
+    }
+
+    /// `tray`: what the variable `TASKLUMEN_TRAY` says.
+    fn start_with(tray: &'static str, name: &str, settings: &str, words: &[&str]) -> Self {
         let name = format!(r"Local\Tasklumen.Test.{}.{name}", std::process::id());
         let files = tempfile::tempdir().unwrap();
         fs::write(files.path().join("settings.json"), settings).unwrap();
         let said = File::create(files.path().join("said.txt")).unwrap();
         let child = command(&name, files.path(), words)
+            .env("TASKLUMEN_TRAY", tray)
             .stderr(said)
             .spawn()
             .unwrap();
@@ -67,6 +77,7 @@ impl App {
         }
     }
 
+    #[track_caller]
     fn comes_to(&self, surface: Surface) {
         let start = Instant::now();
         while self.surface() != Some(surface) {
@@ -119,6 +130,7 @@ impl App {
         unsafe { PostMessageW(Some(windows[0]), WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
     }
 
+    #[track_caller]
     fn ends(&self) -> Option<i32> {
         let start = Instant::now();
         loop {
@@ -147,18 +159,67 @@ fn command(name: &str, files: &std::path::Path, words: &[&str]) -> Command {
     command
 }
 
-fn there_is_a_taskbar() -> bool {
-    // SAFETY: the name is a constant that ends with a zero.
-    unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.is_ok()
+/// Whether the taskbar takes an icon at all: a plain one of this test, which has nothing to do with the
+/// code of the app. On the ARM64 machine of GitHub there is a taskbar, but it refuses every icon.
+/// Everywhere else these tests need one that works.
+fn the_taskbar_takes_icons() -> bool {
+    // SAFETY: both texts are constants that end with a zero, and `STATIC` is a class of Windows.
+    let window = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("STATIC"),
+            PCWSTR::null(),
+            WINDOW_STYLE::default(),
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+    .unwrap();
+    let icon = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: window,
+        uID: 1,
+        uFlags: NIF_ICON,
+        // SAFETY: the icon belongs to Windows and is never freed.
+        hIcon: unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap(),
+        ..NOTIFYICONDATAW::default()
+    };
+    let start = Instant::now();
+    let mut takes = false;
+    while !takes && start.elapsed() < Duration::from_secs(10) {
+        // SAFETY: the description lives as long as the call.
+        takes = unsafe { Shell_NotifyIconW(NIM_ADD, &raw const icon) }.as_bool();
+        if !takes {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+    // SAFETY: as above, and the window is ours.
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_DELETE, &raw const icon);
+        let _ = DestroyWindow(window);
+    }
+    assert!(
+        takes || cfg!(target_arch = "aarch64"),
+        "this test needs a taskbar that takes icons"
+    );
+    if !takes {
+        eprintln!("The taskbar of this PC takes no icons, so the icon is not tested here.");
+    }
+    takes
 }
 
 #[test]
 #[ignore = "opens a window and puts an icon into the tray; CI runs this"]
 fn the_window_closes_into_the_tray_and_comes_back() {
-    assert!(
-        there_is_a_taskbar(),
-        "this test needs the taskbar of Windows"
-    );
+    if !the_taskbar_takes_icons() {
+        return;
+    }
     let app = App::start("stays", r#"{ "tray": { "stay": true } }"#, &["--tray"]);
     app.comes_to(Surface::Hidden);
     assert!(app.windows().is_empty());
@@ -185,10 +246,9 @@ fn the_window_closes_into_the_tray_and_comes_back() {
 #[test]
 #[ignore = "opens a window and puts an icon into the tray; CI runs this"]
 fn the_first_close_only_asks() {
-    assert!(
-        there_is_a_taskbar(),
-        "this test needs the taskbar of Windows"
-    );
+    if !the_taskbar_takes_icons() {
+        return;
+    }
     let app = App::start("asks", "{}", &[]);
     app.comes_to(Surface::Visible);
     // The icon comes a moment after the answer to other programs.
@@ -219,4 +279,18 @@ fn who_wants_no_icon_quits_with_the_window() {
     // A start only for the icon has nothing to do.
     let app = App::start("nothing", r#"{ "tray": { "stay": false } }"#, &["--tray"]);
     assert_eq!(app.ends(), Some(0));
+}
+
+/// Nobody could reach a program that has neither a window nor an icon.
+#[test]
+#[ignore = "opens a window; CI runs this"]
+fn without_an_icon_it_quits_with_the_window() {
+    for settings in [r#"{ "tray": { "stay": true } }"#, "{}"] {
+        let app = App::start_with("refused", "refused", settings, &["--tray"]);
+        app.comes_to(Surface::Hidden);
+        app.ask_for_the_window();
+        app.comes_to(Surface::Visible);
+        app.close_the_window();
+        assert_eq!(app.ends(), Some(0), "{settings}");
+    }
 }
