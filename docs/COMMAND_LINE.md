@@ -227,7 +227,7 @@ With `--json` there are `recording` (its `seconds`, `os_build`, `processors` and
 Says what Tasklumen can read on this PC, and what not and why. It is meant for a report about a problem:
 
 ```
-Tasklumen 0.1.0-beta.6
+Tasklumen 0.1.0-beta.7
 Windows 11, build 26200.7171, x64
 Ferrowick K9 9700, 8 cores, 16 logical processors
 32.0 GB of memory
