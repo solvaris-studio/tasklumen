@@ -261,6 +261,7 @@ impl MainView {
         if let Some(said) = &self.said {
             said.put_into(&mut block, snapshot, &self.texts);
         }
+        self.minute.put_into(&mut block, &self.texts);
         let links = now::links(snapshot);
         let space = Space::of(window);
         let line = |role: TypeRole| f32::from(role.line);
@@ -679,8 +680,9 @@ impl MainView {
                 self.actions.user_marked(UserMark::StillSlow);
                 self.show_what_follows();
             }
-            // They are not shown: `now::block`.
-            ActionId::RecordMinute | ActionId::AboutService => {}
+            ActionId::RecordMinute => self.record_minute(cx),
+            // It is not shown: `now::block`.
+            ActionId::AboutService => {}
         }
         cx.notify();
     }

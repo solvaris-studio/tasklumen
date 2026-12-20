@@ -15,6 +15,7 @@ mod details;
 mod find;
 mod look_back;
 mod main_view;
+mod minute;
 mod now;
 mod palette;
 mod performance;

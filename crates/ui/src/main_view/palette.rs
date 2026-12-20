@@ -98,6 +98,7 @@ impl MainView {
         let now = palette::State {
             history: self.history.state().keep,
             paused: self.paused,
+            records: !self.minute.can_begin(),
         };
         palette::entries(
             open,
@@ -171,6 +172,7 @@ impl MainView {
             Does::Command(Command::Measure) => self.measure_now(&crate::Measure, window, cx),
             Does::Command(Command::Pause) => self.choose_speed(Speed::Paused, cx),
             Does::Command(Command::GoOn) => self.go_on(cx),
+            Does::Command(Command::Record) => self.record_minute(cx),
             Does::Service(name) => {
                 self.open_page(Page::Services, window, cx);
                 self.service = Some(name);

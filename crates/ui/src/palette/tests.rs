@@ -8,6 +8,7 @@ use tasklumen_i18n::Texts;
 const KEPT: State = State {
     history: true,
     paused: false,
+    records: false,
 };
 
 fn after(story: Story, seconds: u64) -> SimProbe {
@@ -325,6 +326,7 @@ fn the_numbers_can_be_measured_paused_and_let_go_on_also_without_a_history() {
         let now = State {
             history: false,
             paused,
+            records: false,
         };
         let open = typed(query, &source, &texts);
         let list = entries(&open, snapshot.as_deref(), &[], now, &texts);

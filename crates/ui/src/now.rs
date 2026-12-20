@@ -100,7 +100,7 @@ impl Button {
 
 /// Whether this version can do it. A button that does nothing is never shown.
 fn is_there(action: &ActionId) -> bool {
-    !matches!(action, ActionId::RecordMinute | ActionId::AboutService)
+    !matches!(action, ActionId::AboutService)
 }
 
 /// The app that the sentence names.

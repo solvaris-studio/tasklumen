@@ -42,7 +42,8 @@ roadmap: there is no separate project board.
 6. **Languages and accessibility.** Nine languages, keyboard, screen reader. High contrast and themes.
 7. **1.0**, then winget and a code signature.
 
-Recordings of real PCs for the rules are still missing; the betas and `tl record` help with them.
+Recordings of real PCs for the rules are still missing; the betas, `tl record` and "Record one
+minute on this PC" help with them.
 
 ## Release gates
 

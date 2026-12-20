@@ -188,6 +188,11 @@ impl MainView {
             (Page::Ports, _) => Page::Details,
             (page, _) => page,
         };
+        let signals = if self.minute.runs() {
+            tasklumen_core::rules::all_needs()
+        } else {
+            SignalSet::EMPTY
+        };
         self.source.set_demand(
             Consumer::Window,
             Demand {
@@ -195,7 +200,7 @@ impl MainView {
                 page,
                 columns,
                 rows,
-                signals: SignalSet::EMPTY,
+                signals,
             },
         );
     }

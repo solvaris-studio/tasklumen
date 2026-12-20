@@ -66,6 +66,8 @@ pub enum Goes {
     To(PageRef),
     /// Look back over the hours around this finding, by the time when it began.
     Event(i64),
+    /// As it is, and one minute is recorded there.
+    Record,
 }
 
 type Opens = Rc<dyn Fn(Goes, &mut App)>;
@@ -325,8 +327,10 @@ impl QuickView {
                 self.actions.user_marked(UserMark::StillSlow);
                 self.held = None;
             }
-            // They are not shown: `now::block`.
-            ActionId::RecordMinute | ActionId::AboutService => {}
+            // It goes on after this small window has closed.
+            ActionId::RecordMinute => self.leave(Goes::Record, window, cx),
+            // It is not shown: `now::block`.
+            ActionId::AboutService => {}
         }
         cx.notify();
     }
@@ -572,6 +576,7 @@ impl MainView {
             Goes::Open => {}
             Goes::To(to) => self.open_at(to, window, cx),
             Goes::Event(at) => self.open_look_back(1, Some(at), window, cx),
+            Goes::Record => self.record_minute(cx),
         }
         cx.notify();
     }

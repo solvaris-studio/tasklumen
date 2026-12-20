@@ -60,6 +60,12 @@ pub use verdict::{
 
 use crate::model::SignalSet;
 
+/// Everything that one of the rules looks at: what a recording has to hold.
+pub fn all_needs() -> SignalSet {
+    let rules = RuleId::ALL.iter().map(|rule| needs(*rule));
+    rules.fold(SignalSet::EMPTY, SignalSet::union)
+}
+
 /// Everything that a rule looks at.
 pub const fn needs(rule: RuleId) -> SignalSet {
     SignalSet::of(match rule {

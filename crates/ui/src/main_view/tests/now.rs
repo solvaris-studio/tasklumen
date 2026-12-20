@@ -173,13 +173,13 @@ fn it_still_feels_slow_is_heard(cx: &mut TestAppContext) {
     run_until(&source, 43);
     draw(cx);
     assert_eq!(state(&source), VerdictState::NotSure(Unsure::Normal));
-    // A minute cannot be recorded yet. So the page offers the list, and no text speaks of it.
+    // The page offers to record a minute, and the list of the apps under it.
     let block = now::block(source.latest().as_deref(), &Texts::english());
-    let button = block.button.unwrap();
-    assert_eq!(button.label, "Show apps by use");
-    assert!(block.second.is_none() && block.note.is_none());
-    assert!(!block.reason.unwrap().plain().contains("record"));
-    click("now-button", cx);
+    assert_eq!(block.button.unwrap().label, "Record one minute on this PC");
+    assert_eq!(block.second.unwrap().label, "Show apps by use");
+    assert!(block.note.unwrap().starts_with("Nothing is sent."));
+    assert!(block.reason.unwrap().plain().contains("record one minute"));
+    click("now-link", cx);
     view.read_with(cx, |view, _| assert_eq!(view.page, Page::Processes));
 }
 

@@ -475,6 +475,31 @@ speed-paused-at = Paused at { $time }
 speed-go-on = Go on
 early-paused = Early result. F5 measures again.
 
+## "Record one minute": what the title bar says about it, and the line under the button on Now.
+
+# The short ones stand in a narrow window.
+minute-runs = Recording: { $count } of 60 seconds
+minute-runs-short = { $count } of 60 s
+minute-ready = Recorded: { $count ->
+    [one] { $count } second
+   *[other] { $count } seconds
+}
+minute-ready-short = Recorded
+minute-saving = Saving the recording…
+minute-saving-short = Saving…
+minute-saved = Saved as { $file }
+minute-saved-short = Saved
+# { $why } is what Windows says.
+minute-failed = The recording was not saved: { $why }
+minute-failed-short = Not saved
+minute-stop = Stop
+minute-save = Save
+minute-save-it = Save the recording
+minute-discard = Discard the recording
+minute-close = Close
+minute-note-runs = Recording, { $count } of 60 seconds. Use the PC as you do when it feels slow, and leave this window open.
+minute-note-ready = It is only in this window until you save it. In the file, your apps are called App-A, App-B and so on.
+minute-note-saved = Saved as { $file }. Have a look at it before you give it to somebody.
 ## Settings, the group Tray, and the question at the first close of the window (contracts.md 12.6).
 
 settings-tray = Tray

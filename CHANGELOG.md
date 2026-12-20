@@ -13,6 +13,8 @@ All notable changes are listed here. The format follows
 - `tl record` writes down what is measured for two minutes, for a report that Tasklumen said the wrong thing.
   Your apps are called App-A, App-B and so on in it, and titles, paths, users and addresses are left out.
 - `tl why --from` plays such a recording: what the rules of this version say about it, and when.
+- "Record one minute on this PC" does the same in the window. Now offers it when no reason is clear, the
+  command palette always. The recording stays in the memory of the window until you save it.
 
 ### Fixed
 
