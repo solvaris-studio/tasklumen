@@ -12,15 +12,20 @@ use tasklumen_ipc::win::instance::{Found, Running, find_at};
 use tasklumen_ipc::win::random;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetThreadDpiAwarenessContext,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIM_ADD, NIM_DELETE, NIN_SELECT, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, FindWindowExW, GetClientRect, GetWindowThreadProcessId,
-    IDI_APPLICATION, IsWindowVisible, LoadIconW, PostMessageW, SPI_GETWORKAREA,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_APP, WM_CLOSE, WM_KEYDOWN, WM_KEYUP,
+    CreateWindowExW, DestroyWindow, FindWindowExW, GWL_EXSTYLE, GetClientRect, GetForegroundWindow,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IDI_APPLICATION, IsWindowVisible,
+    LoadIconW, PostMessageW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_APP, WM_CLOSE, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 use windows::core::{PCWSTR, w};
 
@@ -209,7 +214,8 @@ fn command(name: &str, files: &std::path::Path, words: &[&str]) -> Command {
         .args(words)
         .env("TASKLUMEN_INSTANCE", name)
         .env("TASKLUMEN_DATA", files)
-        .env("TASKLUMEN_TRAY", "1");
+        .env("TASKLUMEN_TRAY", "1")
+        .env("TASKLUMEN_WIDGET", "stays");
     command
 }
 
@@ -364,6 +370,100 @@ fn a_click_on_the_icon_opens_the_small_window() {
     app.close_the_window();
     app.comes_to(Surface::Hidden);
     app.has_no_window();
+}
+
+/// What the left button of a mouse sends to this window, and to no other.
+fn mouse(window: HWND, message: u32, is_down: bool, [x, y]: [i32; 2]) {
+    let at = LPARAM(((y << 16) | x) as isize);
+    // SAFETY: the message has no pointer in it.
+    unsafe { PostMessageW(Some(window), message, WPARAM(usize::from(is_down)), at) }.unwrap();
+}
+
+/// Waits until this is so.
+#[track_caller]
+fn until(app: &App, what: &str, mut is_so: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !is_so() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "not so: {what}; {}",
+            app.state()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+#[ignore = "opens a window and puts an icon into the tray; CI runs this"]
+fn the_widget_stays_where_the_user_left_it() {
+    if !the_taskbar_takes_icons() {
+        return;
+    }
+    // SAFETY: it only says that this thread speaks of real pixels, as the app does.
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let medium = r#"{ "tray": { "stay": true }, "widget": { "size": "medium" } }"#;
+    let app = App::start("widget", medium, &["--tray"]);
+    app.comes_to(Surface::Hidden);
+    let widget = app.one_window();
+    // SAFETY: the functions only return an answer.
+    let (style, front, dpi) = unsafe {
+        (
+            GetWindowLongPtrW(widget, GWL_EXSTYLE) as u32,
+            GetForegroundWindow(),
+            GetDpiForWindow(widget),
+        )
+    };
+    assert_ne!(front, widget, "it took the focus");
+    let wanted = (WS_EX_TOPMOST | WS_EX_TOOLWINDOW).0;
+    assert_eq!(style & wanted, wanted, "on top, and not in Alt+Tab");
+    let pixels = |units: i32| (units * dpi as i32 + 48) / 96;
+    let near = |one: i32, other: i32| (one - other).abs() <= 2;
+    let ([left, _, right, bottom], free) = places(widget);
+    assert!(near(right, free[2] - pixels(12)) && near(bottom, free[3] - pixels(12)));
+    assert!(near(right - left, pixels(304)), "{left} to {right}");
+
+    // It is dragged to the upper left. Windows moves a window only with a real button, and this test
+    // leaves the mouse alone. So the window is put there first, and let go where it is.
+    let mut outer = RECT::default();
+    // SAFETY: Windows checks the window, which has no pointer in this call, and writes the structure.
+    unsafe {
+        GetWindowRect(widget, &raw mut outer).unwrap();
+        let ([left, top, ..], _) = places(widget);
+        let to = [
+            free[0] + pixels(40) + outer.left - left,
+            free[1] + pixels(60) + outer.top - top,
+        ];
+        let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+        SetWindowPos(widget, None, to[0], to[1], 0, 0, flags).unwrap();
+    }
+    mouse(widget, WM_LBUTTONDOWN, true, [20, 20]);
+    mouse(widget, WM_MOUSEMOVE, true, [60, 20]);
+    mouse(widget, WM_LBUTTONUP, false, [60, 20]);
+    let file = app.files.path().join("settings.json");
+    let saved = || fs::read_to_string(&file).unwrap();
+    until(&app, "its place is kept", || saved().contains("top-left"));
+    assert_eq!(app.surface(), Some(Surface::Hidden), "a drag is no click");
+    let ([left, top, ..], _) = places(widget);
+    assert!(near(left, free[0] + pixels(40)) && near(top, free[1] + pixels(60)));
+
+    // A click opens Tasklumen, and the widget stays when that window closes.
+    mouse(widget, WM_LBUTTONDOWN, true, [20, 20]);
+    mouse(widget, WM_LBUTTONUP, false, [20, 20]);
+    app.comes_to(Surface::Visible);
+    let main = app.windows().into_iter().find(|window| *window != widget);
+    // SAFETY: the message has no pointer in it.
+    unsafe { PostMessageW(main, WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
+    app.comes_to(Surface::Hidden);
+    assert_eq!(app.one_window(), widget);
+
+    // The next start puts it there at once.
+    let kept = saved();
+    let running = app.running().unwrap();
+    assert!(running.close(Duration::from_secs(10)).unwrap());
+    assert_eq!(app.ends(), Some(0));
+    let app = App::start("widget-again", &kept, &["--tray"]);
+    let ([left, top, ..], _) = places(app.one_window());
+    assert!(near(left, free[0] + pixels(40)) && near(top, free[1] + pixels(60)));
 }
 
 #[test]

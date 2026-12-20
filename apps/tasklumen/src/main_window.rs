@@ -1,3 +1,5 @@
+pub(crate) mod widget;
+
 use crate::{
     app::{Args, Source},
     history, instance,
@@ -81,6 +83,11 @@ pub(crate) async fn start(
         cx.on_window_closed(move |cx, window| closing.closed(window, cx))
             .detach();
     });
+    if shell.has_icon {
+        let (following, changes) = (shell.clone(), widget::changes());
+        cx.spawn(async move |cx| following.follow_the_widget(changes, cx).await)
+            .detach();
+    }
     if only_tray(&args) && is_the_one {
         instance::set_surface(Surface::Hidden);
         history::set_window_open(false);
@@ -129,6 +136,7 @@ struct Shell {
     settle: Rc<dyn Fn()>,
     window: RefCell<Option<(AnyWindowHandle, Entity<MainView>)>>,
     quick: Quick,
+    widget: widget::Floating,
 }
 
 /// The small window at the icon in the tray.
@@ -191,6 +199,7 @@ impl Shell {
             settle: Rc::new(|| {}),
             window: RefCell::new(None),
             quick: Quick::default(),
+            widget: widget::Floating::default(),
         }
     }
 
@@ -292,6 +301,9 @@ impl Shell {
         if (self.quick.window.get()).is_some_and(|quick| quick.window_id() == closed) {
             self.quick.window.set(None);
             self.quick.closed.set(Some(Instant::now()));
+            return;
+        }
+        if self.widget.closed(closed) {
             return;
         }
         let main = self.window().map(|(window, _)| window.window_id());

@@ -28,6 +28,12 @@ pub(crate) fn no_icon() -> bool {
     std::env::var_os("TASKLUMEN_TRAY").is_some_and(|value| value == "refused")
 }
 
+/// Whether the widget stays where another program fills the screen, from the variable
+/// `TASKLUMEN_WIDGET`. A locked PC has such a window in front, and so may the one that runs the tests.
+pub(crate) fn widget_stays() -> bool {
+    std::env::var_os("TASKLUMEN_WIDGET").is_some_and(|value| value == "stays")
+}
+
 /// The folder for the files of the user from the variable `TASKLUMEN_DATA`, so that a test never
 /// writes into the history of the user.
 pub(crate) fn data() -> Option<std::path::PathBuf> {

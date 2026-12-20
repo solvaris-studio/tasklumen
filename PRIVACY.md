@@ -7,8 +7,8 @@ used the button under one or said that the PC still feels slow; never file paths
 Tasklumen stay in the tray, the history goes on while the window is closed. If you turn on the start with
 Windows, it also writes one entry into the registry of your account, which goes when you turn it off or
 remove Tasklumen. The settings hold only what you chose in Settings or answered to a question of the app,
-that the app told you about the history, and the names of the apps that you chose not to record: those
-apps are kept in the history only in the sum of all others. In Settings you can turn the history off,
+that the app told you about the history, where you put the widget on each screen, and the names of the
+apps that you chose not to record: those apps are kept in the history only in the sum of all others. In Settings you can turn the history off,
 which deletes its file, keep it for 1, 7 or 30 days, pause it, or delete the last hour, the last day or
 all of it. "Save a copy" writes the history to a file you choose, and nowhere else. `tl history` shows it in
 your terminal when you ask for it. Version 0.1.0-beta.1 stored nothing but what setup installs. The settings for the update check and crash reports come in later versions.

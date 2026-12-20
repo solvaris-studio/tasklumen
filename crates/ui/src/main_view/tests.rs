@@ -1193,3 +1193,4 @@ mod keyboard;
 mod now;
 mod quick_view;
 mod startup;
+mod widget;

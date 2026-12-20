@@ -25,7 +25,7 @@ Today the window uses every crate in the picture. The command line, `apps/cli`, 
 | `crates/i18n` | texts and numbers; more languages, right-to-left text (*planned*) | I/O |
 | `crates/ipc` | messages between the app, the service and the helpers; the one app of a user | views |
 | `crates/update` (*planned*) | signed updates | views |
-| `apps/tasklumen` | the app: the window and the icon in the tray; widget (*planned*) | |
+| `apps/tasklumen` | the app: the window, the icon in the tray and the widget | |
 | `apps/cli` | the `tl` command | actions |
 | `apps/service`, `apps/launcher`, `apps/elevate` | the parts with administrator rights, installed only on request | |
 | `apps/setup` | installs, updates and removes | |
@@ -75,6 +75,13 @@ icon ends after a minute.
 and the words of the page Now. The thread of the icon finds its place in pixels of the screen and sends it
 along with the click. The window opens hidden, gets its size from what it has to say, and only then comes
 to the screen. It is gone as soon as it loses the focus, and the probe goes back to the slower pace.
+
+**The widget follows the settings.** Settings and its own menu only write the choice and wake the thread
+of the windows, which opens, changes or closes it. It is there only together with the icon, because it
+goes with the program. Its place is a corner of a screen and how far it is from there, so it grows away
+from the edge and stays whole on a screen that got smaller. Windows moves it while the user drags it. The
+thread of the icon hides it while another program fills its screen or the PC is locked; then the probe
+reads nothing for it. It is drawn again only when something on it looks different.
 
 **A slow window keeps a picture.** The setting "update speed" changes only what the window asks for; the
 rules, the history and the icon go on as always. At Low and Paused the window draws one snapshot that it

@@ -29,6 +29,8 @@ for it, and what you can do. The numbers are one click away.
 - **Stays in the tray**, if you want it to: the icon shows how busy the processor is, and lights up when
   something slows the PC down. A click shows what it is, without the whole window. Ctrl+Alt+Esc opens
   that. It can also start with Windows.
+- **A widget** shows the same on top of your other windows, if you turn it on: small, medium or large, and
+  wherever you drag it.
 - **Answers in a terminal too:** `tl why` prints the same sentence, `tl history` what slowed the PC down
   before, `tl ps` what uses the most now, and `--json` gives each to a script. `tl doctor` says what can
   be read on this PC, for a report about a problem. See
@@ -40,7 +42,7 @@ is shown as missing, never as zero. It installs no driver.
 
 ## What comes next
 
-- **More outside the window:** a small floating widget, and more commands for the command line.
+- More commands for the command line.
 - **Ctrl+Shift+Esc**, if you want Tasklumen there instead of Task Manager.
 - More languages, and updates that install themselves.
 

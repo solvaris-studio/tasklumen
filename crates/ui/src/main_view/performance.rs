@@ -403,7 +403,13 @@ impl MainView {
 }
 
 /// The tube of a reading: a frame, and the fill 2 px inside it (`system.md` 11.2).
-fn tube(fill: Option<f32>, lit: bool, width: f32, height: f32, palette: &Palette) -> AnyElement {
+pub(super) fn tube(
+    fill: Option<f32>,
+    lit: bool,
+    width: f32,
+    height: f32,
+    palette: &Palette,
+) -> AnyElement {
     let inside = height - 4.;
     let filled = fill.map(|fill| (inside * fill).round());
     div()

@@ -5,7 +5,7 @@
 //! half a file. A file that cannot be read means the defaults; the next change writes a good one.
 //! Whatever a newer version wrote and this one does not know stays in the file.
 
-use crate::files;
+use crate::{files, tray::Place};
 use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -21,7 +21,7 @@ use tasklumen_core::{
     history::{KEEP_DAYS, NotRecorded},
     model::{AppKey, Speed},
 };
-use tasklumen_ui::SpeedControl;
+use tasklumen_ui::{SpeedControl, WidgetSize};
 
 /// In the folder of the files of the user.
 const FILE: &str = "settings.json";
@@ -34,6 +34,7 @@ pub(crate) struct Settings {
     pub(crate) window: Window,
     pub(crate) history: History,
     pub(crate) tray: Tray,
+    pub(crate) widget: Widget,
     /// What a newer version wrote.
     #[serde(flatten)]
     others: Map<String, Value>,
@@ -98,6 +99,91 @@ pub(crate) struct Tray {
     pub(crate) stay: Option<bool>,
     #[serde(flatten)]
     others: Map<String, Value>,
+}
+
+/// The floating widget. What cannot be read loses only itself, as with the speed.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Widget {
+    /// One of [`WIDGETS`]. Without it there is no widget.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<Value>,
+    /// The screen on which it stood last, as Windows calls it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screen: Option<Value>,
+    /// Where it stands on each screen: its corner, and how far it is from there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    places: Option<Value>,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+/// The sizes of the widget as the file names them.
+const WIDGETS: [(WidgetSize, &str); 3] = [
+    (WidgetSize::Small, "small"),
+    (WidgetSize::Medium, "medium"),
+    (WidgetSize::Large, "large"),
+];
+
+/// The corners as the file names them: whether it is at the right, and at the bottom.
+const CORNERS: [((bool, bool), &str); 4] = [
+    ((false, false), "top-left"),
+    ((true, false), "top-right"),
+    ((false, true), "bottom-left"),
+    ((true, true), "bottom-right"),
+];
+
+impl Widget {
+    pub(crate) fn size(&self) -> Option<WidgetSize> {
+        let word = self.size.as_ref()?.as_str()?;
+        let known = WIDGETS.iter().find(|(_, name)| *name == word);
+        known.map(|(size, _)| *size)
+    }
+
+    pub(crate) fn set_size(&mut self, size: Option<WidgetSize>) {
+        let known = WIDGETS.iter().find(|(known, _)| Some(*known) == size);
+        self.size = known.map(|(_, name)| Value::from(*name));
+    }
+
+    pub(crate) fn screen(&self) -> Option<&str> {
+        self.screen.as_ref()?.as_str()
+    }
+
+    /// Where it stood on this screen. Without a place it is at the lower right.
+    pub(crate) fn place(&self, screen: &str) -> Place {
+        let read = || {
+            let place = self.places.as_ref()?.get(screen)?;
+            let corner = place.get("corner")?.as_str()?;
+            let ((at_right, at_bottom), _) = *CORNERS.iter().find(|(_, name)| *name == corner)?;
+            let far = |name: &str| {
+                let far = place.get(name)?.as_f64()? as f32;
+                (0. ..=100_000.).contains(&far).then_some(far)
+            };
+            Some(Place {
+                at_right,
+                at_bottom,
+                x: far("x")?,
+                y: far("y")?,
+            })
+        };
+        read().unwrap_or_default()
+    }
+
+    /// It stands here now.
+    pub(crate) fn set_place(&mut self, screen: &str, place: Place) {
+        let corner = (place.at_right, place.at_bottom);
+        let corner = CORNERS.iter().find(|(known, _)| *known == corner);
+        let place = serde_json::json!({
+            "corner": corner.map(|(_, name)| *name),
+            "x": place.x,
+            "y": place.y,
+        });
+        self.screen = Some(Value::from(screen));
+        match self.places.as_mut().and_then(Value::as_object_mut) {
+            Some(places) => _ = places.insert(screen.to_owned(), place),
+            None => self.places = Some(serde_json::json!({ screen: place })),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -362,12 +448,62 @@ mod tests {
         assert_eq!(Settings::default().tray.stay, None);
         let none = serde_json::to_value(Settings::default()).unwrap();
         assert!(none["tray"].get("stay").is_none());
-        let mut settings = parse(r#"{ "tray": { "stay": true, "widget": 1 } }"#);
+        let mut settings = parse(r#"{ "tray": { "stay": true, "flag": 1 } }"#);
         assert_eq!(settings.tray.stay, Some(true));
         settings.tray.stay = Some(false);
         let saved = serde_json::to_value(&settings).unwrap();
         assert_eq!(saved["tray"]["stay"], false);
-        assert_eq!(saved["tray"]["widget"], 1);
+        assert_eq!(saved["tray"]["flag"], 1);
+    }
+
+    #[test]
+    fn the_widget_keeps_its_place_on_every_screen() {
+        let mut widget = Widget::default();
+        assert_eq!((widget.size(), widget.screen()), (None, None));
+        assert_eq!(widget.place("one"), Place::default());
+        let none = serde_json::to_value(&widget).unwrap();
+        assert_eq!(
+            none,
+            serde_json::json!({}),
+            "nothing is written without one"
+        );
+
+        widget.set_size(Some(WidgetSize::Medium));
+        let left = Place {
+            at_right: false,
+            at_bottom: true,
+            x: 13.333_333,
+            y: 0.,
+        };
+        widget.set_place(r"\\.\DISPLAY1", left);
+        widget.set_place(r"\\.\DISPLAY2", Place::default());
+        let text = serde_json::to_string(&widget).unwrap();
+        let read: Widget = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.size(), Some(WidgetSize::Medium));
+        assert_eq!(read.screen(), Some(r"\\.\DISPLAY2"));
+        assert_eq!(read.place(r"\\.\DISPLAY1"), left);
+        widget.set_size(None);
+        assert_eq!(widget.size(), None);
+        assert_eq!(widget.place(r"\\.\DISPLAY1"), left, "for the next time");
+    }
+
+    #[test]
+    fn a_widget_that_cannot_be_read_loses_only_itself() {
+        for widget in [
+            r#"{ "size": "huge", "screen": 5, "places": 5 }"#,
+            r#"{ "size": 5, "places": { "one": 5 } }"#,
+            r#"{ "places": { "one": { "corner": "middle", "x": 1, "y": 1 } } }"#,
+            r#"{ "places": { "one": { "corner": "top-left", "x": -1, "y": 1 } } }"#,
+            r#"{ "places": { "one": { "corner": "top-left", "x": 1 } } }"#,
+        ] {
+            let text = format!(r#"{{ "widget": {widget}, "history": {{ "keep_days": 7 }} }}"#);
+            let mut settings = parse(&text);
+            assert_eq!(settings.history.keep_days, 7, "{widget}");
+            assert_eq!(settings.widget.size(), None, "{widget}");
+            assert_eq!(settings.widget.place("one"), Place::default(), "{widget}");
+            settings.widget.set_place("one", Place::default());
+            assert_eq!(settings.widget.screen(), Some("one"));
+        }
     }
 
     #[test]

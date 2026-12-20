@@ -231,7 +231,7 @@ pub(crate) fn name(
     }
 }
 
-fn standing(snapshot: &Snapshot, view: PerfView) -> Option<Standing> {
+pub(crate) fn standing(snapshot: &Snapshot, view: PerfView) -> Option<Standing> {
     snapshot.verdict.as_ref()?.standing(view)
 }
 
