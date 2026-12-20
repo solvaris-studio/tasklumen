@@ -1,6 +1,7 @@
 //! What can be typed after `tl`.
 
 use crate::{
+    doctor,
     history::{self, Last},
     ps::{self, Use},
     why,
@@ -38,6 +39,9 @@ pub(crate) fn run() -> ExitCode {
                 json: found.get_flag("json"),
             })
         }
+        Some(("doctor", found)) => doctor::run(&doctor::Options {
+            json: found.get_flag("json"),
+        }),
         // Without a command, the help has been shown and the program has ended.
         _ => return ExitCode::FAILURE,
     };
@@ -126,6 +130,17 @@ fn all() -> Command {
                 .arg(flag("processes", "Each process instead of the apps"))
                 .arg(flag("json", "Print the answer as JSON, for scripts")),
         )
+        .subcommand(
+            Command::new("doctor")
+                .about("Says what Tasklumen can read on this PC, for a report about a problem")
+                .long_about(
+                    "Says what Tasklumen can read on this PC, and what not and why.\n\n\
+                     The answer names the version of Windows, the processor and the graphics card, \
+                     but no app, no file and no user, so it can go into a public report. It \
+                     measures for up to 10 seconds. It changes nothing and sends nothing.",
+                )
+                .arg(flag("json", "Print the answer as JSON, for scripts")),
+        )
 }
 
 fn flag(name: &'static str, help: &'static str) -> Arg {
@@ -160,6 +175,8 @@ mod tests {
             "tl ps",
             "tl ps --all --json",
             "tl ps --processes --sort memory --top 5",
+            "tl doctor",
+            "tl doctor --json",
         ] {
             assert!(understood(line), "{line}");
         }
@@ -173,6 +190,7 @@ mod tests {
             "tl ps --sort name",
             "tl ps --top 0",
             "tl ps --top 5 --all",
+            "tl doctor now",
         ] {
             assert!(!understood(line), "{line}");
         }

@@ -1,7 +1,7 @@
 # The command line
 
-`tl` is the command line of Tasklumen. Today it has three commands: [`tl why`](#tl-why),
-[`tl history`](#tl-history) and [`tl ps`](#tl-ps).
+`tl` is the command line of Tasklumen. Today it has four commands: [`tl why`](#tl-why),
+[`tl history`](#tl-history), [`tl ps`](#tl-ps) and [`tl doctor`](#tl-doctor).
 
 Setup puts it at a path that stays the same after an update; in the portable copy it lies beside
 `tasklumen.exe`. It is not in the `PATH`, so type the whole path:
@@ -169,5 +169,51 @@ $now.processes | Where-Object memory -gt 1GB
 | `apps` | each with its `name`, the `pids` of its processes, `cpu`, `memory`, `disk`, `network` and `gpu`. `partial` names those of which some processes could not be read, so the real value may be higher |
 | `processes` | only with `--processes`, instead of `apps`: the same, with one `pid` and without `partial` |
 
-`cpu` and `gpu` are shares from 0 to 1, `memory` is in bytes, `disk` and `network` in bytes per second. A value is null if
-it could not be read.
+`cpu` and `gpu` are shares from 0 to 1, `memory` is in bytes, `disk` and `network` in bytes per second.
+A value is null if it could not be read.
+
+## `tl doctor`
+
+Says what Tasklumen can read on this PC, and what not and why. It is meant for a report about a problem:
+
+```
+Tasklumen 0.1.0-beta.4
+Windows 11, build 26200.7171, x64
+Ferrowick K9 9700, 8 cores, 16 logical processors
+32.0 GB of memory
+Cobaltine V60, driver 12.4.310.77
+
+Tasklumen is not running.
+The optional service is not installed.
+The disk counters of this version of Windows are right.
+
+64 of 67 readings have a value.
+
+Only the optional service can read it:
+  proc.net
+
+Windows has no value for it on this PC:
+  thermal.limit, thermal.reason
+
+Only the window asks a disk for its temperature, so nothing is said about that.
+
+This names no app, no file and no user, so it can go into a report:
+https://github.com/solvaris-studio/tasklumen/issues
+```
+
+A missing reading is often no mistake: many PCs do not say whether heat slows them down, and the fan of a
+graphics card has no speed while it stands still. The command always measures by itself, for 3 to 10 seconds.
+It writes no files and sends nothing; you decide what becomes of the answer. It is always in English. With
+`--json` it prints the same as JSON. The exit codes are those of `tl why`.
+
+| Field | Content |
+|---|---|
+| `format`, `version` | as in `tl why` |
+| `windows`, `arch` | the `build` and `revision` of Windows, and `x64` or `ARM64` |
+| `processor`, `memory`, `graphics` | the name and size of each, in bytes for the memory, and the `driver` of each graphics card |
+| `app` | its `state`: `running`, `not_running` or `unreachable`, and the `version` that runs |
+| `service` | `not_installed`, `not_needed`, `connected` or `failed` |
+| `disk_counters_right` | whether Windows counts the disk of each process right, or null if nobody knows |
+| `readings` | how many there are in `all`, how many are `working`, and those `missing` by reason: `failed`, `refused`, `needs_service`, `not_there`, `paused` or `no_value_yet`. `not_asked` are those that only the window reads |
+| `problems` | the parts of Tasklumen that met an error, hang or were switched off: `part`, `state`, how many `times` in a row, and the number of the `error` |
+| `took_ms` | how long it measured |
