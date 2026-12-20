@@ -39,3 +39,8 @@ pub(crate) fn widget_stays() -> bool {
 pub(crate) fn data() -> Option<std::path::PathBuf> {
     std::env::var_os("TASKLUMEN_DATA").map(Into::into)
 }
+/// The folder of a copy for one user from the variable `TASKLUMEN_PROGRAMS`, so that a test removes
+/// a copy of its own.
+pub(crate) fn programs() -> Option<std::path::PathBuf> {
+    std::env::var_os("TASKLUMEN_PROGRAMS").map(Into::into)
+}

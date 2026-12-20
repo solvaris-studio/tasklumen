@@ -15,11 +15,9 @@ use tasklumen_ipc::win::shell::{self, Speed, start_as_user};
 
 const PRIVACY_POLICY: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/PRIVACY.md");
 
+/// The copy for everybody. A first install also offers the one for the user alone, which removes
+/// itself with `tasklumen.exe --uninstall`.
 const FOR_ALL: usize = 0;
-/// A copy for one user cannot remove itself yet: its entry in the settings of Windows starts
-/// `tasklumen.exe --uninstall`, which the app does not have. Until it does the page offers only the
-/// copy for everybody. `--user` on the command line still makes the other one.
-const OFFERS_COPY_FOR_ME: bool = false;
 /// The app does not look for new versions yet, so setup does not ask whether it may and writes no
 /// answer. A first install asks only once: when the check comes, the app asks those who were never
 /// asked.
@@ -83,7 +81,7 @@ pub fn decide(
     } else {
         format!("{first}\n{}", texts.administrator)
     }];
-    if installed.is_none() && OFFERS_COPY_FOR_ME {
+    if installed.is_none() {
         buttons.push(format!("{}\n{}", texts.for_me, texts.for_me_note));
     }
     let page = Page {

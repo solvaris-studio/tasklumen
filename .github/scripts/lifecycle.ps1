@@ -5,8 +5,8 @@
 # With -Earlier, the setup of an earlier version, it also updates that one: while its window is open,
 # and while it is only an icon in the tray.
 #
-# The per-user copy is installed and checked too. Its uninstall belongs to `tasklumen.exe
-# --uninstall`, which does not remove the copy itself yet, so this script does that by hand.
+# The per-user copy is installed, checked and removed too, with the command of its entry: once while
+# its app is open, which has to end first, and once while nothing runs.
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [string] $Earlier,
@@ -225,11 +225,31 @@ Check (Test-Path (Join-Path $perUser 'tasklumen.exe')) 'tasklumen.exe in the fol
 Check ((Get-Value $keys.UserEntry 'DisplayVersion') -eq $version) 'entry: DisplayVersion'
 Check ("$(Get-Value $keys.UserEntry 'QuietUninstallString')" -like '*tasklumen.exe*--uninstall*') 'entry: the app removes itself'
 Check (-not (Test-Path $keys.Machine)) 'nothing for everybody'
-# By hand until the app can remove itself.
-Remove-Item $perUser -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item $keys.UserEntry -Recurse -Force -ErrorAction SilentlyContinue
-Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter 'Tasklumen*.lnk' -ErrorAction SilentlyContinue |
-    Remove-Item -Force
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Tasklumen.lnk'
+Check (Test-Path $shortcut) 'an entry in the Start menu of the user'
+
+Write-Host "`n== Remove the copy of this user while its app is open"
+$app = Start-Process (Join-Path $perUser 'tasklumen.exe') -PassThru
+$null = $app.Handle
+Start-Sleep -Seconds 5
+Check (-not $app.HasExited) 'the app of the copy runs'
+$code = Invoke-Line (Get-Value $keys.UserEntry 'QuietUninstallString')
+Check ($code -eq 0) "the app removes its copy and ends with 0 (it ended with $code)"
+Check ($app.WaitForExit(15000)) 'the open app has ended'
+# The running program is deleted by cmd.exe after its process has ended.
+$deadline = (Get-Date).AddSeconds(60)
+while ((Test-Path $perUser) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+Check (-not (Test-Path $perUser)) 'the folder of the copy is gone'
+Check (-not (Test-Path $keys.UserEntry)) 'its entry in Settings > Apps is gone'
+Check (-not (Test-Path $shortcut)) 'its entry in the Start menu is gone'
+
+Write-Host "`n== Install for this user again, and remove it while nothing runs"
+Check ((Invoke-Program $Setup '--silent', '--user', '--no-update-check') -eq 0) 'setup ends with 0'
+Check ((Invoke-Line (Get-Value $keys.UserEntry 'QuietUninstallString')) -eq 0) 'the app removes its copy'
+$deadline = (Get-Date).AddSeconds(60)
+while ((Test-Path $perUser) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+Check (-not (Test-Path $perUser)) 'the folder of the copy is gone'
+# Nobody was asked, so the settings and the history of the user stay, as after the copy for everybody.
 
 $after = Get-Traces
 Write-Host "`nAfter:  $after"
