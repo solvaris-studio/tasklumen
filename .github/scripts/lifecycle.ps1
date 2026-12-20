@@ -213,6 +213,8 @@ public static class Tray {
 "@
     $Earlier = (Resolve-Path $Earlier).Path
     $earlierVersion = (Get-Item $Earlier).VersionInfo.ProductVersion
+    # Setup leaves a running app of the same version alone, so this would test nothing.
+    if ($earlierVersion -eq $version) { throw "both setups are ${version}: Cargo.toml needs the next version" }
     Update-Earlier
     Update-Earlier -InTray
 }
