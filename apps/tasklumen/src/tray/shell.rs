@@ -129,6 +129,8 @@ pub(super) struct Tray {
     icon: Cell<HICON>,
     has_shortcut: Cell<bool>,
     ground: Cell<Ground>,
+    /// It was said once that the taskbar does not take the icon.
+    has_complained: Cell<bool>,
 }
 
 impl Tray {
@@ -184,6 +186,7 @@ impl Tray {
             icon: Cell::new(HICON::default()),
             has_shortcut: Cell::new(false),
             ground: Cell::new(ground()),
+            has_complained: Cell::new(false),
         })
     }
 
@@ -223,6 +226,12 @@ impl Tray {
                 // SAFETY: as above.
                 let _ = unsafe { Shell_NotifyIconW(NIM_SETVERSION, &raw const data) };
             }
+        }
+        if !done && !self.has_complained.replace(true) {
+            eprintln!(
+                "The taskbar does not take the icon: {}",
+                Error::from_thread()
+            );
         }
         // Windows shows the new one now, or none of ours at all.
         free(self.icon.replace(icon));

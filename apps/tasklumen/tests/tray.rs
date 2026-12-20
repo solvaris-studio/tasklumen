@@ -1,6 +1,8 @@
 //! Tasklumen can go on in the tray without a window, and the window comes back (`contracts.md` 12.6).
 #![cfg(all(windows, feature = "fault-switches"))]
 
+use std::cell::RefCell;
+use std::fs::{self, File};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 use tasklumen_ipc::instance::{AppReply, AppRequest, Surface};
@@ -20,16 +22,32 @@ use windows::core::{PCWSTR, w};
 struct App {
     name: String,
     files: tempfile::TempDir,
-    child: Child,
+    child: RefCell<Child>,
 }
 
 impl App {
     fn start(name: &str, settings: &str, words: &[&str]) -> Self {
         let name = format!(r"Local\Tasklumen.Test.{}.{name}", std::process::id());
         let files = tempfile::tempdir().unwrap();
-        std::fs::write(files.path().join("settings.json"), settings).unwrap();
-        let child = command(&name, files.path(), words).spawn().unwrap();
+        fs::write(files.path().join("settings.json"), settings).unwrap();
+        let said = File::create(files.path().join("said.txt")).unwrap();
+        let child = command(&name, files.path(), words)
+            .stderr(said)
+            .spawn()
+            .unwrap();
+        let child = RefCell::new(child);
         Self { name, files, child }
+    }
+
+    /// What a failed test has to tell: whether it still runs, and what it wrote.
+    fn state(&self) -> String {
+        let ended = self.child.borrow_mut().try_wait().unwrap();
+        let said = fs::read_to_string(self.files.path().join("said.txt")).unwrap();
+        let entry = find_at(&self.name);
+        format!(
+            "ended: {ended:?}, windows: {:?}, entry: {entry:?}, it said:\n{said}",
+            self.windows()
+        )
     }
 
     fn running(&self) -> Option<Running> {
@@ -54,8 +72,9 @@ impl App {
         while self.surface() != Some(surface) {
             assert!(
                 start.elapsed() < Duration::from_secs(30),
-                "{surface:?} does not come, it is {:?}",
-                self.surface()
+                "{surface:?} does not come, it is {:?}; {}",
+                self.surface(),
+                self.state()
             );
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -84,7 +103,7 @@ impl App {
             // SAFETY: the function writes one number. A window that is gone leaves it as it was.
             unsafe { GetWindowThreadProcessId(window, Some(&raw mut process)) };
             // SAFETY: the function only returns an answer.
-            if process == self.child.id() && unsafe { IsWindowVisible(window) }.as_bool() {
+            if process == self.child.borrow().id() && unsafe { IsWindowVisible(window) }.as_bool() {
                 found.push(window);
             }
             last = Some(window);
@@ -100,10 +119,10 @@ impl App {
         unsafe { PostMessageW(Some(windows[0]), WM_CLOSE, WPARAM(0), LPARAM(0)) }.unwrap();
     }
 
-    fn ends(&mut self) -> Option<i32> {
+    fn ends(&self) -> Option<i32> {
         let start = Instant::now();
         loop {
-            if let Some(status) = self.child.try_wait().unwrap() {
+            if let Some(status) = self.child.borrow_mut().try_wait().unwrap() {
                 return status.code();
             }
             assert!(start.elapsed() < Duration::from_secs(20), "it does not end");
@@ -114,7 +133,7 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        let _ = self.child.get_mut().kill();
     }
 }
 
@@ -140,7 +159,7 @@ fn the_window_closes_into_the_tray_and_comes_back() {
         there_is_a_taskbar(),
         "this test needs the taskbar of Windows"
     );
-    let mut app = App::start("stays", r#"{ "tray": { "stay": true } }"#, &["--tray"]);
+    let app = App::start("stays", r#"{ "tray": { "stay": true } }"#, &["--tray"]);
     app.comes_to(Surface::Hidden);
     assert!(app.windows().is_empty());
     // The history is kept also without a window.
@@ -176,7 +195,7 @@ fn the_first_close_only_asks() {
     std::thread::sleep(Duration::from_secs(3));
     app.close_the_window();
     std::thread::sleep(Duration::from_secs(2));
-    assert_eq!(app.surface(), Some(Surface::Visible));
+    assert_eq!(app.surface(), Some(Surface::Visible), "{}", app.state());
     let windows = app.windows();
     assert_eq!(windows.len(), 1);
     // Enter is the main answer: the window closes, and the next start does not ask again.
@@ -186,18 +205,18 @@ fn the_first_close_only_asks() {
         unsafe { PostMessageW(Some(windows[0]), message, key, LPARAM(1)) }.unwrap();
     }
     app.comes_to(Surface::Hidden);
-    let settings = std::fs::read_to_string(app.files.path().join("settings.json")).unwrap();
+    let settings = fs::read_to_string(app.files.path().join("settings.json")).unwrap();
     assert!(settings.contains(r#""stay": true"#), "{settings}");
 }
 
 #[test]
 #[ignore = "opens a window; CI runs this"]
 fn who_wants_no_icon_quits_with_the_window() {
-    let mut app = App::start("quits", r#"{ "tray": { "stay": false } }"#, &[]);
+    let app = App::start("quits", r#"{ "tray": { "stay": false } }"#, &[]);
     app.comes_to(Surface::Visible);
     app.close_the_window();
     assert_eq!(app.ends(), Some(0));
     // A start only for the icon has nothing to do.
-    let mut app = App::start("nothing", r#"{ "tray": { "stay": false } }"#, &["--tray"]);
+    let app = App::start("nothing", r#"{ "tray": { "stay": false } }"#, &["--tray"]);
     assert_eq!(app.ends(), Some(0));
 }
