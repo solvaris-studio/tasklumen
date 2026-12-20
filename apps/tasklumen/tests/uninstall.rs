@@ -84,3 +84,50 @@ fn it_asks_once_and_ends() {
     assert_eq!(code_of(app, Some(IDYES)), Some(exit::OK));
     assert!(!files.exists());
 }
+
+/// A copy for one user removes itself, here in a folder of the test: what Windows Settings starts
+/// with its entry, as winget does it, without a question.
+#[test]
+fn a_copy_for_one_user_removes_itself() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Programs").join("Tasklumen");
+    std::fs::create_dir_all(&folder).unwrap();
+    let app = folder.join("tasklumen.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_tasklumen"), &app).unwrap();
+    for name in ["tl.exe", "license-mit.txt"] {
+        std::fs::write(folder.join(name), name).unwrap();
+    }
+    let data = root.path().join("Data");
+    std::fs::create_dir(&data).unwrap();
+    std::fs::write(data.join("settings.json"), "{}").unwrap();
+    let remove = || {
+        let name = format!(r"Local\Tasklumen.Test.{}.own", std::process::id());
+        let app = Command::new(&app)
+            .args([arg::UNINSTALL, arg::SILENT])
+            .env("TASKLUMEN_INSTANCE", name)
+            .env("TASKLUMEN_DATA", &data)
+            .env("TASKLUMEN_PROGRAMS", &folder)
+            .spawn()
+            .unwrap();
+        code_of(app, None)
+    };
+
+    // A program uses a file of the copy, so the copy stays as it is.
+    let held = std::fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(folder.join("tl.exe"))
+        .unwrap();
+    assert_eq!(remove(), Some(exit::NOT_REMOVED));
+    drop(held);
+    assert!(app.exists() && folder.join("tl.exe").exists());
+
+    assert_eq!(remove(), Some(exit::OK));
+    within("the copy is still there", || {
+        (!folder.exists()).then_some(())
+    });
+    // Nobody was asked, so the settings and the history stay, and so does what is beside the copy.
+    assert!(data.join("settings.json").exists());
+    assert!(folder.parent().unwrap().exists());
+}

@@ -904,6 +904,12 @@ find-no-other-side-udp = UDP works without a fixed other side.
 
 uninstall-ask = Delete your settings and the history too?
 uninstall-text = They are in { $folder }. A deleted history cannot be brought back. What you keep is there again when you install Tasklumen the next time.
+# A copy for one user removes itself: Windows' own buttons Yes, No and Cancel answer it.
+uninstall-own-ask = Remove Tasklumen from this PC?
+uninstall-own-data = Your settings and the history are in { $folder }. Yes deletes them too, and a deleted history cannot be brought back. No keeps them for the next time you install Tasklumen. Cancel changes nothing.
+uninstall-own-running = Tasklumen did not end, so nothing was removed. Open Windows Task Manager to end it?
+uninstall-own-in-use = Programs use these files of Tasklumen: { $files }. Nothing else was removed. Close those programs, then remove Tasklumen again.
+uninstall-own-program = Tasklumen was removed, but its folder could not be deleted: { $folder }. You can delete it yourself.
 
 ## The page Now at the first start.
 

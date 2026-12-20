@@ -1,6 +1,10 @@
 //! `--uninstall`: setup removes the installed copy, and before that the app asks the signed-in user
 //! about their settings and history (`service.md` 10.4). Setup has administrator rights, perhaps
 //! those of another account, and such a program deletes nothing inside a profile.
+//!
+//! A copy for one user has no setup program, and removes itself ([`own`]).
+
+mod own;
 
 use crate::{autostart, files};
 use std::{fs, io, path::Path};
@@ -15,6 +19,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Returns the exit code: whether nothing of the user is left. `may_ask`: somebody is there.
 pub(crate) fn run(may_ask: bool) -> u32 {
+    if let Some(copy) = own::of_this_program() {
+        return own::remove(&own::Desktop::new(), &copy, may_ask);
+    }
     // The program goes, so nothing may start it any more, whatever the answer is.
     autostart::set(false);
     let Some(folder) = files::folder() else {

@@ -204,6 +204,10 @@ pub mod exit {
     /// The app with [`super::arg::UNINSTALL`]: settings and history of the user are still there,
     /// because the user wants it, nobody could be asked, or they could not be deleted.
     pub const DATA_STAYS: u32 = 13;
+    /// The app of a copy for one user with [`super::arg::UNINSTALL`]: the copy is still there,
+    /// because the user wants it, its app has not ended, or programs use its files. A copy that is
+    /// gone ends with [`OK`], also if settings and history stay.
+    pub const NOT_REMOVED: u32 = 14;
 
     /// Setup: it failed, and everything is as it was before.
     pub const FAILED_AND_UNDONE: u32 = 1;

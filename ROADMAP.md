@@ -37,7 +37,8 @@ roadmap: there is no separate project board.
    `tl record` and `tl doctor` for the terminal are there, and `tl mcp` for AI assistants. Start, Stop
    and Restart of a service, and the switches of apps that start for every user, work through the
    Tasklumen service.
-3. **An install for one user**, without an administrator.
+3. **An install for one user**, without an administrator. Done: setup offers it, and the copy removes
+   itself in Settings > Apps.
 4. **The optional service** for data that needs administrator rights, and the replacement of
    Ctrl+Shift+Esc. Both are off until you turn them on.
 5. **Updates** that install themselves, signed with our own key.
