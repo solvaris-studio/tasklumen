@@ -4,10 +4,10 @@ use crate::{
     doctor,
     history::{self, Last},
     ps::{self, Use},
-    why,
+    record, why,
 };
 use clap::{Arg, ArgAction, ArgMatches, Command, builder::PossibleValuesParser, value_parser};
-use std::process::ExitCode;
+use std::{process::ExitCode, time::Duration};
 use tasklumen_core::history::Metric;
 
 pub(crate) fn run() -> ExitCode {
@@ -39,6 +39,14 @@ pub(crate) fn run() -> ExitCode {
                 processes: found.get_flag("processes") || tree,
                 tree,
                 json: found.get_flag("json"),
+            })
+        }
+        Some(("record", found)) => {
+            let Some(seconds) = found.get_one::<u16>("seconds") else {
+                return ExitCode::FAILURE;
+            };
+            record::run(&record::Options {
+                length: Duration::from_secs((*seconds).into()),
             })
         }
         Some(("doctor", found)) => doctor::run(&doctor::Options {
@@ -138,6 +146,26 @@ fn all() -> Command {
                 .arg(flag("json", "Print the answer as JSON, for scripts")),
         )
         .subcommand(
+            Command::new("record")
+                .about("Records what is measured for two minutes, without names")
+                .long_about(
+                    "Records everything that the answer of \"tl why\" depends on, as text for a \
+                     file: tl record > recording.jsonl\n\n\
+                     Apps are called App-A, App-B and so on; only the parts of Windows and \
+                     Tasklumen itself keep their names. Titles, paths, command lines, users and \
+                     addresses are left out. It changes nothing and sends nothing: what happens \
+                     to the file is up to you.",
+                )
+                .arg(
+                    Arg::new("seconds")
+                        .long("seconds")
+                        .value_name("NUMBER")
+                        .help("How long, up to 300")
+                        .value_parser(value_parser!(u16).range(1..=300))
+                        .default_value("120"),
+                ),
+        )
+        .subcommand(
             Command::new("doctor")
                 .about("Says what Tasklumen can read on this PC, for a report about a problem")
                 .long_about(
@@ -184,6 +212,8 @@ mod tests {
             "tl ps --processes --sort memory --top 5",
             "tl ps --tree",
             "tl ps --tree --sort memory --json",
+            "tl record",
+            "tl record --seconds 300",
             "tl doctor",
             "tl doctor --json",
         ] {
@@ -200,6 +230,8 @@ mod tests {
             "tl ps --top 0",
             "tl ps --top 5 --all",
             "tl ps --top 5 --tree",
+            "tl record --seconds 0",
+            "tl record --seconds 301",
             "tl doctor now",
         ] {
             assert!(!understood(line), "{line}");

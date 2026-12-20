@@ -31,8 +31,8 @@ roadmap: there is no separate project board.
 1. **History.** Done: the last 30 days on your PC, with app history, Look back and their settings. The
    first start says that a history is kept.
 2. **More of the app.** The command palette (Ctrl+K), the search for who uses a file, a folder or a port,
-   the icon in the tray with its quick view, the widget, and `tl why`, `tl history`, `tl ps` and
-   `tl doctor` for the terminal are there; next are more commands.
+   the icon in the tray with its quick view, the widget, and `tl why`, `tl history`, `tl ps`,
+   `tl record` and `tl doctor` for the terminal are there; next are more commands.
    Actions that are shown but off today, such as starting a service or switching a startup app of the
    whole PC.
 3. **An install for one user**, without an administrator.
@@ -42,7 +42,7 @@ roadmap: there is no separate project board.
 6. **Languages and accessibility.** Nine languages, keyboard, screen reader. High contrast and themes.
 7. **1.0**, then winget and a code signature.
 
-Recordings of real PCs for the rules are still missing; the betas help with them.
+Recordings of real PCs for the rules are still missing; the betas and `tl record` help with them.
 
 ## Release gates
 

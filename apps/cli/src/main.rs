@@ -13,6 +13,8 @@ mod output;
 #[cfg(windows)]
 mod ps;
 #[cfg(windows)]
+mod record;
+#[cfg(windows)]
 mod why;
 
 use std::process::ExitCode;
