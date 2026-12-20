@@ -1,0 +1,14 @@
+Your PC is low on memory: 540 MB of 16.0 GB is free.
+Northwind Browser is using the most, 8.5 GB.
+
+Windows has to read from the disk instead of memory 1292
+times a second. On this PC, memory counts as low when 1.6 GB
+or less is free.
+Very sure, measured for 35 seconds.
+
+Reading            Value   Limit   Held for
+mem.available      540 MB  1.6 GB  34 s
+mem.pages          100%    10%     34 s
+Fernwhistle Chat   499 MB
+Tambourelle Music  355 MB
+Tidewater Mail     332 MB

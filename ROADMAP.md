@@ -28,7 +28,8 @@ roadmap: there is no separate project board.
 1. **History.** Done: the last 30 days on your PC, with app history, Look back and their settings. The
    first start says that a history is kept.
 2. **More of the app.** The command palette (Ctrl+K), the search for who uses a file, a folder or a port,
-   and the icon in the tray with its quick view are there; next are the widget and the `tl` command.
+   the icon in the tray with its quick view, and `tl why` for the terminal are there; next are the widget
+   and more commands.
    Actions that are shown but off today, such as starting a service or switching a startup app of the
    whole PC.
 3. **An install for one user**, without an administrator.

@@ -424,6 +424,9 @@ fn fingerprint<M: Message>() -> u64 {
 /// If this fails, an older or newer program no longer understands this one. During an upgrade both
 /// run side by side. So either undo the change, or raise [`tasklumen_ipc::msg::PROTO`] (the first
 /// three) or the version in the name of the pipe (the last two), and then put the new number here.
+///
+/// The last number changed once without that: `AppReply::Why` got another form before any program
+/// asked for it.
 #[test]
 fn the_bytes_of_the_messages_have_not_changed() {
     assert_eq!(
@@ -439,7 +442,7 @@ fn the_bytes_of_the_messages_have_not_changed() {
             14458717319668908220,
             6186650278119567276,
             5976950391759261104,
-            15650961949278015301,
+            16308096149594706144,
         ]
     );
 }

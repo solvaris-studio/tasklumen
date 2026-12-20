@@ -72,6 +72,9 @@ fn there_is_one_tasklumen_and_a_second_start_shows_it() {
     assert_eq!(status.version.as_str(), env!("CARGO_PKG_VERSION"));
     assert!(status.proves_itself(None), "{status:?}");
     assert_eq!(status.surface, Surface::Visible);
+    // What `tl why` asks. The rules have hardly seen anything yet, but there is an answer at once.
+    let why = running.ask(&AppRequest::Why, Duration::from_secs(2));
+    assert!(matches!(why, Ok(AppReply::Why(_))), "{why:?}");
 
     // From a shortcut to the app itself: it ends once the first window is there.
     let begin = Instant::now();

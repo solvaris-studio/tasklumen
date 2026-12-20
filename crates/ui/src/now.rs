@@ -6,9 +6,7 @@ use tasklumen_core::model::{
     Actions, GroupId, Page, PageRef, PerfView, ProbeSource, ProcId, Ratio, Refused, RowRef,
     Snapshot, Why,
 };
-use tasklumen_core::rules::{
-    ActionId, Arg, ArgName, Args, Basis, Confidence, RuleId, Verdict, VerdictState,
-};
+use tasklumen_core::rules::{ActionId, Arg, ArgName, Args, Basis, RuleId, Verdict, VerdictState};
 use tasklumen_i18n::{Sentence, Texts, Value};
 
 /// What stands where a value cannot be read (`system.md` 12).
@@ -263,9 +261,9 @@ pub(crate) fn block(snapshot: Option<&Snapshot>, texts: &Texts) -> Block {
         VerdictState::Finding if verdict.ended => block.state = Some(text("label-ended", &[])),
         VerdictState::Finding => {
             let confidence = verdict.headline.as_ref().map(|finding| finding.confidence);
-            block.sure = sure(verdict.basis, confidence, texts);
+            block.sure = texts.sure(verdict.basis, confidence);
         }
-        VerdictState::NotSure(_) => block.sure = sure(verdict.basis, None, texts),
+        VerdictState::NotSure(_) => block.sure = texts.sure(verdict.basis, None),
         VerdictState::Calm => {}
     }
     if let Some(proof) = &verdict.proof {
@@ -298,36 +296,6 @@ fn button_label(action: ActionId, headline: &Args, texts: &Texts) -> String {
     let app = headline.get(ArgName::App).cloned();
     let args: Args = app.into_iter().map(|app| (ArgName::App, app)).collect();
     texts.marked(action.label(), &args).plain()
-}
-
-/// "Very sure, measured for 45 seconds." (`proof.md` 4). Without a confidence: "Measured for …".
-fn sure(basis: Option<Basis>, confidence: Option<Confidence>, texts: &Texts) -> Option<String> {
-    let level = match confidence {
-        Some(Confidence::High) => Some("high"),
-        Some(Confidence::Medium) => Some("medium"),
-        None => None,
-    };
-    let (id, count) = match (basis?, level) {
-        (Basis::Reported, Some(level)) => (format!("sure-{level}-reported"), None),
-        (Basis::Reported, None) => return None,
-        (Basis::Measured { s, .. }, level) => {
-            let (unit, count) = match s {
-                0..120 => ("seconds", s),
-                120..7200 => ("minutes", s / 60),
-                _ => ("hours", s / 3600),
-            };
-            let id = match level {
-                Some(level) => format!("sure-{level}-{unit}"),
-                None => format!("measured-{unit}"),
-            };
-            (id, Some(count))
-        }
-    };
-    let args: Vec<_> = count
-        .map(|count| ("count", Value::Number(f64::from(count))))
-        .into_iter()
-        .collect();
-    texts.text(&id, &args)
 }
 
 /// The picture beside the block of words (`system.md` 8). The geometry of the stroke that joins the

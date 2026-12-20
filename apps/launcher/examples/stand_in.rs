@@ -43,11 +43,11 @@ mod win {
     use std::path::Path;
     use std::time::{Duration, Instant};
     use std::{env, fs, process, thread};
+    use tasklumen_core::rules::Verdict;
     use tasklumen_ipc::bounded::{BStr, BVec};
     use tasklumen_ipc::ids::Nonce;
-    use tasklumen_ipc::instance::{AppReply, AppRequest, AppStatus, Input, Surface, Why};
+    use tasklumen_ipc::instance::{AppReply, AppRequest, AppStatus, Input, Packed, Surface, Why};
     use tasklumen_ipc::names::{arg, exit, file, object, window_class};
-    use tasklumen_ipc::verdict::{VerdictState, VerdictWire};
     use tasklumen_ipc::version::AppVersion;
     use tasklumen_ipc::win::error::{Context, Result, WinError};
     use tasklumen_ipc::win::event::Event;
@@ -143,7 +143,7 @@ mod win {
                     ready.into_iter().for_each(tell);
                     AppReply::Shown
                 }
-                AppRequest::Why => AppReply::Why(Box::new(verdict())),
+                AppRequest::Why => AppReply::Why(Packed::of(&Verdict::checking())?),
                 AppRequest::Status => AppReply::Status(status(&version, blind, surface)),
             })
         })?;
@@ -161,17 +161,6 @@ mod win {
     fn tell(ready: Nonce) {
         if let Ok(Some(event)) = Event::open(&object::ready(ready)) {
             let _ = event.set();
-        }
-    }
-
-    fn verdict() -> VerdictWire {
-        VerdictWire {
-            state: VerdictState::Checking,
-            early: false,
-            ended: false,
-            headline: None,
-            also: BVec::new(),
-            missing: BVec::new(),
         }
     }
 

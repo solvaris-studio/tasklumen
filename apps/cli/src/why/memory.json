@@ -1,0 +1,116 @@
+{
+  "format": 1,
+  "version": "1.2.3",
+  "measured_by": "app",
+  "state": "finding",
+  "early": false,
+  "ended": false,
+  "measured_s": 35,
+  "sentence": {
+    "name": "mem-low-named",
+    "text": "Your PC is low on memory: 540 MB of 16.0 GB is free. Northwind Browser is using the most, 8.5 GB.",
+    "values": {
+      "app": {
+        "text": "Northwind Browser"
+      },
+      "free": {
+        "text": "540 MB",
+        "number": 566231040,
+        "unit": "bytes"
+      },
+      "size": {
+        "text": "8.5 GB",
+        "number": 9074449888,
+        "unit": "bytes"
+      },
+      "total": {
+        "text": "16.0 GB",
+        "number": 17179869184,
+        "unit": "bytes"
+      }
+    }
+  },
+  "reason": {
+    "name": "why-mem-paging",
+    "text": "Windows has to read from the disk instead of memory 1292 times a second. On this PC, memory counts as low when 1.6 GB or less is free.",
+    "values": {
+      "count": {
+        "text": "1292",
+        "number": 1292,
+        "unit": "count"
+      },
+      "limit": {
+        "text": "1.6 GB",
+        "number": 1717986918,
+        "unit": "bytes"
+      }
+    }
+  },
+  "how_sure": "Very sure, measured for 35 seconds.",
+  "headline": {
+    "rule": "R01",
+    "confidence": "high",
+    "action": "action-ask-close",
+    "evidence": [
+      {
+        "kind": "limit",
+        "reading": "mem.available",
+        "value": {
+          "text": "540 MB",
+          "number": 566231040,
+          "unit": "bytes"
+        },
+        "limit": {
+          "text": "1.6 GB",
+          "number": 1717986918,
+          "unit": "bytes"
+        },
+        "held_s": 34
+      },
+      {
+        "kind": "limit",
+        "reading": "mem.pages",
+        "value": {
+          "text": "100%",
+          "number": 1.0,
+          "unit": "share"
+        },
+        "limit": {
+          "text": "10%",
+          "number": 0.1,
+          "unit": "share"
+        },
+        "held_s": 34
+      },
+      {
+        "kind": "app",
+        "name": "Fernwhistle Chat",
+        "value": {
+          "text": "499 MB",
+          "number": 523418287,
+          "unit": "bytes"
+        }
+      },
+      {
+        "kind": "app",
+        "name": "Tambourelle Music",
+        "value": {
+          "text": "355 MB",
+          "number": 372002320,
+          "unit": "bytes"
+        }
+      },
+      {
+        "kind": "app",
+        "name": "Tidewater Mail",
+        "value": {
+          "text": "332 MB",
+          "number": 348187269,
+          "unit": "bytes"
+        }
+      }
+    ]
+  },
+  "also": [],
+  "missing": []
+}

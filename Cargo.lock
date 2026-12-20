@@ -7120,8 +7120,8 @@ dependencies = [
  "serde_json",
  "tasklumen-build",
  "tasklumen-core",
- "tasklumen-history",
  "tasklumen-i18n",
+ "tasklumen-ipc",
  "tasklumen-probe",
  "unicode-width",
  "windows 0.101.0",
@@ -7194,6 +7194,7 @@ version = "0.1.0-beta.3"
 dependencies = [
  "proptest",
  "tasklumen-build",
+ "tasklumen-core",
  "tasklumen-ipc",
  "tempfile",
  "windows 0.101.0",
