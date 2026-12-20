@@ -92,6 +92,19 @@ impl Recorder {
         self.taken >= Self::MOST_SNAPSHOTS
     }
 
+    /// The next part of the file: this snapshot without anything private, as a line. The first one
+    /// brings the line of the header with it.
+    pub fn lines(&mut self, statics: &Statics, snapshot: &Snapshot) -> serde_json::Result<String> {
+        let mut lines = String::new();
+        if self.taken == 0 {
+            lines.push_str(&Self::header(statics, snapshot).to_line()?);
+            lines.push('\n');
+        }
+        lines.push_str(&self.anonymous(snapshot).to_line()?);
+        lines.push('\n');
+        Ok(lines)
+    }
+
     /// The same snapshot without anything private.
     pub fn anonymous(&mut self, snapshot: &Snapshot) -> Snapshot {
         if self.taken == 0 {

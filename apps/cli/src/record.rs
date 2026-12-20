@@ -80,13 +80,7 @@ impl<W: Write> Writer<W> {
         if self.last.is_some_and(|last| snapshot.seq <= last) {
             return Ok(());
         }
-        let mut lines = String::new();
-        if self.last.is_none() {
-            lines.push_str(&Recorder::header(statics, snapshot).to_line()?);
-            lines.push('\n');
-        }
-        lines.push_str(&self.recorder.anonymous(snapshot).to_line()?);
-        lines.push('\n');
+        let lines = self.recorder.lines(statics, snapshot)?;
         self.last = Some(snapshot.seq);
         self.output.write_all(lines.as_bytes())?;
         self.output.flush()

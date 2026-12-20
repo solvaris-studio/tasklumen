@@ -126,6 +126,8 @@ pub struct MainView {
     /// The choice of an app that is not to be recorded.
     picking: crate::settings::Picking,
     save_file: fn(&std::path::Path, &[u8]) -> std::io::Result<()>,
+    /// "Record one minute". It goes with the window.
+    minute: crate::minute::Minute,
     /// What Settings changes of the history, and what App history reads of it.
     history: Arc<dyn HistoryControl>,
     /// The question before history is deleted.
@@ -290,6 +292,7 @@ impl MainView {
             copying: crate::settings::Copying::Idle,
             picking: crate::settings::Picking::Closed,
             save_file: started.save_file,
+            minute: crate::minute::Minute::default(),
             startup: crate::startup_apps::Asked::default(),
             app_history: crate::app_history::Asked::default(),
             look_back: crate::look_back::Asked::default(),
@@ -316,8 +319,9 @@ impl MainView {
         view.keep_speed();
         // The small window at the tray goes on.
         cx.on_release(|this, _| {
-            if this.paused {
-                this.source.set_update_speed(this.speeds.speed());
+            let speed = this.speeds.speed();
+            if this.told_speed != Some(speed) {
+                this.source.set_update_speed(speed);
             }
         })
         .detach();
@@ -546,6 +550,7 @@ mod first_run;
 mod keys;
 mod look_back;
 mod menu;
+mod minute;
 mod now_page;
 mod pages;
 mod palette;

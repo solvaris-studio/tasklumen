@@ -49,6 +49,8 @@ pub(crate) enum Command {
     /// The numbers stand still.
     Pause,
     GoOn,
+    /// Everything that is measured in the next minute, for a file.
+    Record,
 }
 
 const COMMANDS: [(Command, &str); 3] = [
@@ -153,6 +155,8 @@ pub(crate) struct State {
     pub(crate) history: bool,
     /// The numbers stand still.
     pub(crate) paused: bool,
+    /// One minute is recorded, or waits to be saved.
+    pub(crate) records: bool,
 }
 
 /// How many entries are shown before the list scrolls.
@@ -394,10 +398,13 @@ fn commands(query: &str, now: State, texts: &Texts) -> Vec<Entry> {
     } else {
         (Command::Pause, "palette-pause")
     };
+    let record = (Command::Record, "action-record", None);
     let of_numbers = [
-        (Command::Measure, "palette-measure", Some("F5")),
-        (pause.0, pause.1, None),
+        Some((Command::Measure, "palette-measure", Some("F5"))),
+        Some((pause.0, pause.1, None)),
+        (!now.records).then_some(record),
     ];
+    let of_numbers = of_numbers.into_iter().flatten();
     of_history
         .chain(of_numbers.map(|(command, key, fact)| (command, key, Heading::Numbers, fact)))
         .filter_map(|(command, key, heading, fact)| {

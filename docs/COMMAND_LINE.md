@@ -183,7 +183,8 @@ else than you expected:
 & "C:\Program Files\Tasklumen\tl.exe" record > recording.jsonl
 ```
 
-Use the PC meanwhile as you did when it was slow. `--seconds` sets another length, up to 300.
+Use the PC meanwhile as you did when it was slow. `--seconds` sets another length, up to 300. "Record one
+minute on this PC" in the window, also in Ctrl+K, makes the same kind of file.
 
 Nothing is sent. The text goes to the file that you name, and what happens to it is up to you. Have a look
 before you give it to somebody:

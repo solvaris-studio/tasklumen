@@ -184,6 +184,10 @@ fn it_still_feels_slow_is_answered_in_place(cx: &mut TestAppContext) {
     assert!(is_open(cx) && seen.went.borrow().is_empty());
     // The pointer is still over the button, and yet the answer is there.
     assert_ne!(sentence(cx), calm);
+    // Its button records in the main window, because this one closes.
+    click("quick-button", cx);
+    assert!(!is_open(cx));
+    assert_eq!(*seen.went.borrow(), [Goes::Record]);
 }
 
 #[gpui_kit::test]

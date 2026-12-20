@@ -6,16 +6,15 @@ use std::{
 };
 use tasklumen_core::{
     history::{HistorySink, UserMark},
-    model::{Consumer, Demand, Mono, ProbeSource as _, SignalSet, Speed},
-    rules::{Frame, RuleId, Thresholds, Verdict, needs},
+    model::{Consumer, Demand, Mono, ProbeSource as _, Speed},
+    rules::{Frame, Thresholds, Verdict, all_needs},
 };
 use tasklumen_probe::{LiveProbe, ProbeOptions, StartInfo};
 
 /// Everything that one of the rules looks at.
 pub(crate) fn what_the_rules_need() -> Demand {
-    let rules = RuleId::ALL.iter().map(|rule| needs(*rule));
     Demand {
-        signals: rules.fold(SignalSet::EMPTY, SignalSet::union),
+        signals: all_needs(),
         ..Demand::none()
     }
 }

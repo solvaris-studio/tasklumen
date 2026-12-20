@@ -41,11 +41,15 @@ impl MainView {
     /// Follows the setting, which can also be read from its file after the window opened.
     pub(super) fn keep_speed(&mut self) {
         let speed = self.speed();
-        if self.told_speed == Some(speed) {
-            return;
+        // A recording needs every reading, also behind a picture that stands still.
+        let told = match speed {
+            Speed::Low | Speed::Paused if self.minute.runs() => Speed::Normal,
+            speed => speed,
+        };
+        if self.told_speed != Some(told) {
+            self.told_speed = Some(told);
+            self.source.set_update_speed(told);
         }
-        self.told_speed = Some(speed);
-        self.source.set_update_speed(speed);
         match speed {
             Speed::High | Speed::Normal => self.held = None,
             Speed::Low | Speed::Paused => {
@@ -59,15 +63,23 @@ impl MainView {
     /// The source has news. Returns whether the window shows something else now.
     pub(super) fn take_news(&mut self) -> bool {
         let newest = self.source.latest();
+        let mut records = false;
         if let Some(newest) = &newest {
             self.recent.push(newest);
+            records = self.minute.news(newest);
+        }
+        if records && !self.minute.runs() {
+            // The minute is over.
+            self.follow_minute();
         }
         self.keep_speed();
         let speed = self.speed();
-        match (&mut self.held, &newest) {
+        let changed = match (&mut self.held, &newest) {
             (Some(held), Some(newest)) => held.news(speed, newest, &self.recent),
             _ => true,
-        }
+        };
+        // The title bar counts its seconds also while the rest stands still.
+        changed || records
     }
 
     /// These pages show nothing but the snapshot. The others also have answers and settings, which
