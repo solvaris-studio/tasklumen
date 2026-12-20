@@ -39,6 +39,7 @@ fn open_with(
         save_file,
         tray: Arc::new(crate::NoTray::default()),
         speed: Arc::new(crate::NoSpeed::default()),
+        assistants: Arc::new(crate::NoAssistants::default()),
     };
     let texts = Arc::new(Texts::english());
     let (view, cx) = cx.add_window_view(|window, cx| {
@@ -1187,6 +1188,7 @@ fn on_now_the_button_the_picture_and_the_readings_stand_in_every_window(cx: &mut
     }
 }
 
+mod assistants;
 mod find;
 mod first_run;
 mod keyboard;

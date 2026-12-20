@@ -4,7 +4,7 @@ mod json;
 mod text;
 mod tree;
 
-use crate::{measure, output};
+use crate::{measure::start, output};
 use anyhow::Context;
 use std::{
     io,
@@ -63,6 +63,7 @@ impl Use {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Options {
     /// The line that uses the most of this comes first.
     pub(crate) sort: Use,
@@ -113,17 +114,24 @@ struct Table {
 }
 
 pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
-    let snapshot = read().context("This PC could not be measured")?;
-    let texts = Texts::english();
-    let table =
-        table(&snapshot, options, &texts).context("The processes of this PC could not be read")?;
     let words = if options.json {
-        json::of(&table)?
+        answer(options)?
     } else {
-        text::of(&table, &texts)
+        let texts = Texts::english();
+        text::of(&measure(options, &texts)?, &texts)
     };
     output::print(&words).context("The answer could not be written")?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// The answer as `--json` prints it.
+pub(crate) fn answer(options: &Options) -> anyhow::Result<String> {
+    Ok(json::of(&measure(options, &Texts::english())?)?)
+}
+
+fn measure(options: &Options, texts: &Texts) -> anyhow::Result<Table> {
+    let snapshot = read().context("This PC could not be measured")?;
+    table(&snapshot, options, texts).context("The processes of this PC could not be read")
 }
 
 /// Between two looks at what has been read.
@@ -134,7 +142,7 @@ const LONGEST: Duration = Duration::from_secs(5);
 /// Most of it is a speed, so it takes two readings.
 fn read() -> io::Result<Arc<Snapshot>> {
     let columns = Use::ALL.map(Use::column);
-    let probe = measure::start(Demand {
+    let probe = start(Demand {
         surface: Surface::Visible,
         page: Page::Processes,
         columns: ColumnSet::of(&columns).with(Column::Name),

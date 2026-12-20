@@ -1,5 +1,5 @@
 //! The page Settings (`system-surfaces.md` 2.3): one column, groups with a name, and rows with
-//! their control on the end side. So far the groups Window, Tray and History.
+//! their control on the end side. So far the groups Window, Tray, History and AI assistants.
 
 use super::{
     MainView,
@@ -7,7 +7,7 @@ use super::{
     stops::Stop as _,
 };
 use crate::{
-    TrayControl, copy,
+    Assistants, TrayControl, assistants, copy,
     settings::{self, Ask, Copying, Pause, Picking, Row},
     theme::{Palette, Tokens, TypeRole},
 };
@@ -396,7 +396,8 @@ impl MainView {
                         false,
                         h_flex().gap(px(8.)).children(deletes).into_any_element(),
                         palette,
-                    )),
+                    ))
+                    .children(self.assistants_group(palette, cx)),
             );
         div()
             .relative()
@@ -475,6 +476,43 @@ impl MainView {
             row(&group.stay, false, stay, palette).into_any_element(),
             row(&group.widget, false, widgets.into_any_element(), palette).into_any_element(),
         ]
+    }
+
+    /// The group AI assistants: its name, the switch for what is there now, and where that one is on,
+    /// the switch for the history.
+    fn assistants_group(&self, palette: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let body = Tokens::get().role("body");
+        let allowed = self.assistants.allowed();
+        let group = assistants::group(allowed, &self.texts);
+        let choice = |id: &'static str, on: bool, after: Assistants| {
+            switch(on, palette)
+                .id(id)
+                .debug_selector(move || id.into())
+                .cursor_pointer()
+                .stop(palette)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.assistants.allow(after);
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
+        let (now, history) = (allowed.now, allowed.history);
+        let first = choice("settings-assistants", now, allowed.with_now(!now));
+        let second = group.history.map(|about| {
+            let after = allowed.with_history(!history);
+            let control = choice("settings-assistants-history", history, after);
+            row(&about, false, control, palette).into_any_element()
+        });
+        let title = words(body)
+            .font_weight(body.strong)
+            .mt(px(32.))
+            .mb(px(2.))
+            .child(group.title);
+        let first = row(&group.now, true, first, palette);
+        [title.into_any_element(), first.into_any_element()]
+            .into_iter()
+            .chain(second)
+            .collect()
     }
 
     /// Pauses the history for an hour or until tomorrow, or lets it go on. Look back and the last

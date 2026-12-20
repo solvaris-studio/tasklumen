@@ -3,6 +3,7 @@
 use crate::{
     doctor,
     history::{self, Last},
+    mcp,
     ps::{self, Use},
     record, why,
 };
@@ -53,6 +54,7 @@ pub(crate) fn run() -> ExitCode {
         Some(("doctor", found)) => doctor::run(&doctor::Options {
             json: found.get_flag("json"),
         }),
+        Some(("mcp", _)) => mcp::run(),
         // Without a command, the help has been shown and the program has ended.
         _ => return ExitCode::FAILURE,
     };
@@ -185,6 +187,19 @@ fn all() -> Command {
                 )
                 .arg(flag("json", "Print the answer as JSON, for scripts")),
         )
+        .subcommand(
+            Command::new("mcp")
+                .about("Answers an AI assistant on this PC, if you allow it in Settings")
+                .long_about(
+                    "Answers an AI assistant on this PC, as a local server of the Model Context \
+                     Protocol. The assistant starts this command itself.\n\n\
+                     It answers only after you allow it in Tasklumen, under Settings, AI \
+                     assistants. Then the assistant can read what \"tl why\" and \"tl ps\" say, \
+                     with the names of your apps, and with a second switch the history. It \
+                     changes nothing and opens no network connection. What the assistant does with the \
+                     answers is up to the assistant: most send them to their maker.",
+                ),
+        )
 }
 
 fn flag(name: &'static str, help: &'static str) -> Arg {
@@ -227,6 +242,7 @@ mod tests {
             "tl record --seconds 300",
             "tl doctor",
             "tl doctor --json",
+            "tl mcp",
         ] {
             assert!(understood(line), "{line}");
         }
@@ -246,6 +262,7 @@ mod tests {
             "tl record --seconds 0",
             "tl record --seconds 301",
             "tl doctor now",
+            "tl mcp --json",
         ] {
             assert!(!understood(line), "{line}");
         }

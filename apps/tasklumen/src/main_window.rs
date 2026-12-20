@@ -22,8 +22,8 @@ use tasklumen_core::{
 use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
-    Goes, MainView, NoSpeed, NoTray, QUICK_WIDTH, QuickStarted, QuickView, SpeedControl, Started,
-    Texts, TrayControl,
+    AssistantsControl, Goes, MainView, NoAssistants, NoSpeed, NoTray, QUICK_WIDTH, QuickStarted,
+    QuickView, SpeedControl, Started, Texts, TrayControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
@@ -129,6 +129,7 @@ struct Shell {
     history: Arc<dyn HistoryControl>,
     tray: Arc<dyn TrayControl>,
     speed: Arc<dyn SpeedControl>,
+    assistants: Arc<dyn AssistantsControl>,
     texts: Arc<Texts>,
     /// Only the one Tasklumen of the user writes the history (`contracts.md` C34) and has an icon.
     keeps_history: bool,
@@ -192,6 +193,11 @@ impl Shell {
                 Arc::new(settings::UpdateSpeed)
             } else {
                 Arc::new(NoSpeed::default())
+            },
+            assistants: if keeps_history || has_icon {
+                Arc::new(settings::ForAssistants)
+            } else {
+                Arc::new(NoAssistants::default())
             },
             texts: Arc::new(Texts::english()),
             keeps_history,
@@ -277,6 +283,7 @@ impl Shell {
             save_file: |path, bytes| std::fs::write(path, bytes),
             tray: self.tray.clone(),
             speed: self.speed.clone(),
+            assistants: self.assistants.clone(),
             settled: Box::new(move |_| {
                 marks::reached(Mark::GateFrame);
                 settle();

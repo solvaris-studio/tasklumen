@@ -513,6 +513,13 @@ settings-stay-taken = The icon shows how busy the processor is, and lights up wh
 settings-widget = Floating widget
 settings-widget-off = A small window that stays on top and says what slows the PC down.
 settings-widget-on = It stays on top. Drag it where you want it; a click opens Tasklumen.
+
+# The group AI assistants. "tl mcp" is a command and stays as it is.
+settings-assistants = AI assistants
+settings-assistants-now = Let AI assistants ask Tasklumen
+settings-assistants-now-text = An assistant that you connect with "tl mcp" can then read the names of your apps and what they use. It can change nothing. Most assistants send what they read to their maker.
+settings-assistants-history = Also the history
+settings-assistants-history-text = What slowed this PC down before, and which apps used the most then.
 widget-off = Off
 widget-small = Small
 widget-medium = Medium

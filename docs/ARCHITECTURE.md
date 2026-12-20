@@ -64,6 +64,11 @@ the user gets Windows Task Manager, and nothing ends the app that hangs.
 Without an app it measures by itself, with the same rules. Only an app of the same version is asked,
 because what the rules say gets new parts with every version.
 
+**An AI assistant gets the answers of the command line.** `tl mcp` is a server of the Model Context Protocol
+over its input and output, started by the program of the assistant. It has no calls of its own into Windows:
+each tool is `tl why`, `tl ps` or `tl history` with `--json`. It reads the switches of the user from the
+settings file before each answer, never writes, never asks for administrator rights, and takes no paths.
+
 **The icon in the tray has a thread of its own,** with a hidden window, so that its menu works also while
 the thread of the window hangs. It reads nothing itself: every 2 s it looks at the newest snapshot. When
 the window closes and the user wants Tasklumen to stay, the window is gone with all its pages, and the

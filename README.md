@@ -35,6 +35,8 @@ for it, and what you can do. The numbers are one click away.
   before, `tl ps` what uses the most now, and `--json` gives each to a script. `tl doctor` says what can
   be read on this PC, for a report about a problem, and `tl record` writes down two minutes without the names
   of your apps. See [the command line](docs/COMMAND_LINE.md).
+- **Answers your AI assistant**, if you allow it: `tl mcp` connects one that speaks the Model Context
+  Protocol, so that you can ask it why the PC is slow. It only reads, and it is off until you turn it on.
 - **Records one minute** while the PC feels slow, if the reason is not clear. You save it as a file for
   whoever helps you; your apps have no names in it, and nothing is sent.
 - **Asks before it ends anything.** "Ask to close" comes first; "End task" says what will be lost.
@@ -68,8 +70,8 @@ cargo run --profile quick -p tasklumen
 
 ## Documentation
 
-- [The command line](docs/COMMAND_LINE.md): `tl why`, `tl history`, `tl ps`, `tl record` and
-  `tl doctor`, also for scripts
+- [The command line](docs/COMMAND_LINE.md): `tl why`, `tl history`, `tl ps`, `tl record`,
+  `tl doctor` and `tl mcp`, also for scripts
 - [Architecture](docs/ARCHITECTURE.md): the parts and the rules between them
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md) and [privacy](PRIVACY.md)

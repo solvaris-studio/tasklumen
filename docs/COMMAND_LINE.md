@@ -1,7 +1,8 @@
 # The command line
 
-`tl` is the command line of Tasklumen. Today it has five commands: [`tl why`](#tl-why),
-[`tl history`](#tl-history), [`tl ps`](#tl-ps), [`tl record`](#tl-record) and [`tl doctor`](#tl-doctor).
+`tl` is the command line of Tasklumen. Today it has six commands: [`tl why`](#tl-why),
+[`tl history`](#tl-history), [`tl ps`](#tl-ps), [`tl record`](#tl-record), [`tl doctor`](#tl-doctor) and
+[`tl mcp`](#tl-mcp).
 
 Setup puts it at a path that stays the same after an update; in the portable copy it lies beside
 `tasklumen.exe`. It is not in the `PATH`, so type the whole path:
@@ -266,3 +267,39 @@ It writes no files and sends nothing; you decide what becomes of the answer. It 
 | `readings` | how many there are in `all`, how many are `working`, and those `missing` by reason: `failed`, `refused`, `needs_service`, `not_there`, `paused` or `no_value_yet`. `not_asked` are those that only the window reads |
 | `problems` | the parts of Tasklumen that met an error, hang or were switched off: `part`, `state`, how many `times` in a row, and the number of the `error` |
 | `took_ms` | how long it measured |
+
+## `tl mcp`
+
+Answers an AI assistant on this PC, so that you can ask it why the PC is slow. It is a local server of the
+[Model Context Protocol](https://modelcontextprotocol.io). The program of the assistant starts the command itself
+and talks to it over its input and output; in a terminal it only says so and ends.
+
+1. Allow it in Tasklumen: Settings, AI assistants. Until then, every question gets the answer that you have not
+   allowed it. The history has a switch of its own.
+2. Add it to the assistant as a local server. Many programs take it in this form:
+
+```json
+{
+  "mcpServers": {
+    "tasklumen": {
+      "command": "C:\\Program Files\\Tasklumen\\tl.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+For a portable copy, use the path of the `tl.exe` beside it. It follows the switches of that copy.
+
+| Tool | What the assistant gets |
+|---|---|
+| `why_is_it_slow` | the same as `tl why --json` |
+| `list_apps` | the same as `tl ps --json`, with `sort`, `top` (1 to 100, 15 if it is not given) and `processes` |
+| `look_back` | the same as `tl history --json`, with `last` (`1h`, `24h`, `7d` or `30d`) and `metric`; the readings come with fewer points, as in the terminal |
+
+The tools only read. None of them ends or changes anything, searches files or takes a path, and the command opens
+no network connection. **The answers hold the names of your apps and processes, and most assistants send what they read to
+their maker.** [PRIVACY.md](../PRIVACY.md) has the rules.
+
+It speaks the version of the protocol from 2026-07-28, and with programs that begin with `initialize` also
+2025-11-25, 2025-06-18 and 2024-11-05. The exit code is 0 when the assistant closes the connection.

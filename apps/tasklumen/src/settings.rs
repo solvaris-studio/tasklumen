@@ -21,10 +21,11 @@ use tasklumen_core::{
     history::{KEEP_DAYS, NotRecorded},
     model::{AppKey, Speed},
 };
-use tasklumen_ui::{SpeedControl, WidgetSize};
+use tasklumen_ipc::names::file;
+use tasklumen_ui::{Assistants as Allowed, AssistantsControl, SpeedControl, WidgetSize};
 
 /// In the folder of the files of the user.
-const FILE: &str = "settings.json";
+const FILE: &str = file::SETTINGS;
 /// A larger file is not read (`contracts.md` 5.2).
 const MOST: u64 = 64 * 1024;
 
@@ -35,6 +36,7 @@ pub(crate) struct Settings {
     pub(crate) history: History,
     pub(crate) tray: Tray,
     pub(crate) widget: Widget,
+    assistants: Assistants,
     /// What a newer version wrote.
     #[serde(flatten)]
     others: Map<String, Value>,
@@ -87,6 +89,39 @@ impl SpeedControl for UpdateSpeed {
         if self.speed() != speed {
             change(|settings| settings.window.set_speed(speed));
         }
+    }
+}
+
+/// What AI assistants may read. `tl mcp` reads this in the file before each answer, so the names
+/// stay as they are.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Assistants {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    now: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    history: bool,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+/// What Settings changes of it.
+pub(crate) struct ForAssistants;
+
+impl AssistantsControl for ForAssistants {
+    fn allowed(&self) -> Allowed {
+        let settings = CURRENT.lock();
+        settings.as_ref().map_or(Allowed::default(), |settings| {
+            let Assistants { now, history, .. } = settings.assistants;
+            Allowed { now, history }
+        })
+    }
+
+    fn allow(&self, what: Allowed) {
+        change(|settings| {
+            settings.assistants.now = what.now;
+            settings.assistants.history = what.history;
+        });
     }
 }
 
@@ -538,6 +573,23 @@ mod tests {
             none.get("not_recorded").is_none(),
             "an empty list is not written"
         );
+    }
+
+    #[test]
+    fn what_assistants_may_read_is_written_as_the_command_reads_it() {
+        let none = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(none["assistants"], serde_json::json!({}));
+        let mut settings = parse(r#"{ "assistants": { "mail": true } }"#);
+        assert!(!settings.assistants.now && !settings.assistants.history);
+        settings.assistants.now = true;
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            saved["assistants"],
+            serde_json::json!({ "now": true, "mail": true })
+        );
+        settings.assistants.history = true;
+        let saved = serde_json::to_string(&settings).unwrap();
+        assert_eq!(parse(&saved), settings);
     }
 
     #[test]
