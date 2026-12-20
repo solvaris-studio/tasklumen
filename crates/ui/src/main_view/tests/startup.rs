@@ -1,11 +1,12 @@
 //! The switches of the page Startup apps.
 
-use super::{draw, open, run_until, sim};
-use crate::{Page, main_view::MainView, startup_apps};
+use super::{draw, open, open_all, run_until, services::Fake, sim};
+use crate::{AdminControl as _, Ask, Outcome, Page, Work, main_view::MainView, startup_apps};
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, px};
 use std::sync::Arc;
 use tasklumen_core::{
-    model::{Consumer, Found, ProbeSource as _, Query, StartupItem},
+    history::NoFile,
+    model::{Consumer, Found, ProbeSource as _, Query, StartupItem, StartupSource},
     sim::{SimProbe, Story},
 };
 
@@ -170,4 +171,61 @@ fn an_entry_that_is_gone_says_so_and_its_switch_does_not_move(cx: &mut TestAppCo
         assert!(note.starts_with("Gone is not in the list"), "{note}");
         assert!(!view.startup.switched.contains_key(&key));
     });
+}
+
+#[gpui_kit::test]
+fn an_app_of_every_user_is_switched_by_the_service(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let source = sim(Story::Calm);
+    run_until(&source, 5);
+    let fake = Arc::new(Fake::default());
+    let history = Arc::new(NoFile::default());
+    let (view, cx, _) = open_all(source.clone(), history, fake.clone(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1120.), px(1200.)));
+    show(Page::Startup, &source, &view, cx);
+    let items = on_the_pc(&source);
+    let item = items
+        .iter()
+        .find(|item| {
+            item.source == StartupSource::MachineRun && item.enabled.value() == Some(&true)
+        })
+        .expect("an app of every user that starts");
+    assert_eq!(fake.calls(), ["look"]);
+
+    // First the reason for the question of Windows, then the question.
+    click_switch(&item.name, cx);
+    let go = cx
+        .debug_bounds("admin-explain-go")
+        .expect("the explanation");
+    cx.simulate_click(go.center(), Modifiers::default());
+    draw(cx);
+    assert_eq!(fake.calls()[1], format!("ask Switch false {}", item.name));
+    let Work::Asking(ask) = fake.now().work else {
+        panic!("asking");
+    };
+    assert_eq!(
+        ask,
+        Ask::Startup {
+            key: startup_apps::key(item),
+            name: item.name.to_string(),
+            source: StartupSource::MachineRun,
+            entry: item.entry.clone(),
+            on: false,
+        }
+    );
+    // The window changes nothing itself.
+    assert!(is_on(&source, &item.name));
+
+    let results = vec![(item.name.to_string(), Outcome::Done)];
+    fake.set(|admin| admin.work = Work::Done { ask, results });
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.startup.is_on(item), Some(false));
+    });
+    let line = format!("{} no longer starts with Windows.", item.name);
+    let shown = view.read_with(cx, |view, _| {
+        crate::admin::note(&view.admin_now, crate::admin::Kind::Startup, &view.texts)
+    });
+    assert_eq!(shown.as_deref(), Some(line.as_str()));
 }

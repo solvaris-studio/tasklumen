@@ -227,6 +227,8 @@ impl MainView {
             }
         });
         let changes = started.admin.subscribe();
+        let admin_now = started.admin.now();
+        let lacks = admin_now.missing;
         let admin_news = cx.spawn_in(window, async move |this, cx| {
             while changes.recv().await.is_ok() {
                 if this
@@ -303,7 +305,7 @@ impl MainView {
             recent,
             speeds: started.speed,
             assistants: started.assistants,
-            admin_now: started.admin.now(),
+            admin_now,
             admin: started.admin,
             admin_explain: None,
             admin_looked: std::cell::Cell::new(false),
@@ -323,7 +325,10 @@ impl MainView {
             picking: crate::settings::Picking::Closed,
             save_file: started.save_file,
             minute: crate::minute::Minute::default(),
-            startup: crate::startup_apps::Asked::default(),
+            startup: crate::startup_apps::Asked {
+                admin: lacks,
+                ..crate::startup_apps::Asked::default()
+            },
             app_history: crate::app_history::Asked::default(),
             look_back: crate::look_back::Asked::default(),
             now_hour: crate::look_back::Asked {

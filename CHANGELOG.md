@@ -13,6 +13,8 @@ All notable changes are listed here. The format follows
   asks once until Tasklumen quits. Stop and Restart first name the services that stop with it, and
   nothing changes before a second click. While the approval lasts, a shield in the title bar and a line
   and an entry in the menu of the icon in the tray give it up. A portable copy says why it cannot.
+- On Startup apps, the switches of apps that start for every user work too, through the same service and
+  the same approval. Like the apps of the user, they switch at once and can be turned back.
 ## [0.1.0-beta.6] - 2026-12-20
 
 The sixth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while

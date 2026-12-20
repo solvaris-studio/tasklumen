@@ -91,14 +91,93 @@ fn nothing_can_be_pressed_without_a_service_or_while_it_works() {
     );
 }
 
+fn app(on: bool) -> Ask {
+    Ask::Startup {
+        key: "MachineRun\u{1f}harbor.exe".into(),
+        name: "Harbor".into(),
+        source: StartupSource::MachineRun,
+        entry: "Harbor".into(),
+        on,
+    }
+}
+
 #[test]
 fn starting_one_service_needs_no_second_question() {
     let alone = [target("Print Spooler", Check::Ok)];
-    assert!(!needs_question(ServiceOp::Start, &alone));
-    assert!(needs_question(ServiceOp::Stop, &alone));
-    assert!(needs_question(ServiceOp::Restart, &alone));
+    assert!(!needs_question(&spooler(ServiceOp::Start), &alone));
+    assert!(needs_question(&spooler(ServiceOp::Stop), &alone));
+    assert!(needs_question(&spooler(ServiceOp::Restart), &alone));
     let warned = [target("Print Spooler", Check::Warn(Warning::SystemAccount))];
-    assert!(needs_question(ServiceOp::Start, &warned));
+    assert!(needs_question(&spooler(ServiceOp::Start), &warned));
+    // A switch can be turned back.
+    let harbor = [target("Harbor", Check::Ok)];
+    assert!(!needs_question(&app(false), &harbor));
+    assert!(!needs_question(&app(true), &harbor));
+}
+
+#[test]
+fn only_the_apps_of_every_user_go_to_the_service() {
+    use StartupSource::*;
+    for (source, service) in [
+        (MachineRun, true),
+        (MachineRun32, true),
+        (CommonFolder, true),
+        (UserRun, false),
+        (UserFolder, false),
+        (ScheduledTask, false),
+        (Package, false),
+    ] {
+        assert_eq!(by_service(source), service, "{source:?}");
+    }
+}
+
+#[test]
+fn a_switch_has_its_own_words() {
+    let texts = texts();
+    let line = |work: Work, page: Kind| {
+        let admin = Admin {
+            work,
+            ..Admin::default()
+        };
+        note(&admin, page, &texts)
+    };
+    let off = Work::Done {
+        ask: app(false),
+        results: vec![("Harbor".into(), Outcome::Done)],
+    };
+    assert_eq!(
+        line(off.clone(), Kind::Startup).unwrap(),
+        "Harbor no longer starts with Windows."
+    );
+    // Services does not show what Startup apps asked, nor the other way round.
+    assert_eq!(line(off, Kind::Service), None);
+    let stopping = Work::Acting(spooler(ServiceOp::Stop));
+    assert_eq!(line(stopping, Kind::Startup), None);
+    let on = Work::Acting(app(true));
+    assert_eq!(line(on, Kind::Startup).unwrap(), "Turning on Harbor…");
+    let failed = Work::Done {
+        ask: app(true),
+        results: vec![("Harbor".into(), Outcome::Refused(Refusal::Gone))],
+    };
+    assert_eq!(
+        line(failed, Kind::Startup).unwrap(),
+        "Harbor was not turned on. It is no longer there."
+    );
+    // The page says why its switches are off in their tooltips, Services below its buttons.
+    let without = Admin {
+        missing: Some(Missing::NotInstalled),
+        ..Admin::default()
+    };
+    assert_eq!(note(&without, Kind::Startup, &texts), None);
+    assert!(note(&without, Kind::Service, &texts).is_some());
+    let explained = explain(&app(false), &texts);
+    assert!(
+        explained
+            .text
+            .starts_with("Switching an app that starts for every user needs one. "),
+        "{}",
+        explained.text
+    );
 }
 
 #[test]
@@ -156,7 +235,7 @@ fn the_line_says_what_is_under_way() {
             missing: None,
             work,
         };
-        note(&admin, &texts)
+        note(&admin, Kind::Service, &texts)
     };
     let stop = spooler(ServiceOp::Stop);
     assert_eq!(line(Grant::None, Work::Idle), None);
@@ -175,7 +254,7 @@ fn the_line_says_what_is_under_way() {
         missing: Some(Missing::NotThisCopy),
         ..Admin::default()
     };
-    let without = note(&missing, &texts).unwrap();
+    let without = note(&missing, Kind::Service, &texts).unwrap();
     assert!(without.contains("setup installed"), "{without}");
 }
 
@@ -194,7 +273,7 @@ fn the_line_says_what_came_of_it() {
             },
             ..Admin::default()
         };
-        note(&admin, &texts).unwrap()
+        note(&admin, Kind::Service, &texts).unwrap()
     };
     let started = done(ServiceOp::Start, &[("Print Spooler", Outcome::Done)]);
     assert_eq!(started, "Print Spooler was started.");
@@ -247,7 +326,7 @@ fn every_failure_has_its_own_words() {
                 },
                 ..Admin::default()
             };
-            note(&admin, &texts).unwrap()
+            note(&admin, Kind::Service, &texts).unwrap()
         })
         .collect();
     for line in &lines {
@@ -296,8 +375,15 @@ fn every_refusal_has_a_reason() {
 
 #[test]
 fn the_explanation_comes_before_the_question_of_windows() {
-    let explained = explain(&texts());
+    let explained = explain(&spooler(ServiceOp::Stop), &texts());
     assert_eq!(explained.title, "Ask Windows for an administrator?");
     assert_eq!(explained.go, "Ask Windows");
     assert!(explained.text.contains("shield"), "{}", explained.text);
+    assert!(
+        explained
+            .text
+            .starts_with("Starting and stopping services needs one. "),
+        "{}",
+        explained.text
+    );
 }

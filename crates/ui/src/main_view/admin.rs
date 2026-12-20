@@ -1,10 +1,10 @@
-//! Start, Stop and Restart on Services, which the service of Tasklumen does for an administrator
-//! (`service.md` 6, 7): the questions before, the line about what came of it, and the shield in the
-//! title bar while an administrator has approved.
+//! What the service of Tasklumen does for an administrator (`service.md` 6, 7): Start, Stop and
+//! Restart on Services and the switches of apps of every user on Startup apps. Here are the questions
+//! before, and the shield in the title bar while an administrator has approved.
 
 use super::{MainView, pages::button, stops::Stop as _};
 use crate::{
-    admin::{self, Ask, Work},
+    admin::{self, Ask, Outcome, Work},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
@@ -18,9 +18,12 @@ use gpui_kit::{
 const SHIELD: &str = "\u{EA18}";
 
 impl MainView {
-    /// Start, Stop or Restart for the selected service. The first time in a run, a question says
-    /// what the question of Windows is for.
-    pub(super) fn press_service(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+    /// Something that needs an administrator: a command for a service, or the switch of an app of
+    /// every user. The first time in a run, a question says what the question of Windows is for.
+    pub(super) fn press_admin(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        if !admin::is_free(&self.admin_now) {
+            return;
+        }
         if self.admin_now.grant.is_live() {
             self.admin.ask(ask);
             self.admin_now = self.admin.now();
@@ -63,6 +66,19 @@ impl MainView {
         }
         let is_plan = |work: &Work| matches!(work, Work::Plan { .. });
         let (came, went) = (is_plan(&now.work), is_plan(&self.admin_now.work));
+        // An app of every user that the service has switched: its switch follows.
+        if now.work != self.admin_now.work
+            && let Work::Done {
+                ask: Ask::Startup { key, on, .. },
+                results,
+            } = &now.work
+            && results
+                .iter()
+                .all(|(_, outcome)| matches!(outcome, Outcome::Done | Outcome::AlreadyGone))
+        {
+            self.startup.has_switched(key.clone(), *on);
+        }
+        self.startup.admin = now.missing;
         self.admin_now = now;
         if came && !went {
             // Enter and Esc answer it.
@@ -71,6 +87,14 @@ impl MainView {
             window.focus(&self.table_focus, cx);
         }
         cx.notify();
+    }
+
+    /// A page that needs the service asks once, after its first frame, whether this copy can use it.
+    pub(super) fn look_for_admin(&self, window: &mut Window) {
+        if !self.admin_looked.replace(true) {
+            let admin = self.admin.clone();
+            window.on_next_frame(move |_, _| admin.look());
+        }
     }
 
     pub(super) fn give_up_admin(&mut self, cx: &mut Context<Self>) {
@@ -117,7 +141,7 @@ impl MainView {
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         // The buttons of a question are 36 high (`system-pages.md` 2.9).
         if self.admin_explain.is_some() {
-            let question = admin::explain(&self.texts);
+            let question = admin::explain(self.admin_explain.as_ref()?, &self.texts);
             let go = button("admin-explain-go", question.go, true, true, palette)
                 .h(px(36.))
                 .on_click(cx.listener(|this, _, window, cx| this.explained(true, window, cx)));

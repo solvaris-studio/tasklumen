@@ -35,8 +35,8 @@ roadmap: there is no separate project board.
 2. **More of the app.** The command palette (Ctrl+K), the search for who uses a file, a folder or a port,
    the icon in the tray with its quick view, the widget, and `tl why`, `tl history`, `tl ps`,
    `tl record` and `tl doctor` for the terminal are there, and `tl mcp` for AI assistants. Start, Stop
-   and Restart of a service work through the Tasklumen service; next is switching a startup app of the
-   whole PC on and off.
+   and Restart of a service, and the switches of apps that start for every user, work through the
+   Tasklumen service.
 3. **An install for one user**, without an administrator.
 4. **The optional service** for data that needs administrator rights, and the replacement of
    Ctrl+Shift+Esc. Both are off until you turn them on.

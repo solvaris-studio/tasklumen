@@ -1,9 +1,11 @@
 //! The page Startup apps (`system-pages.md` 2.2): a title, the head, then the apps that start with
 //! Windows and those that do not, each with its switch. The switch of an entry of the user works at
-//! once, without a question: it can be turned back.
+//! once, without a question: it can be turned back. An app of every user needs an administrator, so
+//! the service of Tasklumen switches it (`service.md` 7.1).
 
 use super::{MainView, pages::M, settings::switch, stops::frame};
 use crate::{
+    admin::{self, Ask},
     details::Cell,
     startup_apps::{self, Page as Shown, Row},
     theme::{Palette, Tokens, TypeRole},
@@ -88,14 +90,27 @@ impl MainView {
         }
     }
 
-    /// Switches whether Windows starts this entry, if it can be switched here.
-    fn turn_startup(&mut self, key: Arc<str>, cx: &mut Context<Self>) {
+    /// Switches whether Windows starts this entry, if it can be switched here. An app of every user
+    /// goes to the service of Tasklumen.
+    fn turn_startup(&mut self, key: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some((item, on)) = self.startup.turn(&key) else {
             // The keyboard does not see the tooltip of the switch.
             self.startup.note = self.startup.why_locked(&key, &self.texts);
             cx.notify();
             return;
         };
+        if admin::by_service(item.source) {
+            let ask = Ask::Startup {
+                key: key.clone(),
+                name: item.name.to_string(),
+                source: item.source,
+                entry: item.entry.clone(),
+                on,
+            };
+            self.startup.note = None;
+            self.press_admin(ask, window, cx);
+            return;
+        }
         match self.actions.switch_startup(item.source, &item.entry, on) {
             Ok(()) => self.startup.has_switched(key, on),
             Err(why) => {
@@ -124,15 +139,17 @@ impl MainView {
             tokens.role("value"),
         );
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
+        // The apps of every user need the service of Tasklumen: can this copy ask it?
+        self.look_for_admin(window);
         let page = v_flex()
             .relative()
             .size_full()
             .items_start()
             .key_context(super::SWITCHES)
             .track_focus(&self.table_focus)
-            .on_action(cx.listener(|this, _: &crate::Switch, _, cx| {
+            .on_action(cx.listener(|this, _: &crate::Switch, window, cx| {
                 if let Some(key) = this.startup.selected.clone() {
-                    this.turn_startup(key, cx);
+                    this.turn_startup(key, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &crate::Up, _, cx| this.step_startup(-1, cx)))
@@ -239,7 +256,8 @@ impl MainView {
         }
 
         // In the room below the title: the rows stay where they are, also under a second click.
-        let note = self.startup.note.clone().map(|note| {
+        let note = admin::note(&self.admin_now, admin::Kind::Startup, &self.texts);
+        let note = self.startup.note.clone().or(note).map(|note| {
             words(small)
                 .absolute()
                 .left(px(M))
@@ -323,7 +341,9 @@ impl MainView {
             None => {
                 let key = key.clone();
                 // The click also reaches the row, which becomes the selected one.
-                face.on_click(cx.listener(move |this, _, _, cx| this.turn_startup(key.clone(), cx)))
+                face.on_click(cx.listener(move |this, _, window, cx| {
+                    this.turn_startup(key.clone(), window, cx);
+                }))
             }
         };
         h_flex()

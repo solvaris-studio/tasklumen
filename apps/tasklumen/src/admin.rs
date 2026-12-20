@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Once, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
+use tasklumen_core::model::StartupSource;
 use tasklumen_ipc::ids::{EntryId, GrantRequestId, PlanId};
 use tasklumen_ipc::msg::{self, Action, GrantState, Reply, Request, Role, TargetCheck, TargetId};
 use tasklumen_ipc::names::file;
@@ -200,7 +201,16 @@ trait Link {
     /// The question of Windows for an administrator. `None`: it could not be asked.
     fn approve(&mut self, request: GrantRequestId) -> Option<bool>;
     fn close(&mut self);
-    fn entry(&self, key: &str) -> Option<EntryId>;
+    fn id(&self, of: Of<'_>) -> Option<EntryId>;
+}
+
+/// What an [`EntryId`] is made from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Of<'a> {
+    /// The name of a service for Windows.
+    Service(&'a str),
+    /// The name of the value in the registry, or of the file in the folder.
+    Startup(msg::StartupSource, &'a str),
 }
 
 /// A plan of the service, as long as the user has not answered it.
@@ -356,17 +366,42 @@ impl<L: Link> Worker<L> {
         Ok(())
     }
 
+    /// What the service is asked to do. `None`: it cannot be said in its words.
+    fn action(&self, ask: &Ask) -> Option<Action> {
+        match ask {
+            Ask::Service { key, op, .. } => {
+                let id = self.link.id(Of::Service(key))?;
+                let op = match op {
+                    ServiceOp::Start => msg::ServiceOp::Start,
+                    ServiceOp::Stop => msg::ServiceOp::Stop,
+                    ServiceOp::Restart => msg::ServiceOp::Restart,
+                };
+                Some(Action::Service { id, op })
+            }
+            Ask::Startup {
+                source, entry, on, ..
+            } => {
+                let source = match source {
+                    StartupSource::MachineRun => msg::StartupSource::Run64,
+                    StartupSource::MachineRun32 => msg::StartupSource::Run32,
+                    StartupSource::CommonFolder => msg::StartupSource::CommonFolder,
+                    // The user switches those without the service.
+                    _ => return None,
+                };
+                let id = self.link.id(Of::Startup(source, entry))?;
+                Some(Action::StartupToggle {
+                    source,
+                    id,
+                    enabled: *on,
+                })
+            }
+        }
+    }
+
     fn prepare(&mut self, ask: Ask) {
-        let Ask::Service { key, op, .. } = &ask;
-        let Some(id) = self.link.entry(key) else {
+        let Some(action) = self.action(&ask) else {
             return self.fail(ask, Failure::NoAnswer);
         };
-        let op = match op {
-            ServiceOp::Start => msg::ServiceOp::Start,
-            ServiceOp::Stop => msg::ServiceOp::Stop,
-            ServiceOp::Restart => msg::ServiceOp::Restart,
-        };
-        let action = Action::Service { id, op };
         match self.link.request(&Request::Prepare { action }, SOON) {
             Ok(Reply::Plan(plan)) => self.planned(ask, plan),
             Ok(_) => self.fail(ask, Failure::NoAnswer),
@@ -400,7 +435,7 @@ impl<L: Link> Worker<L> {
             id: plan.id,
             targets,
         });
-        if tasklumen_ui::needs_question(ask.op(), &shown) {
+        if tasklumen_ui::needs_question(&ask, &shown) {
             self.shared.change(|admin| {
                 admin.work = Work::Plan {
                     ask,
@@ -688,8 +723,11 @@ impl Link for Live {
         self.client = None;
     }
 
-    fn entry(&self, key: &str) -> Option<EntryId> {
-        EntryId::of_service(key).ok()
+    fn id(&self, of: Of<'_>) -> Option<EntryId> {
+        match of {
+            Of::Service(name) => EntryId::of_service(name).ok(),
+            Of::Startup(source, name) => EntryId::of_startup(source, name).ok(),
+        }
     }
 }
 
@@ -748,7 +786,7 @@ impl Link for Unreachable {
 
     fn close(&mut self) {}
 
-    fn entry(&self, _: &str) -> Option<EntryId> {
+    fn id(&self, _: Of<'_>) -> Option<EntryId> {
         None
     }
 }
