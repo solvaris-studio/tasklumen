@@ -98,6 +98,9 @@ pub mod registry {
 
     /// Below the hive of a user. The value has the name [`super::PRODUCT`].
     pub const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    /// Below the hive of a user, with the same names as in [`RUN`]: what Task Manager switched.
+    pub const RUN_SWITCHES: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
     /// The entry in Settings > Apps. Below `HKEY_CURRENT_USER` for a per-user copy.
     pub const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Tasklumen";

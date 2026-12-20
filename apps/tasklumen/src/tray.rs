@@ -10,6 +10,7 @@ mod shell;
 
 use crate::{
     app::Args,
+    autostart,
     instance::{self, Show},
     settings,
     startup::{self, Ending},
@@ -27,7 +28,7 @@ use std::{
 };
 use tasklumen_core::model::ProbeSource;
 use tasklumen_ipc::{names::exit, win::shell::inbox};
-use tasklumen_ui::{Shortcut, Texts, TrayControl, TrayState};
+use tasklumen_ui::{Shortcut, Start, Texts, TrayControl, TrayState};
 
 /// So often the icon looks at the last reading. It reads nothing itself.
 const LOOK: Duration = Duration::from_secs(2);
@@ -41,6 +42,8 @@ static TRAY: Mutex<Option<shell::Handle>> = Mutex::new(None);
 /// The icon is in the tray now.
 static THERE: AtomicBool = AtomicBool::new(false);
 static SHORTCUT: Mutex<Shortcut> = Mutex::new(Shortcut::Off);
+/// What the registry said the last time.
+static START: Mutex<Start> = Mutex::new(Start::Off);
 
 /// Whether this start has an icon. A measurement and a demo have none, and a test only if it asks
 /// for one.
@@ -114,16 +117,51 @@ impl TrayControl for Control {
         TrayState {
             stay: settings::current().tray.stay,
             shortcut: *SHORTCUT.lock(),
+            start: *START.lock(),
         }
     }
 
     fn set_stay(&self, stay: bool) {
+        // Without an icon that start would show nothing.
+        if !stay && autostart::is_on() {
+            change_start(false);
+        }
         if settings::change(|settings| settings.tray.stay = Some(stay))
             && let Some(tray) = TRAY.lock().as_ref()
         {
             tray.look_again();
         }
     }
+
+    fn set_start(&self, start: bool) {
+        // It only brings the icon.
+        if change_start(start) && start {
+            self.set_stay(true);
+        }
+    }
+}
+
+/// Returns whether Windows allowed it.
+fn change_start(on: bool) -> bool {
+    let done = autostart::set(on);
+    *START.lock() = match (done, on) {
+        (false, _) => Start::Refused(autostart::is_on()),
+        (true, true) => Start::On,
+        (true, false) => Start::Off,
+    };
+    done
+}
+
+/// Somebody may have switched it in Task Manager or in Settings of Windows.
+fn look_at_start() {
+    let on = autostart::is_on();
+    let mut start = START.lock();
+    *start = match (*start, on) {
+        // A refusal stays on the page until the next try.
+        (Start::Refused(_), on) => Start::Refused(on),
+        (_, true) => Start::On,
+        (_, false) => Start::Off,
+    };
 }
 
 fn word(texts: &Texts, id: &str) -> String {
@@ -147,12 +185,16 @@ fn serve(
     *TRAY.lock() = Some(tray.handle());
     let mut chooser = Chooser::default();
     let mut alone: Option<Instant> = None;
+    look_at_start();
     // Started only for the icon although the user does not want one: there is nothing to do.
     if !refresh(&tray, source, texts, &mut chooser) && !wants_icon() && !instance::has_window() {
         startup::end(exit::OK, Ending::User);
     }
     tray.serve(|tray, event| match event {
         Event::Look => {
+            if instance::has_window() {
+                look_at_start();
+            }
             if refresh(tray, source, texts, &mut chooser) || instance::has_window() {
                 alone = None;
             } else if alone.get_or_insert_with(Instant::now).elapsed() > UNREACHABLE {

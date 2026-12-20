@@ -29,6 +29,9 @@ use tasklumen_update::win::copy::is_portable;
 
 type Outcome<T = ()> = std::result::Result<T, Problem>;
 
+/// The app has nothing to wait for if it may not ask.
+const UNATTENDED: Duration = Duration::from_secs(30);
+
 pub struct Pc<'a> {
     lock: Lock,
     machine: Hive,
@@ -291,15 +294,18 @@ impl System for Pc<'_> {
     }
 
     fn remove_user_data(&self, version: &AppVersion) -> bool {
-        // It asks the user, and here there is nobody to answer.
-        if self.is_silent() {
-            return false;
-        }
+        // Only the app can remove the start with Windows, which is in the registry of the user. It
+        // also asks about settings and history, and those stay if nobody is there to answer.
+        let (words, limit): (&[&str], _) = if self.is_silent() {
+            (&[arg::UNINSTALL, arg::SILENT], Some(UNATTENDED))
+        } else {
+            (&[arg::UNINSTALL], None)
+        };
         let program = files::program(self, version, file::APP);
-        let Ok(app) = app::start(&program, &[arg::UNINSTALL]) else {
+        let Ok(app) = app::start(&program, words) else {
             return false;
         };
-        matches!(app.wait(None), Ok(true)) && matches!(app.exit_code(), Ok(Some(exit::OK)))
+        matches!(app.wait(limit), Ok(true)) && matches!(app.exit_code(), Ok(Some(exit::OK)))
     }
 }
 

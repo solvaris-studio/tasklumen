@@ -4,7 +4,9 @@
 program in the portable version: the history and the settings. The history holds the numbers of the PC
 and of each app, with the name of the app, and the sentences that the app showed, with a note if you
 used the button under one or said that the PC still feels slow; never file paths or user names. If you let
-Tasklumen stay in the tray, the history goes on while the window is closed. The settings hold only what
+Tasklumen stay in the tray, the history goes on while the window is closed. If you turn on the start with
+Windows, it also writes one entry into the registry of your account, which goes when you turn it off or
+remove Tasklumen. The settings hold only what
 you chose in Settings or answered to a question of the app, also the names of the apps that you chose not
 to record: those apps are kept in the history only in the sum of all others. In Settings you
 can turn the history off, which deletes its file, keep it for 1, 7 or 30 days, pause it, or delete the
