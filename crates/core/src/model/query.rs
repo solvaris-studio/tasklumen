@@ -100,6 +100,8 @@ pub struct WiFi {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Lockers {
     pub found: Vec<Locker>,
+    /// The folder, if the path leads to one, as the files in it are named: without links.
+    pub folder: Option<Arc<str>>,
     /// `false`: there can be more that could not be seen, for example of other users.
     pub complete: bool,
 }

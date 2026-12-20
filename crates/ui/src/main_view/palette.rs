@@ -157,6 +157,7 @@ impl MainView {
                         .flatten();
                 }
             }
+            Does::Find(typed) => self.find_at_once(&typed, window, cx),
             Does::Page(page) => self.open_page(self.entry_page(page), window, cx),
             Does::Command(Command::PauseHour) => self.pause_history(Pause::Hour, cx),
             Does::Command(Command::PauseTomorrow) => self.pause_history(Pause::Tomorrow, cx),
@@ -373,6 +374,7 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let icon = match entry.kind {
+            Kind::Find => IconName::Search,
             Kind::App => IconName::Frame,
             Kind::Ask => IconName::WindowClose,
             Kind::End => IconName::CircleX,

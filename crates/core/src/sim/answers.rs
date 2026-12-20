@@ -85,6 +85,8 @@ fn lockers(world: &World, path: &str, network_ok: bool, below: bool) -> Result<L
         return Err(Refused::NotFound);
     }
     let lower = path.to_lowercase();
+    let name = lower.trim_end_matches('\\').rsplit('\\').next();
+    let folder = !name.is_some_and(|name| name.contains('.'));
     let mut found = Vec::new();
     let mut holds = |who: &'static str, file: &str, likely: bool| {
         let unit = world.unit_of(Actor(who));
@@ -103,18 +105,19 @@ fn lockers(world: &World, path: &str, network_ok: bool, below: bool) -> Result<L
     };
     for (ending, who) in FILES {
         if lower.ends_with(ending) {
-            holds(who, path, true);
-        } else if below && hash(&format!("{lower}{ending}")).is_multiple_of(4) {
+            holds(who, path, false);
+        } else if folder && below && hash(&format!("{lower}{ending}")).is_multiple_of(4) {
             let name = path.trim_end_matches('\\');
             holds(who, &format!(r"{name}\draft{ending}"), true);
         }
     }
-    if below {
+    if folder && below {
         // It watches whole folders.
-        holds("Harbor Sync", path, false);
+        holds("Harbor Sync", path, true);
     }
     Ok(Lockers {
         found,
+        folder: folder.then(|| path.into()),
         complete: true,
     })
 }

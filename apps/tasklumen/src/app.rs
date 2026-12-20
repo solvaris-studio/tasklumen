@@ -61,6 +61,7 @@ fn page(name: &str) -> Option<Page> {
     match name {
         "now" => Some(Page::Now),
         "processes" => Some(Page::Processes),
+        "find" => Some(Page::Ports),
         "performance" => Some(Page::Performance(PerfView::Cpu)),
         "memory" => Some(Page::Performance(PerfView::Memory)),
         "history" => Some(Page::AppHistory),

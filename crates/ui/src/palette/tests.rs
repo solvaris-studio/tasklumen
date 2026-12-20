@@ -36,6 +36,7 @@ fn nothing_typed_offers_the_last_commands_then_the_pages() {
             "Now",
             "Look back",
             "Processes",
+            "Find who is using a file, folder or port",
             "Performance",
             "App history",
             "Startup apps",
@@ -284,4 +285,27 @@ fn the_place_of_an_entry_counts_the_headings_over_it() {
     assert_eq!(place(&list, 1), 2);
     assert_eq!(place(&list, 2), 4);
     assert_eq!(place(&list, 3), 6);
+}
+
+#[test]
+fn a_path_or_a_port_offers_to_look_for_its_app_first() {
+    let texts = Texts::english();
+    let source = after(Story::Calm, 5);
+    let snapshot = source.latest();
+    let first = |query: &str| {
+        let open = typed(query, &source, &texts);
+        let list = entries(&open, snapshot.as_deref(), &[], true, &texts);
+        list.into_iter()
+            .next()
+            .filter(|entry| entry.kind == Kind::Find)
+    };
+    let port = first("5173").unwrap();
+    assert_eq!(port.words, "Which app is using port 5173?");
+    assert_eq!(port.does, Does::Find("5173".into()));
+    let path = first(r"D:\Posters\Harvest.pdf").unwrap();
+    assert_eq!(path.words, "Which app is using this file or folder?");
+    assert_eq!(path.fact.as_deref(), Some("Harvest.pdf"));
+    assert!(first("harbor").is_none());
+    // What somebody looked for is not offered again.
+    assert!(!remembered(&path.does));
 }

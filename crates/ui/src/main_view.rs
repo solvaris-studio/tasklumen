@@ -115,6 +115,10 @@ pub struct MainView {
     palette_last: Vec<crate::palette::Does>,
     /// Where the focus goes back when the palette closes.
     palette_return: Option<FocusHandle>,
+    /// What Find looks for, and its field, made when the page is first opened.
+    find: crate::find::Asked,
+    find_field: Option<(Entity<InputState>, Subscription)>,
+    find_scroll: UniformListScrollHandle,
     _news: Task<()>,
     _search: Subscription,
 }
@@ -153,6 +157,7 @@ impl MainView {
                         this.recent.push(&snapshot);
                     }
                     this.take_answers();
+                    this.take_find();
                     this.ask_app_history(cx);
                     this.ask_look(look_back::Look::Back, cx);
                     this.ask_look(look_back::Look::Hour, cx);
@@ -245,6 +250,9 @@ impl MainView {
             palette_scroll: gpui_kit::ScrollHandle::new(),
             palette_last: Vec::new(),
             palette_return: None,
+            find: crate::find::Asked::default(),
+            find_field: None,
+            find_scroll: UniformListScrollHandle::new(),
             _news: news,
             _search: typed,
         };
@@ -262,6 +270,10 @@ impl MainView {
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.keep_menu(window, cx);
+        // The window opened with this page.
+        if self.page == Page::Ports && self.find_field.is_none() {
+            self.enter_find(window, cx);
+        }
         if self.page == Page::Details {
             self.follow_details_scroll();
         }
@@ -307,6 +319,7 @@ impl Render for MainView {
             Page::Services => self.services_page(snapshot, &palette, window, cx),
             Page::AppHistory => self.app_history_page(&palette, window, cx),
             Page::LookBack => self.look_back_page(&palette, window, cx),
+            Page::Ports => self.find_page(snapshot, &palette, window, cx),
             Page::Settings => self.settings_page(&palette, window, cx),
             _ => self
                 .now_page(snapshot, &palette, window, cx)
@@ -325,7 +338,9 @@ impl Render for MainView {
             .on_action(cx.listener(Self::previous_page))
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(|this, _: &crate::Back, window, cx| {
-                this.leave_look_back(window, cx);
+                if !this.leave_find(window, cx) {
+                    this.leave_look_back(window, cx);
+                }
             }))
             .bg(palette.mica_flat)
             .text_color(palette.ink)
@@ -798,6 +813,7 @@ fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
 
 mod app_history;
 mod details;
+mod find;
 mod keys;
 mod look_back;
 mod menu;

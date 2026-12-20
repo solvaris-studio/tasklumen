@@ -38,6 +38,7 @@ pub(super) fn find(
     let is_folder = fs::metadata(path).is_ok_and(|it| it.is_dir());
     let mut all = Lockers {
         found: if is_folder { Vec::new() } else { known(path) },
+        folder: is_folder.then(|| path.into()),
         complete: false,
     };
     // Windows itself knows everybody, but not whether they are in the way.
@@ -78,6 +79,9 @@ fn elsewhere(path: &str) -> Result<Found, Refused> {
     let users = users_of(&path).map_err(failed)?;
     Ok(Found::Lockers(Lockers {
         found: users.into_iter().map(|user| locker(user, &path)).collect(),
+        folder: fs::metadata(&path)
+            .is_ok_and(|it| it.is_dir())
+            .then(|| path.as_str().into()),
         complete: false,
     }))
 }
@@ -252,6 +256,7 @@ mod tests {
                 .any(|one| one.proc == own && !one.likely)
         );
         assert!(has(&in_folder, other.id()), "{in_folder:?}");
+        assert!(in_file.folder.is_none() && in_folder.folder.is_some());
         assert!(in_folder.complete && !has(&in_folder, own.pid));
         assert_eq!(ask(path.to_str().unwrap()), Err(Refused::NotFound));
         assert!(matches!(

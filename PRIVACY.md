@@ -16,6 +16,9 @@ These rules apply to every release:
 - **What the app sees stays on your PC.** Names of processes, files and windows are never sent anywhere.
 - **History** is a file in your user folder, or next to the program in the portable version. It is kept for
   30 days unless you choose otherwise, and you can turn it off or delete it.
+- **Find** keeps nothing of what you look for. If the path leads to another computer, the app asks you
+  first, each time. Only after your yes does Windows open the path there, and it signs in to that
+  computer with your name, as Explorer does.
 - **Update check:** the app asks GitHub for the newest version. GitHub sees your IP address, as with any
   download. You can turn the check off.
 - **Crash reports** are sent only after you agree, each time or always. They contain the version, the
