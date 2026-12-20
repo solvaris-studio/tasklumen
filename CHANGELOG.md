@@ -6,6 +6,24 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.6] - 2026-12-20
+
+The sixth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
+Tasklumen is open or in the tray. If you remove beta 3 or an older one instead, close the Tasklumen window
+that opens, because removing it waits for that. New are recordings for a report that Tasklumen said the wrong
+thing, with `tl record` or in the window, and `tl why --from` to play one back; `tl ps --tree`; hints on the
+tubes of the widget; and `tl mcp`, which lets an AI assistant on this PC read what slows it down, off until
+you allow it. Other languages and updates that install themselves come in later versions; the
+[roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) has the order.
+
+Measured on one PC with Windows 11 x64 and a release build of this version before its last change, the hints
+of the widget, which do nothing until the pointer rests on a tube. Other programs used a fifth to a half of
+the processor. Real data is on the screen 254 ms after the start (median of 10 warm starts), and a page
+changes in 6 ms (median of 72 changes, at most 39 ms). The open window, keeping its history, uses 0.14% of the
+processor (5 minutes, while other programs used about two fifths), and the icon in the tray alone 0.03% to
+0.05% (2 minutes, and three turns of 30 seconds beside beta 5, which used the same). The release gate asks for
+8 hours of memory without growth; that run comes before 1.0.
+
 ### Added
 
 - `tl ps --tree` shows each process below the one that started it, and the branch that uses the most first.
