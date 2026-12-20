@@ -27,6 +27,9 @@ roadmap: there is no separate project board.
 - [x] **Fifth beta**, 0.1.0-beta.5: the widget, the update speed of the window with F5, and `tl doctor`
 - [x] **Sixth beta**, 0.1.0-beta.6: recordings for a report with `tl record` and `tl why --from`,
   `tl ps --tree`, hints on the widget, and `tl mcp` for AI assistants
+- [x] **Seventh beta**, 0.1.0-beta.7: Start, Stop and Restart of services and the switches of apps that
+  start for every user, through the Tasklumen service; an install only for you; and Ctrl+Shift+Esc for
+  Tasklumen, if you want it
 
 ## Next
 

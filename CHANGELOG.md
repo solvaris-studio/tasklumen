@@ -6,6 +6,24 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.7] - 2026-12-21
+
+The seventh beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
+Tasklumen is open or in the tray. If you remove beta 3 or an older one instead, close the Tasklumen window that
+opens, because removing it waits for that. New, in the copy that setup installs for all users, are actions that
+need an administrator: Start, Stop and Restart on Services, and the switches of apps that start for every user,
+through the optional Tasklumen service and after one approval of Windows until Tasklumen quits. There, Settings
+can also let Ctrl+Shift+Esc open Tasklumen in place of Windows Task Manager. And setup can install Tasklumen only
+for you, without an administrator. Other languages and updates that install themselves come in later versions;
+the [roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) has the order.
+
+Measured on one PC with Windows 11 x64 and a release build of this version, as a portable copy. Other programs
+used 13% to 27% of the processor. Real data is on the screen 250 ms after the start (median of 10 warm starts),
+and a page changes in 3 ms (median of 54 changes, at most 47 ms). The open window, keeping its history, uses
+0.10% of the processor (5 minutes), and the icon in the tray alone 0.02% to 0.03% (2 minutes, and three turns of
+30 seconds beside beta 6, which used 0.02% to 0.04%). The release gate asks for 8 hours of memory without growth;
+that run comes before 1.0.
+
 ### Added
 
 - On Services, Start, Stop and Restart work in the copy that setup installed, through the Tasklumen

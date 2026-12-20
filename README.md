@@ -6,7 +6,7 @@
 [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
 
-> **Public beta.** Version 0.1.0-beta.6 is the newest one to try:
+> **Public beta.** Version 0.1.0-beta.7 is the newest one to try:
 > [download it](https://github.com/solvaris-studio/tasklumen/releases). It is not finished. The
 > [roadmap](ROADMAP.md) says what comes next.
 
@@ -40,6 +40,11 @@ for it, and what you can do. The numbers are one click away.
 - **Records one minute** while the PC feels slow, if the reason is not clear. You save it as a file for
   whoever helps you; your apps have no names in it, and nothing is sent.
 - **Asks before it ends anything.** "Ask to close" comes first; "End task" says what will be lost.
+- **Starts and stops services**, and switches apps that start for every user, in the copy that setup
+  installed for all users. That goes through the optional Tasklumen service, after one approval of Windows
+  that lasts until Tasklumen quits.
+- **Opens with Ctrl+Shift+Esc**, if you want: in the copy for all users, Settings > Task Manager lets Windows
+  open Tasklumen in place of Task Manager. Ctrl+Alt+Esc needs no change in Windows.
 
 Tasklumen suggests and you decide: it never ends or changes anything on its own. A value it cannot read
 is shown as missing, never as zero. It installs no driver.
@@ -47,14 +52,14 @@ is shown as missing, never as zero. It installs no driver.
 ## What comes next
 
 - More commands for the command line.
-- **Ctrl+Shift+Esc**, if you want Tasklumen there instead of Task Manager.
 - More languages, and updates that install themselves.
 
 ## Install
 
 Download setup or the portable ZIP from the [releases](https://github.com/solvaris-studio/tasklumen/releases),
 for x64 or ARM64. The programs have no code signature yet, so Windows warns at the first start: choose
-*More info*, then *Run anyway*. The release says how to check a download.
+*More info*, then *Run anyway*. The release says how to check a download. Setup installs Tasklumen for all
+users, or only for you without an administrator.
 
 ## Build it
 
