@@ -156,8 +156,10 @@ impl Link for Fake {
         self.grant = GrantState::None;
     }
 
-    fn entry(&self, key: &str) -> Option<EntryId> {
-        Some(id(key))
+    fn id(&self, of: Of<'_>) -> Option<EntryId> {
+        match of {
+            Of::Service(name) | Of::Startup(_, name) => Some(id(name)),
+        }
     }
 }
 
@@ -421,4 +423,51 @@ fn every_change_wakes_the_windows_once() {
     drop(second.1);
     shared.change(|admin| admin.grant = Grant::None);
     assert_eq!(shared.subscribers.lock().len(), 1);
+}
+
+#[test]
+fn an_app_of_every_user_is_switched_at_once() {
+    for (source, wire_source) in [
+        (StartupSource::MachineRun, msg::StartupSource::Run64),
+        (StartupSource::MachineRun32, msg::StartupSource::Run32),
+        (
+            StartupSource::CommonFolder,
+            msg::StartupSource::CommonFolder,
+        ),
+    ] {
+        let mut worker = worker(Fake {
+            plans: Ok(plan(vec![wire("Harbor", TargetCheck::Ok)])),
+            commits: Ok(done(&[("Harbor", msg::Outcome::Done)])),
+            ..Fake::default()
+        });
+        let ask = Ask::Startup {
+            key: "key".into(),
+            name: "Harbor".into(),
+            source,
+            entry: "Harbor.lnk".into(),
+            on: true,
+        };
+        worker.handle(Command::Ask(ask));
+        // The click on the switch was the answer: no question before the service acts.
+        assert_eq!(kinds(&worker), ["grant", "prepare", "commit"], "{source:?}");
+        let action = Action::StartupToggle {
+            source: wire_source,
+            id: id("Harbor.lnk"),
+            enabled: true,
+        };
+        assert_eq!(worker.link.sent[1], Request::Prepare { action });
+        assert!(matches!(now(&worker).work, Work::Done { .. }));
+    }
+    // The apps of the user are no matter for the service.
+    let mut worker = worker(Fake::default());
+    let mine = Ask::Startup {
+        key: "key".into(),
+        name: "Mine".into(),
+        source: StartupSource::UserRun,
+        entry: "Mine".into(),
+        on: false,
+    };
+    worker.handle(Command::Ask(mine));
+    assert!(!kinds(&worker).contains(&"prepare"));
+    assert_eq!(failed(&worker), Some(Failure::NoAnswer));
 }

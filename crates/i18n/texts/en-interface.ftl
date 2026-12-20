@@ -300,17 +300,29 @@ service-start-delayed = Automatic, delayed
 service-start-manual = When needed
 service-start-disabled = Turned off
 
-## Start, Stop and Restart, which the service of Tasklumen does for an administrator (service.md 6, 7). { $name } is the name of a service.
+## What the service of Tasklumen does for an administrator (service.md 6, 7): Start, Stop and Restart of services, and the switches of apps that start for every user. { $name } is the name of a service or of an app.
 
 admin-explain-title = Ask Windows for an administrator?
-admin-explain-text = Starting and stopping services needs one. Windows asks now, and once is enough until Tasklumen quits. While admin access is on, other programs running under your account could use it through Tasklumen: give it up with the shield in the title bar or the menu of the icon when you are done. You see what changes before anything does.
+# { $what } is admin-explain-service or admin-explain-startup.
+admin-explain-text = { $what } Windows asks now, and once is enough until Tasklumen quits. While admin access is on, other programs running under your account could use it through Tasklumen: give it up with the shield in the title bar or the menu of the icon when you are done. You see what changes before anything does.
 admin-explain-go = Ask Windows
+admin-explain-service = Starting and stopping services needs one.
+admin-explain-startup = Switching an app that starts for every user needs one.
+admin-go-start = Start
+admin-go-stop = Stop
+admin-go-restart = Restart
+admin-go-enable = Turn on
+admin-go-disable = Turn off
 admin-title-start = Start { $name }?
 admin-title-stop = Stop { $name }?
 admin-title-restart = Restart { $name }?
+admin-title-enable = Start { $name } with Windows?
+admin-title-disable = Stop starting { $name } with Windows?
 admin-text-start = Windows also starts the services that it needs.
 admin-text-stop = Programs that use it may stop working until it runs again.
 admin-text-restart = Programs that use it may stop working for a moment.
+admin-text-enable = It starts for every user who signs in.
+admin-text-disable = It no longer starts when a user signs in. It stays installed.
 # { $names } are the names of services.
 admin-also-start = { $count ->
     [one] One more service starts with it: { $names }.
@@ -330,9 +342,13 @@ admin-approving = Waiting for an administrator to answer the question of Windows
 admin-acting-start = Starting { $name }…
 admin-acting-stop = Stopping { $name }…
 admin-acting-restart = Restarting { $name }…
+admin-acting-enable = Turning on { $name }…
+admin-acting-disable = Turning off { $name }…
 admin-done-start = { $name } was started.
 admin-done-stop = { $name } was stopped.
 admin-done-restart = { $name } was restarted.
+admin-done-enable = { $name } starts with Windows again.
+admin-done-disable = { $name } no longer starts with Windows.
 admin-done-start-more = { $count ->
     [one] { $name } and one more service were started.
    *[other] { $name } and { $count } more services were started.
@@ -349,6 +365,8 @@ admin-done-restart-more = { $count ->
 admin-not-start = { $name } was not started. { $why }
 admin-not-stop = { $name } was not stopped. { $why }
 admin-not-restart = { $name } was not restarted. { $why }
+admin-not-enable = { $name } was not turned on. { $why }
+admin-not-disable = { $name } was not turned off. { $why }
 admin-why-error = Windows answered with error { $code }.
 admin-why-slow = It did not finish within 30 seconds.
 admin-why-critical = Windows stops working without it.
@@ -364,8 +382,8 @@ admin-why-acl = Windows does not allow it, even for an administrator.
 admin-why-unchecked = Tasklumen could not check it, so it leaves it alone.
 admin-refused = Tasklumen leaves { $name } alone. { $why }
 admin-not-approved = Nothing was changed: no administrator approved.
-admin-missing-installed = Starting and stopping services needs the Tasklumen service, which this PC does not have.
-admin-missing-copy = Only the copy of Tasklumen that setup installed can start and stop services. This copy cannot.
+admin-missing-installed = This needs an administrator, through the Tasklumen service, which this PC does not have.
+admin-missing-copy = This needs an administrator, which only the copy of Tasklumen that setup installed can ask for. This copy cannot.
 admin-no-answer = The Tasklumen service did not answer. Nothing was changed.
 admin-grant-ended = The approval of the administrator has ended. Nothing was changed.
 admin-expired = The question was open for more than a minute. Nothing was changed.

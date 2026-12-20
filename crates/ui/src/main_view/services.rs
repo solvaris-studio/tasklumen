@@ -109,10 +109,7 @@ impl MainView {
 
         // Start, Stop and Restart: the service of Tasklumen does them for an administrator. Whether
         // this copy has one is found out on a thread of the app, after this frame.
-        if !self.admin_looked.replace(true) {
-            let admin = self.admin.clone();
-            window.on_next_frame(move |_, _| admin.look());
-        }
+        self.look_for_admin(window);
         let chosen = rows
             .iter()
             .find(|row| row.selected)
@@ -136,7 +133,7 @@ impl MainView {
                         if let Some((key, name, _, _)) = chosen.clone()
                             && enabled
                         {
-                            this.press_service(Ask::Service { key, name, op }, window, cx);
+                            this.press_admin(Ask::Service { key, name, op }, window, cx);
                         }
                     },
                 )),
@@ -156,7 +153,11 @@ impl MainView {
                     .min_w_0()
                     .pl(px(8.))
                     .text_color(palette.ink_2)
-                    .children(admin::note(&self.admin_now, &self.texts)),
+                    .children(admin::note(
+                        &self.admin_now,
+                        admin::Kind::Service,
+                        &self.texts,
+                    )),
             );
 
         let head = |label: String, w: Option<f32>, end: bool| {

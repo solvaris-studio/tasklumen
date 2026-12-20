@@ -15,7 +15,7 @@ use tasklumen_core::{
 
 /// Does what the window asks for only in words, and says what the test wants.
 #[derive(Debug, Default)]
-struct Fake {
+pub(super) struct Fake {
     now: Mutex<Admin>,
     calls: Mutex<Vec<String>>,
     wake: Mutex<Vec<async_channel::Sender<()>>>,
@@ -28,14 +28,14 @@ impl Fake {
         Arc::new(fake)
     }
 
-    fn set(&self, change: impl FnOnce(&mut Admin)) {
+    pub(super) fn set(&self, change: impl FnOnce(&mut Admin)) {
         change(&mut self.now.lock().unwrap());
         for wake in self.wake.lock().unwrap().iter() {
             let _ = wake.try_send(());
         }
     }
 
-    fn calls(&self) -> Vec<String> {
+    pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
     }
 
@@ -60,7 +60,11 @@ impl AdminControl for Fake {
     }
 
     fn ask(&self, ask: Ask) {
-        self.called(format!("ask {:?} {}", ask.op(), ask.name()));
+        let op = match &ask {
+            Ask::Service { op, .. } => format!("{op:?}"),
+            Ask::Startup { on, .. } => format!("Switch {on}"),
+        };
+        self.called(format!("ask {op} {}", ask.name()));
         self.set(|admin| admin.work = Work::Asking(ask));
     }
 

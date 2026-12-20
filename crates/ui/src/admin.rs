@@ -3,7 +3,7 @@
 //! comes of it; the app talks to the service on a thread of its own.
 
 use std::sync::Arc;
-use tasklumen_core::model::ServiceState;
+use tasklumen_core::model::{ServiceState, StartupSource};
 use tasklumen_i18n::{Texts, Value};
 
 /// What the user has asked for.
@@ -15,20 +15,54 @@ pub enum Ask {
         name: String,
         op: ServiceOp,
     },
+    /// Switches an app that starts for every user (`service.md` 7.1). `key` is the one of the page,
+    /// `entry` the name of the value in the registry or of the file in the folder.
+    Startup {
+        key: Arc<str>,
+        name: String,
+        source: StartupSource,
+        entry: Arc<str>,
+        on: bool,
+    },
 }
 
 impl Ask {
     pub fn name(&self) -> &str {
         match self {
-            Self::Service { name, .. } => name,
+            Self::Service { name, .. } | Self::Startup { name, .. } => name,
         }
     }
 
-    pub fn op(&self) -> ServiceOp {
+    pub(crate) fn kind(&self) -> Kind {
         match self {
-            Self::Service { op, .. } => *op,
+            Self::Service { .. } => Kind::Service,
+            Self::Startup { .. } => Kind::Startup,
         }
     }
+
+    /// The part of the ids of the texts.
+    fn word(&self) -> &'static str {
+        match self {
+            Self::Service { op, .. } => op.word(),
+            Self::Startup { on: true, .. } => "enable",
+            Self::Startup { on: false, .. } => "disable",
+        }
+    }
+}
+
+/// The page that asks: each shows only what it asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Service,
+    Startup,
+}
+
+/// The places of apps that start for every user, which the service can switch.
+pub(crate) fn by_service(source: StartupSource) -> bool {
+    matches!(
+        source,
+        StartupSource::MachineRun | StartupSource::MachineRun32 | StartupSource::CommonFolder
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,11 +277,17 @@ impl AdminControl for NoAdmin {
     fn give_up(&self) {}
 }
 
-/// Whether the user is asked once more before the service acts. Starting a service needs no second
-/// click; stopping one can break what uses it.
-pub fn needs_question(op: ServiceOp, targets: &[Target]) -> bool {
-    op != ServiceOp::Start
-        || targets.len() > 1
+/// Whether the user is asked once more before the service acts. Starting a service and switching an
+/// app need no second click, because they can be turned back; stopping a service can break what uses
+/// it.
+pub fn needs_question(ask: &Ask, targets: &[Target]) -> bool {
+    matches!(
+        ask,
+        Ask::Service {
+            op: ServiceOp::Stop | ServiceOp::Restart,
+            ..
+        }
+    ) || targets.len() > 1
         || targets
             .iter()
             .any(|target| matches!(target.check, Check::Warn(_)))
@@ -264,13 +304,18 @@ pub fn refused(targets: &[Target]) -> Option<(&str, Refusal)> {
 
 /// Which of Start, Stop and Restart can be pressed for a service in this state.
 pub(crate) fn can(now: ServiceState, disabled: bool, admin: &Admin) -> [bool; 3] {
-    let free = admin.missing.is_none() && !admin.work.is_busy() && admin.grant != Grant::Asking;
+    let free = is_free(admin);
     let running = matches!(now, ServiceState::Running | ServiceState::Paused);
     [
         free && now == ServiceState::Stopped && !disabled,
         free && running,
         free && now == ServiceState::Running,
     ]
+}
+
+/// Something can be asked: there is a service, and nothing else is under way.
+pub(crate) fn is_free(admin: &Admin) -> bool {
+    admin.missing.is_none() && !admin.work.is_busy() && admin.grant != Grant::Asking
 }
 
 /// A question: its title, its text, and the words on the button that goes on.
@@ -303,10 +348,18 @@ fn count(count: usize) -> (&'static str, Value) {
 }
 
 /// Before the question of Windows: what it is for, and that it comes once (`service.md` 6.4).
-pub(crate) fn explain(texts: &Texts) -> Question {
+pub(crate) fn explain(ask: &Ask, texts: &Texts) -> Question {
+    let what = match ask.kind() {
+        Kind::Service => "admin-explain-service",
+        Kind::Startup => "admin-explain-startup",
+    };
     Question {
         title: word(texts, "admin-explain-title"),
-        text: word(texts, "admin-explain-text"),
+        text: with(
+            texts,
+            "admin-explain-text",
+            &[("what", Value::Text(word(texts, what)))],
+        ),
         go: word(texts, "admin-explain-go"),
     }
 }
@@ -336,7 +389,7 @@ pub(crate) fn question(work: &Work, texts: &Texts) -> Option<Question> {
     let Work::Plan { ask, targets } = work else {
         return None;
     };
-    let op = ask.op().word();
+    let op = ask.word();
     let title = with(texts, &format!("admin-title-{op}"), &[name(ask.name())]);
     // The one that was asked for comes last; the others need it.
     let others: Vec<&str> = targets
@@ -358,7 +411,7 @@ pub(crate) fn question(work: &Work, texts: &Texts) -> Option<Question> {
     Some(Question {
         title,
         text,
-        go: word(texts, &format!("services-{op}")),
+        go: word(texts, &format!("admin-go-{op}")),
     })
 }
 
@@ -381,7 +434,7 @@ fn why(refusal: Refusal, texts: &Texts) -> String {
     )
 }
 
-fn missing(missing: Missing, texts: &Texts) -> String {
+pub(crate) fn missing(missing: Missing, texts: &Texts) -> String {
     word(
         texts,
         match missing {
@@ -391,17 +444,26 @@ fn missing(missing: Missing, texts: &Texts) -> String {
     )
 }
 
-/// The line under the commands: what is under way, what came of it, or why there is nothing to
-/// press.
-pub(crate) fn note(admin: &Admin, texts: &Texts) -> Option<String> {
+/// The line under the commands of a page: what is under way, what came of it, or on Services why there
+/// is nothing to press.
+pub(crate) fn note(admin: &Admin, page: Kind, texts: &Texts) -> Option<String> {
+    let asked = match &admin.work {
+        Work::Idle => None,
+        Work::Asking(ask) | Work::Acting(ask) => Some(ask),
+        Work::Plan { ask, .. } | Work::Done { ask, .. } | Work::Failed { ask, .. } => Some(ask),
+    };
+    if asked.is_some_and(|ask| ask.kind() != page) {
+        return None;
+    }
     let line = match &admin.work {
-        Work::Idle => return admin.missing.map(|why| missing(why, texts)),
+        Work::Idle if page == Kind::Service => return admin.missing.map(|why| missing(why, texts)),
+        Work::Idle => return None,
         Work::Asking(_) if admin.grant == Grant::Asking => word(texts, "admin-approving"),
         Work::Asking(_) => word(texts, "admin-asking"),
         Work::Plan { .. } => return None,
         Work::Acting(ask) => with(
             texts,
-            &format!("admin-acting-{}", ask.op().word()),
+            &format!("admin-acting-{}", ask.word()),
             &[name(ask.name())],
         ),
         Work::Done { ask, results } => done(ask, results, texts),
@@ -426,7 +488,7 @@ pub(crate) fn note(admin: &Admin, texts: &Texts) -> Option<String> {
 }
 
 fn done(ask: &Ask, results: &[(String, Outcome)], texts: &Texts) -> String {
-    let op = ask.op().word();
+    let op = ask.word();
     let failed = results
         .iter()
         .find(|(_, outcome)| !matches!(outcome, Outcome::Done | Outcome::AlreadyGone));

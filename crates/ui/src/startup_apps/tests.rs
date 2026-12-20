@@ -154,11 +154,50 @@ fn a_switch_that_cannot_be_used_says_why() {
         locked.unwrap_or_default()
     };
     assert_eq!(why("Of the user"), "");
-    assert!(why("Of the PC").starts_with("Only an administrator"));
+    // The service of Tasklumen switches it.
+    assert_eq!(why("Of the PC"), "");
     assert!(why("Elevated").starts_with("Only an administrator"));
     assert!(why("Task").contains("Task Scheduler"));
     assert!(why("Store").contains("Windows Settings"));
     assert!(why("Unknown").starts_with("Windows did not say"));
+}
+
+#[test]
+fn an_app_of_every_user_waits_for_a_copy_that_can_ask_the_service() {
+    let texts = Texts::english();
+    let on = || Sig::Value(true);
+    let low = || Sig::Value(Impact::Low);
+    let unknown = Sig::Unavailable(Why::SourceFailed);
+    let items = vec![
+        item("Run", on(), low(), StartupSource::MachineRun),
+        item("Run32", on(), low(), StartupSource::MachineRun32),
+        item("Folder", on(), low(), StartupSource::CommonFolder),
+        item("Unknown", unknown, low(), StartupSource::MachineRun),
+        item("Mine", on(), low(), StartupSource::UserRun),
+    ];
+    let mut asked = answered(items.clone());
+    let locked = |asked: &Asked, name: &str| {
+        let item = items.iter().find(|item| *item.name == *name).unwrap();
+        let locked = row(asked, item, &texts).locked;
+        assert_eq!(locked.is_some(), asked.turn(&key(item)).is_none(), "{name}");
+        locked
+    };
+    for name in ["Run", "Run32", "Folder", "Mine"] {
+        assert_eq!(locked(&asked, name), None, "{name}");
+    }
+    assert!(locked(&asked, "Unknown").is_some());
+    for (missing, words) in [
+        (Missing::NotThisCopy, "setup installed"),
+        (Missing::NotInstalled, "Tasklumen service"),
+    ] {
+        asked.admin = Some(missing);
+        for name in ["Run", "Run32", "Folder"] {
+            let why = locked(&asked, name).unwrap();
+            assert!(why.contains(words), "{name}: {why}");
+        }
+        // The user's own apps need nobody.
+        assert_eq!(locked(&asked, "Mine"), None);
+    }
 }
 
 #[test]

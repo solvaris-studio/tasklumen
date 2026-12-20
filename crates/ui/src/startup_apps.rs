@@ -8,7 +8,7 @@ use tasklumen_core::model::{
 };
 use tasklumen_i18n::{Texts, Value};
 
-use crate::details::Cell;
+use crate::{Missing, admin::by_service, details::Cell};
 
 /// The question for the list, and what came back.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -22,6 +22,8 @@ pub(crate) struct Asked {
     pub(crate) switched: BTreeMap<Arc<str>, Switched>,
     /// Why the last switch did not work.
     pub(crate) note: Option<String>,
+    /// Why this copy cannot ask the service, as far as known.
+    pub(crate) admin: Option<Missing>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +59,7 @@ impl Asked {
     }
 
     /// Whether it starts with Windows now. `None`: Windows did not say.
-    fn is_on(&self, item: &StartupItem) -> Option<bool> {
+    pub(crate) fn is_on(&self, item: &StartupItem) -> Option<bool> {
         let change = self.switched.get(&key(item));
         change.map_or(item.enabled.value().copied(), |change| Some(change.on))
     }
@@ -66,7 +68,7 @@ impl Asked {
     pub(crate) fn turn(&self, wanted: &str) -> Option<(&StartupItem, bool)> {
         let items = self.items.as_ref()?.as_ref().ok()?;
         let item = items.iter().find(|item| *key(item) == *wanted)?;
-        if locked(item).is_some() {
+        if locked(item, self.admin).is_some() {
             return None;
         }
         Some((item, !self.is_on(item)?))
@@ -76,7 +78,7 @@ impl Asked {
     pub(crate) fn why_locked(&self, wanted: &str, texts: &Texts) -> Option<String> {
         let items = self.items.as_ref()?.as_ref().ok()?;
         let item = items.iter().find(|item| *key(item) == *wanted)?;
-        locked(item).map(|why| text(texts, why))
+        locked(item, self.admin).map(|why| text(texts, why))
     }
 
     /// Windows has switched it.
@@ -90,13 +92,21 @@ impl Asked {
     }
 }
 
-/// Why the switch of this entry cannot be used, by its text.
-fn locked(item: &StartupItem) -> Option<&'static str> {
+/// Why the switch of this entry cannot be used, by its text. The service of Tasklumen switches the
+/// apps of every user, if this copy can ask it.
+fn locked(item: &StartupItem, admin: Option<Missing>) -> Option<&'static str> {
+    let unknown = item.enabled.value().is_none();
     match item.source {
         StartupSource::Package => Some("startup-in-settings"),
         StartupSource::ScheduledTask => Some("startup-is-task"),
+        source if by_service(source) => match admin {
+            Some(Missing::NotInstalled) => Some("admin-missing-installed"),
+            Some(Missing::NotThisCopy) => Some("admin-missing-copy"),
+            None if unknown => Some("startup-unknown"),
+            None => None,
+        },
         _ if item.needs_admin || !item.source.is_of_the_user() => Some("startup-admin"),
-        _ if item.enabled.value().is_none() => Some("startup-unknown"),
+        _ if unknown => Some("startup-unknown"),
         _ => None,
     }
 }
@@ -194,7 +204,7 @@ fn row(asked: &Asked, item: &StartupItem, texts: &Texts) -> Row {
             Sig::Unavailable(why) => missing(texts, "startup-no-publisher", *why),
         },
         on: asked.is_on(item),
-        locked: locked(item).map(|why| text(texts, why)),
+        locked: locked(item, asked.admin).map(|why| text(texts, why)),
     }
 }
 
