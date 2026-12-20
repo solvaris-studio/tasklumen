@@ -36,6 +36,7 @@ All notable changes are listed here. The format follows
 - `tl history` shows in a terminal what slowed the PC down in the last hour, the last 24 hours, 7 days or 30
   days, and which apps used the most. `--metric` shows one reading over time, such as the processor, and
   `--json` is for scripts. See [the command line](docs/COMMAND_LINE.md).
+- `tl ps` lists in a terminal the apps that use the most now, or with `--processes` each process and its PID.
 
 ### Fixed
 

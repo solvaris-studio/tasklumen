@@ -578,13 +578,17 @@ look-show-app = Show { $app } in Processes
 look-app-gone = { $app } is not running now.
 look-open = Look back
 
-## The command line: `tl history`.
+## The command line: `tl history` and `tl ps`.
 
 past-processor = Used the most of the processor, on average
 past-memory = Used the most memory, on average
 past-nothing = Nothing was recorded in this time.
 past-since = Recorded since: { $day } { $time }
 past-until = Recorded until: { $day } { $time }
+ps-more = { $count ->
+    [one] There is 1 more. Add --all to see it.
+   *[other] There are { $count } more. Add --all to see them.
+}
 
 ## Themes, in Settings. The names of the six further themes are names and are not translated.
 

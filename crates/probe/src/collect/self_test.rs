@@ -6,7 +6,7 @@ use crate::{
 };
 use std::{
     fs::OpenOptions,
-    io::{self, Write},
+    io::{self, Read, Write},
     os::windows::fs::OpenOptionsExt,
     path::Path,
 };
@@ -67,7 +67,7 @@ fn known(start: &StartInfo, os_build: u32) -> Option<bool> {
 
 /// If Tasklumen has read something from the disk by now and the list of processes says so, that is
 /// enough. Otherwise it writes a file of its own in this folder, and compares the counters with what
-/// it did. `None`: it writes nothing.
+/// it did. `None`: it writes nothing, and reads from its own program instead.
 fn test(folder: Option<&Path>) -> Result<bool, Why> {
     let before = match own_transfer()? {
         Some(before) if before.read > 0 => return Ok(true),
@@ -75,16 +75,23 @@ fn test(folder: Option<&Path>) -> Result<bool, Why> {
         // This version of Windows does not count it.
         None => return Ok(false),
     };
-    let folder = folder.ok_or(Why::NotSampledYet)?;
-    write_past_the_cache(folder).map_err(|error| {
+    let used = match folder {
+        Some(folder) => write_past_the_cache(folder),
+        None => read_past_the_cache(),
+    };
+    used.map_err(|error| {
         log::warn!(
-            "the test of the disk counters could not write: {}",
+            "the test of the disk counters could not use the disk: {}",
             error.kind()
         );
         Why::SourceFailed
     })?;
     let after = own_transfer()?.unwrap_or_default();
-    Ok(after.write.saturating_sub(before.write) >= SIZE as u64)
+    let counted = match folder {
+        Some(_) => after.write.saturating_sub(before.write),
+        None => after.read.saturating_sub(before.read),
+    };
+    Ok(counted >= SIZE as u64)
 }
 
 /// What the list of processes says about this one. `None`: it has no such numbers.
@@ -101,14 +108,34 @@ fn own_transfer() -> Result<Option<RawTransfer>, Why> {
 
 const SIZE: usize = 256 << 10;
 
+/// Windows wants whole sectors at an address that a sector divides. None is longer.
+const SECTOR: usize = 4096;
+
+/// More than so much, so that there is such an address in it.
+fn room() -> Vec<u8> {
+    vec![0xA5; SIZE.saturating_add(SECTOR)]
+}
+
+/// So much of the room, from the first address that a sector divides.
+fn whole_sectors(room: &mut [u8]) -> &mut [u8] {
+    let start = room.as_ptr().align_offset(SECTOR);
+    let data = room.get_mut(start..).and_then(|rest| rest.get_mut(..SIZE));
+    data.unwrap_or_default()
+}
+
+/// Reads so much of this program from the disk itself, although it is in the memory already.
+fn read_past_the_cache() -> io::Result<()> {
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_NO_BUFFERING.0)
+        .open(std::env::current_exe()?)?;
+    file.read_exact(whole_sectors(&mut room()))
+}
+
 /// Writes so much to the disk itself. The file is gone as soon as it is closed, also if the program
 /// ends in between.
 fn write_past_the_cache(folder: &Path) -> io::Result<()> {
-    /// Windows wants whole sectors at an address that a sector divides. None is longer.
-    const SECTOR: usize = 4096;
-    let room = vec![0xA5_u8; SIZE.saturating_add(SECTOR)];
-    let start = room.as_ptr().align_offset(SECTOR);
-    let data = room.get(start..).and_then(|rest| rest.get(..SIZE));
+    let mut room = room();
     let name = format!("disk-test-{}.tmp", std::process::id());
     let flags = FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH | FILE_FLAG_DELETE_ON_CLOSE;
     let mut file = OpenOptions::new()
@@ -118,7 +145,7 @@ fn write_past_the_cache(folder: &Path) -> io::Result<()> {
         .share_mode(FILE_SHARE_DELETE.0)
         .custom_flags(flags.0)
         .open(folder.join(name))?;
-    file.write_all(data.unwrap_or_default())
+    file.write_all(whole_sectors(&mut room))
 }
 
 #[cfg(test)]
@@ -155,6 +182,17 @@ mod tests {
         // On GitHub's x64 machine Windows counted nothing at all, and the test has to say so.
         let right = before.read > 0 || counted >= SIZE as u64;
         assert_eq!(test(Some(&folder)), Ok(right));
+    }
+
+    /// The command line has no folder.
+    #[test]
+    fn what_was_read_is_counted_or_the_test_can_say_so() {
+        let before = own_transfer().unwrap().unwrap();
+        read_past_the_cache().unwrap();
+        let after = own_transfer().unwrap().unwrap();
+        let counted = after.read.saturating_sub(before.read);
+        eprintln!("read {SIZE}, counted {counted}");
+        assert_eq!(test(None), Ok(after.read > 0));
     }
 
     #[test]
