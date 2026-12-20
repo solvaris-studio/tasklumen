@@ -101,7 +101,7 @@ jobs:
         run: cargo test --profile quick -p tasklumen --features fault-switches --locked -- --include-ignored
 
   # Setup as people download it: install, again, replace Windows Task Manager and back, uninstall,
-  # update a published beta, then the per-user copy. It changes the PC, so it runs only here, never on
+  # update a published beta with its window open and one that is only in the tray, then the per-user copy. It changes the PC, so it runs only here, never on
   # a PC of ours.
   lifecycle:
     name: Install and uninstall (${{ matrix.arch }})
@@ -109,8 +109,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x64, os: windows-2025, earlier-sha256: 8c59e6669f91b944227eb7177b62c180aafec8126823b72d5c04ccbbeb6d434b }
-          - { arch: arm64, os: windows-11-arm, earlier-sha256: d144ed5b0f10e061d80459cc68db0972702e2cd492c5c08a0e257cd2f6c5964c }
+          - { arch: x64, os: windows-2025, earlier-sha256: 1b430b57960e5d70628562bb1a90286e9390e65fd5204730f30150621adcf1c5 }
+          - { arch: arm64, os: windows-11-arm, earlier-sha256: 61ae9d1dca66a757d1b58273eb45391392f25d80e00c47f9be1211a285682b3e }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     permissions:
@@ -134,7 +134,7 @@ jobs:
         shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
-          EARLIER: 0.1.0-beta.3
+          EARLIER: 0.1.0-beta.4
           SHA256: ${{ matrix.earlier-sha256 }}
         run: |
           $setup = Join-Path $env:RUNNER_TEMP "tasklumen-setup-$env:ARCH.exe"

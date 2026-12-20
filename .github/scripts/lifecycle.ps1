@@ -2,7 +2,8 @@
 # that `cargo xtask package` has made. Then it compares Windows with how it was before. It changes
 # the PC, so it runs only on the throwaway machines of GitHub, as administrator.
 #
-# With -Earlier, the setup of an earlier version, it also updates that one while its window is open.
+# With -Earlier, the setup of an earlier version, it also updates that one: while its window is open,
+# and while it is only an icon in the tray.
 #
 # The per-user copy is installed and checked too. Its uninstall belongs to `tasklumen.exe
 # --uninstall`, which does not remove the copy itself yet, so this script does that by hand.
@@ -156,20 +157,36 @@ Check ("$(Get-Value $keys.TaskManager 'Debugger')" -eq $debuggerBefore) 'Debugge
 Write-Host "`n== Uninstall"
 Uninstall-Machine
 
-if ($Earlier) {
-    $Earlier = (Resolve-Path $Earlier).Path
-    $earlierVersion = (Get-Item $Earlier).VersionInfo.ProductVersion
-    Write-Host "`n== Update from $earlierVersion while its window is open"
+# The hidden window of the icon in the tray, if this process has one.
+function Test-TrayIcon([System.Diagnostics.Process] $process) {
+    $owner = 0
+    $window = $none = [IntPtr]::Zero
+    # PowerShell would make an empty title out of $null.
+    $any = [NullString]::Value
+    while (($window = [Tray]::FindWindowExW($none, $window, 'Tasklumen.Tray', $any)) -ne $none) {
+        $null = [Tray]::GetWindowThreadProcessId($window, [ref] $owner)
+        if ($owner -eq $process.Id) { return $true }
+    }
+    $false
+}
+
+function Update-Earlier([switch] $InTray) {
+    $place = if ($InTray) { 'it is only in the tray' } else { 'its window is open' }
+    Write-Host "`n== Update from $earlierVersion while $place"
     Check ((Invoke-Program $Earlier '--silent', '--machine', '--no-update-check') -eq 0) 'the earlier setup ends with 0'
     Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $earlierVersion) 'the earlier version is installed'
-    $old = Start-Process (Join-Path $machine "app-$earlierVersion\tasklumen.exe") -PassThru
+    $words = if ($InTray) { @{ ArgumentList = '--tray' } } else { @{} }
+    $old = Start-Process (Join-Path $machine "app-$earlierVersion\tasklumen.exe") @words -PassThru
     $null = $old.Handle
     $until = (Get-Date).AddSeconds(60)
-    while (-not $old.HasExited -and $old.MainWindowHandle -eq 0 -and (Get-Date) -lt $until) {
+    do {
         Start-Sleep -Milliseconds 200
         $old.Refresh()
-    }
-    Check (-not $old.HasExited -and $old.MainWindowHandle -ne 0) 'its window is open'
+        $there = if ($old.HasExited) { $false }
+            elseif ($InTray) { (Test-TrayIcon $old) -and $old.MainWindowHandle -eq 0 }
+            else { $old.MainWindowHandle -ne 0 }
+    } until ($there -or $old.HasExited -or (Get-Date) -ge $until)
+    Check $there $place
     Check ((Invoke-Program $Setup '--silent', '--machine', '--no-update-check') -eq 0) 'setup ends with 0'
     Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $version) 'CurrentVersion'
     Check ((Get-Value $keys.MachineEntry 'DisplayVersion') -eq $version) 'entry: DisplayVersion'
@@ -181,6 +198,25 @@ if ($Earlier) {
     Check ($new.Count -eq 1) 'the new app is open instead'
     Check (-not (Test-Path (Join-Path $machine "app-$earlierVersion"))) 'the earlier files are gone'
     Uninstall-Machine
+}
+
+if ($Earlier) {
+    Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class Tray {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+}
+"@
+    $Earlier = (Resolve-Path $Earlier).Path
+    $earlierVersion = (Get-Item $Earlier).VersionInfo.ProductVersion
+    # Setup leaves a running app of the same version alone, so this would test nothing.
+    if ($earlierVersion -eq $version) { throw "both setups are ${version}: Cargo.toml needs the next version" }
+    Update-Earlier
+    Update-Earlier -InTray
 }
 
 Write-Host "`n== Install for this user only"
