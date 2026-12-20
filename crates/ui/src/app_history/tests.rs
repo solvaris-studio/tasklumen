@@ -224,6 +224,4 @@ fn the_first_day_is_the_date_of_this_pc() {
         line(0).as_deref(),
         Some("Recorded on this PC since 2 November. Nothing from before that is known.")
     );
-    assert_eq!(day_and_month(951_782_400, 0), (29, 2), "2000-02-29");
-    assert_eq!(day_and_month(0, 0), (1, 1));
 }

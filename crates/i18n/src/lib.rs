@@ -7,11 +7,13 @@
 //! direction inside a sentence that runs from right to left, follow with Hebrew.
 
 mod evidence;
+mod past;
 mod sentence;
 mod sure;
 mod units;
 
 pub use evidence::Row;
+pub use past::{clock, date};
 pub use sentence::{Sentence, Span};
 pub use units::Units;
 

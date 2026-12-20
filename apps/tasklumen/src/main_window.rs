@@ -28,24 +28,6 @@ use tasklumen_ui::{
     },
 };
 
-/// Seconds from UTC to the time of this PC now, summer time included. Asked only when a page shows
-/// a time of day, never before the first frame.
-fn utc_offset() -> i64 {
-    use windows::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
-    let mut zone = TIME_ZONE_INFORMATION::default();
-    // SAFETY: the pointer is valid for the duration of the call.
-    let kind = unsafe { GetTimeZoneInformation(&mut zone) };
-    // UTC = local time + bias, in minutes.
-    let bias = zone.Bias
-        + match kind {
-            // TIME_ZONE_ID_STANDARD and TIME_ZONE_ID_DAYLIGHT, which the crate does not name.
-            1 => zone.StandardBias,
-            2 => zone.DaylightBias,
-            _ => 0,
-        };
-    -i64::from(bias) * 60
-}
-
 /// Whether this start is only for the icon in the tray: no window, and no graphics before the first
 /// one opens.
 pub(crate) fn only_tray(args: &Args) -> bool {
@@ -273,7 +255,7 @@ impl Shell {
                 ready.into_iter().for_each(instance::tell);
             }),
             page: page.unwrap_or_default(),
-            utc_offset,
+            utc_offset: tasklumen_probe::utc_offset,
             // Where the user chose in the dialog of Windows; never anywhere else.
             save_file: |path, bytes| std::fs::write(path, bytes),
             tray: self.tray.clone(),
@@ -445,7 +427,7 @@ impl Shell {
         let started = QuickStarted {
             open: Rc::new(open),
             fit: Rc::new(fit),
-            utc_offset,
+            utc_offset: tasklumen_probe::utc_offset,
             is_round,
         };
         let (source, actions) = (self.source.clone(), self.actions.clone());

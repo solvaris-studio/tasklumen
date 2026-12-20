@@ -1,6 +1,7 @@
 # The command line
 
-`tl` is the command line of Tasklumen. Today it has one command.
+`tl` is the command line of Tasklumen. Today it has two commands: [`tl why`](#tl-why) and
+[`tl history`](#tl-history).
 
 Setup puts it at a path that stays the same after an update; in the portable copy it lies beside
 `tasklumen.exe`. It is not in the `PATH`, so type the whole path:
@@ -63,3 +64,64 @@ if ($why.state -eq 'finding') { $why.sentence.text }
 A value has a `text`, such as `540 MB`, and for a number also `number` and `unit`: `bytes`, `bytes/s`,
 `bits/s`, `share` (from 0 to 1), `ms`, `count`, `seconds`, `minutes` or `hours`. A row of `evidence` has a `kind`:
 `limit` (a `reading` beyond its limit), `app` or `process`.
+
+## `tl history`
+
+Shows what slowed this PC down before, and which apps used the most:
+
+```
+Something slowed your PC down 2 times in the last 24 hours.
+
+Yesterday
+  23:03 to 11:16  12 h 14 min  Tasklumen was not running
+
+Today
+  18:47           14 min       Windows updates
+  21:09           3 min        Processor busy: Lanternfish Video
+
+Used the most of the processor, on average
+  2%  Ironwren Build
+  1%  Northwind Browser
+
+Used the most memory, on average
+  1.7 GB  Northwind Browser
+  1.2 GB  Mossgate Code
+```
+
+It reads the history that Tasklumen keeps on this PC. Tasklumen writes it every minute, and every five
+minutes while only its icon in the tray is there, so the newest minutes can be missing. The command changes
+nothing and sends nothing.
+
+| Option | Effect |
+|---|---|
+| `--last` | how far back: `1h`, `24h` (the default), `7d` or `30d` |
+| `--metric` | shows one reading over time instead, such as `cpu`, `mem-available` or `disk-busy`. `tl history --help` lists all of them |
+| `--json` | prints the answer as JSON |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | there is an answer |
+| 1 | there is none: no history is kept on this PC, or its file could not be read |
+| 2 | the command line was not understood |
+
+### JSON
+
+```powershell
+$past = & "C:\Program Files\Tasklumen\tl.exe" history --last 7d --json | ConvertFrom-Json
+$past.findings | Group-Object title | Sort-Object Count -Descending
+```
+
+Every time is in seconds since 1970, UTC.
+
+| Field | Content |
+|---|---|
+| `format`, `version` | as in `tl why` |
+| `start`, `end` | the time asked for |
+| `recorded_since`, `recorded_until` | from when to when there is data, or null |
+| `findings` | what slowed the PC down: `start`, `end`, the `rule`, the `variant` of its sentence, the `app` or null, a short `title`, what Tasklumen `said`, the `score` (how much it mattered), and what the `user` did then: `action-used`, `still-slow` or null |
+| `gaps` | when nothing was recorded: `start`, `end` and `why` (`pc-off`, `asleep`, `not-running`, `paused` or `clock-set`) |
+| `most_processor`, `most_memory` | up to 5 apps, each with its `name`, its `kind` and the `mean`: a share from 0 to 1, or bytes |
+
+With `--metric` the fields are `format`, `version`, `recorded_until`, the `metric`, its `unit` (`share`, `bytes`,
+`bytes/s`, `ms` or `1 is the limit`), `step_s` and `points`. A point has a `start` and the mean `value` of the
+`step_s` seconds after it, or null if nothing was measured.

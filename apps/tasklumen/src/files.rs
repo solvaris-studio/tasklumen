@@ -6,10 +6,7 @@ use std::{
     path::{Path, PathBuf},
     sync::OnceLock,
 };
-use tasklumen_ipc::{
-    names::{PRODUCT, file},
-    win::folders,
-};
+use tasklumen_ipc::{names::PRODUCT, win::folders};
 
 /// The folder for the files that this copy writes for its user. `None`: Windows did not say where
 /// programs keep their data. It is chosen once; a portable copy writes a file to find out, so do
@@ -25,22 +22,13 @@ fn choose() -> Option<PathBuf> {
         return Some(folder);
     }
     let program = std::env::current_exe().ok();
-    let beside = program.as_deref().and_then(portable_folder);
+    let beside = program.as_deref().and_then(folders::portable);
     if let Some(beside) = beside.filter(|folder| can_write(folder)) {
         return Some(beside);
     }
     folders::local_app_data()
         .ok()
         .map(|folder| folder.join(PRODUCT))
-}
-
-/// The folder of the program, if it is a portable copy.
-fn portable_folder(program: &Path) -> Option<PathBuf> {
-    let folder = program.parent()?;
-    folder
-        .join(file::PORTABLE)
-        .is_file()
-        .then(|| folder.to_owned())
 }
 
 /// Whether a new file can be made here. On a drive that is read-only it cannot.
@@ -61,14 +49,15 @@ fn can_write(folder: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tasklumen_ipc::names::file;
 
     #[test]
     fn only_a_copy_with_the_marker_keeps_its_files_beside_itself() {
         let folder = tempfile::tempdir().unwrap();
         let program = folder.path().join(file::APP);
-        assert_eq!(portable_folder(&program), None);
+        assert_eq!(folders::portable(&program), None);
         fs::write(folder.path().join(file::PORTABLE), b"").unwrap();
-        assert_eq!(portable_folder(&program).as_deref(), Some(folder.path()));
+        assert_eq!(folders::portable(&program).as_deref(), Some(folder.path()));
         assert!(can_write(folder.path()));
         // The test leaves nothing behind.
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);

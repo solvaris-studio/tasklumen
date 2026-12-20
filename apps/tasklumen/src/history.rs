@@ -19,20 +19,20 @@ use std::{
 };
 use tasklumen_core::{
     history::{
-        AppHistory, Deletion, Erasing, Gap, GapKind, HistoryControl, HistoryRead as _, HistorySink,
-        HistoryState, KEEP_DAYS, LookBack, TimeRange, UserMark, not_recorded,
+        AppHistory, Deletion, Erasing, HistoryControl, HistoryRead as _, HistorySink, HistoryState,
+        KEEP_DAYS, LookBack, TimeRange, UserMark, not_recorded,
     },
     model::{AppKey, Mono, ProbeSource, Snapshot, Statics},
     rules::{Frame, Verdict},
 };
 use tasklumen_history::{PcFacts, SqliteStore};
-use tasklumen_ipc::win::{install, registry::Hive};
+use tasklumen_ipc::{
+    names,
+    win::{install, registry::Hive},
+};
 use windows::Win32::System::Threading::{
     GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
 };
-
-/// In the folder of the files of the user.
-const FILE: &str = "history.db";
 
 /// There is none before the start is settled, and none in a start that keeps no history.
 static STORE: OnceLock<SqliteStore> = OnceLock::new();
@@ -177,7 +177,7 @@ fn may_convert() -> bool {
 }
 
 fn file() -> Option<PathBuf> {
-    files::folder().map(|folder| folder.join(FILE))
+    files::folder().map(|folder| folder.join(names::file::HISTORY))
 }
 
 /// How long a deletion may take before the settings say that it is still being finished.
@@ -328,16 +328,7 @@ impl HistoryControl for Control {
     /// The same.
     fn look_back(&self, range: TimeRange) -> LookBack {
         match STORE.get() {
-            Some(store) if settings::current().history.keep => {
-                let gaps = store.gaps(range).into_iter();
-                let gaps = gaps.filter_map(|(range, why)| {
-                    Some(Gap {
-                        range,
-                        why: GapKind::from_name(why)?,
-                    })
-                });
-                LookBack::read(store, range, gaps.collect())
-            }
+            Some(store) if settings::current().history.keep => store.look_back(range),
             _ => LookBack::default(),
         }
     }

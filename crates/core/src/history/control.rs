@@ -57,6 +57,17 @@ impl LookBack {
             until: store.recorded_until(),
         }
     }
+
+    /// The end of one of its headlines: stored, or the end of its run, or up to when there is data.
+    pub fn end_of(&self, verdict: &StoredVerdict) -> i64 {
+        if let Some(end) = verdict.t_end {
+            return end.max(verdict.t_start);
+        }
+        let next_gap = self.gaps.iter().map(|gap| gap.range.start);
+        let next_gap = next_gap.filter(|start| *start >= verdict.t_start).min();
+        let until = self.until.unwrap_or(verdict.t_start);
+        next_gap.unwrap_or(until).max(verdict.t_start)
+    }
 }
 
 /// How long the history may be kept, as Settings offers it. The longest is the default.

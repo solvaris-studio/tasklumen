@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod commands;
 #[cfg(windows)]
+mod history;
+#[cfg(windows)]
 mod output;
 #[cfg(windows)]
 mod why;

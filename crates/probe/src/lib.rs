@@ -82,3 +82,9 @@ pub use live::LiveProbe;
 pub use options::{DiskTest, ProbeOptions, Screen, StartInfo, Streams};
 #[cfg(feature = "engine")]
 pub use scan::scan_child;
+
+/// Seconds from UTC to the time of this PC now, summer time included.
+#[cfg(feature = "engine")]
+pub fn utc_offset() -> i64 {
+    win::utc_offset()
+}

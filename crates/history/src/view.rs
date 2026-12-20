@@ -78,6 +78,16 @@ macro_rules! answer_with_views {
                 self.ask(|view| view.gaps(range))
             }
 
+            /// What was measured and said in this time, and why there is nothing in a part of it.
+            pub fn look_back(&self, range: TimeRange) -> tasklumen_core::history::LookBack {
+                use tasklumen_core::history::{Gap, GapKind, LookBack};
+                let gaps = self.gaps(range).into_iter().filter_map(|(range, why)| {
+                    let why = GapKind::from_name(why)?;
+                    Some(Gap { range, why })
+                });
+                LookBack::read(self, range, gaps.collect())
+            }
+
             /// When the oldest data begins, in seconds since 1970, UTC. That can be later than the
             /// user allows, because the file has a limit.
             pub fn recorded_since(&self) -> Option<i64> {

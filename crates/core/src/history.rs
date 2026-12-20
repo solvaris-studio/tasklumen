@@ -15,8 +15,8 @@ pub use downsample::{Downsampler, Gap, GapKind};
 pub use mem_store::MemStore;
 
 use crate::{
-    model::{AppKey, AppKind, Mono},
-    rules::{Args, Frame, RuleId, VariantId, Verdict},
+    model::{AppKey, AppKind, GroupId, Mono, Title},
+    rules::{Arg, ArgName, Args, Frame, RuleId, VariantId, Verdict},
 };
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
@@ -204,6 +204,25 @@ named! {
     }
 }
 
+impl Metric {
+    /// The unit of its values: shares are from 0 to 1.
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::MemAvailable | Self::Commit | Self::GpuMemory => "bytes",
+            Self::DiskRead | Self::DiskWrite | Self::NetReceive | Self::NetSend => "bytes/s",
+            Self::DiskLatency => "ms",
+            Self::DiskStrain => "1 is the limit",
+            Self::Cpu
+            | Self::CpuLow
+            | Self::CpuLimit
+            | Self::Paging
+            | Self::DiskBusy
+            | Self::Gpu
+            | Self::Resent => "share",
+        }
+    }
+}
+
 named! {
     /// What an app can use. The units are those of [`Metric`].
     Resource {
@@ -298,6 +317,22 @@ pub struct StoredVerdict {
     pub args: Args,
     pub score: f32,
     pub user: Option<UserMark>,
+}
+
+impl StoredVerdict {
+    /// The values of its sentence, with the app again. It is the app of then, which may not run now.
+    pub fn args_with_app(&self) -> Args {
+        let app = self.app.as_ref().map(|(key, name)| {
+            let app = Arg::App {
+                group: GroupId(0),
+                key: key.clone(),
+                title: Title::Name(name.clone()),
+            };
+            (ArgName::App, app)
+        });
+        let stored = self.args.iter().map(|(name, arg)| (name, arg.clone()));
+        stored.chain(app).collect()
+    }
 }
 
 /// A piece of a past that nobody measured: the simulated PC makes one up.

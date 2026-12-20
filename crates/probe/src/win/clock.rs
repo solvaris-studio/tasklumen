@@ -7,6 +7,7 @@ use windows::Win32::{
     System::{
         Performance::{QueryPerformanceCounter, QueryPerformanceFrequency},
         SystemInformation::GetSystemTimePreciseAsFileTime,
+        Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION},
         WindowsProgramming::QueryUnbiasedInterruptTime,
     },
 };
@@ -56,6 +57,23 @@ impl Clock {
             }
         }
     }
+}
+
+/// Seconds from UTC to the time of this PC now, summer time included.
+pub(crate) fn utc_offset() -> i64 {
+    let mut zone = TIME_ZONE_INFORMATION::default();
+    // SAFETY: the structure outlives the call.
+    let kind = unsafe { GetTimeZoneInformation(&raw mut zone) };
+    // UTC = local time + bias, in minutes.
+    let season = match kind {
+        // TIME_ZONE_ID_STANDARD and TIME_ZONE_ID_DAYLIGHT, which the crate does not name.
+        1 => zone.StandardBias,
+        2 => zone.DaylightBias,
+        _ => 0,
+    };
+    i64::from(zone.Bias)
+        .saturating_add(season.into())
+        .saturating_mul(-60)
 }
 
 /// Stands still until the test moves it. In milliseconds.
