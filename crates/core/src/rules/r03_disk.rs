@@ -15,7 +15,7 @@ use super::{
     thresholds::{self, MB},
     track::{Clock, Minute},
 };
-use crate::model::{Column, DiskId, GroupId, Mono, PerfView, Sig, SignalId, SignalSet, Why};
+use crate::model::{Column, DiskId, Mono, PerfView, Sig, SignalId, SignalSet, Why};
 
 /// What this rule looks at.
 pub(super) const NEEDS: &[SignalId] = &[
@@ -324,7 +324,7 @@ impl Watch {
         let mut found = Candidate::new(variant, args, severity, confidence, span).opens(list);
         found.subject = who.as_ref().map(|(app, _)| app.subject);
         found.weight.relevance = relevance(now, disk);
-        let named = found.subject.map(|subject| subject.group());
+        let named = who.as_ref().map(|(_, leader)| leader);
         found
             .evidence
             .extend(self.evidence(now, disk, &span, named));
@@ -374,7 +374,7 @@ impl Watch {
         now: &Now<'_>,
         disk: &Disk,
         span: &Span,
-        named: Option<GroupId>,
+        named: Option<&Leader>,
     ) -> Vec<Evidence> {
         let limits = &now.limits.r03;
         let mut found = Vec::new();
@@ -395,6 +395,7 @@ impl Watch {
         } else {
             |amounts| amounts.io
         };
+        let named = named.map(|leader| (leader.group, recent_use(now, leader, what)));
         found.extend(largest_apps(now, what, speed, named));
         found
     }

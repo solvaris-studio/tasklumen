@@ -32,11 +32,11 @@
   },
   "reason": {
     "name": "why-mem-paging",
-    "text": "Windows has to read from the disk instead of memory 1292 times a second. On this PC, memory counts as low when 1.6 GB or less is free.",
+    "text": "Windows has to read from the disk instead of memory 1300 times a second. On this PC, memory counts as low when 1.6 GB or less is free.",
     "values": {
       "count": {
-        "text": "1292",
-        "number": 1292,
+        "text": "1300",
+        "number": 1300,
         "unit": "count"
       },
       "limit": {
@@ -81,6 +81,15 @@
           "unit": "share"
         },
         "held_s": 34
+      },
+      {
+        "kind": "app",
+        "name": "Northwind Browser",
+        "value": {
+          "text": "8.5 GB",
+          "number": 9074449888,
+          "unit": "bytes"
+        }
       },
       {
         "kind": "app",

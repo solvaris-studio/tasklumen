@@ -402,6 +402,8 @@ pub(super) fn value(arg: &Arg) -> String {
         Arg::Bits(speed) => format!("{} Mbit/s", number(f64::from(*speed) / 1e6)),
         Arg::Share(share) => format!("{:.0}%", share.percent()),
         Arg::Latency(ms) => format!("{} ms", number(f64::from(*ms))),
-        Arg::Count(count) | Arg::Minutes(count) | Arg::Hours(count) => count.to_string(),
+        Arg::Count(count) | Arg::Minutes(count) | Arg::Hours(count) | Arg::Seconds(count) => {
+            count.to_string()
+        }
     }
 }

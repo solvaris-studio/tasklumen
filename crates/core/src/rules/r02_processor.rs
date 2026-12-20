@@ -198,7 +198,7 @@ impl ProcessorRule {
             &self.load,
         );
         found.evidence.push(measured);
-        let named = who.as_ref().map(|(app, _)| app.subject.group());
+        let named = who.as_ref().map(|(_, leader)| leader.group).zip(uses);
         let apps = largest_apps(now, |amounts| amounts.cpu, share, named);
         found.evidence.extend(apps);
 
@@ -223,8 +223,7 @@ impl ProcessorRule {
             picture: if variant == VariantId::CpuBusy {
                 Picture::None
             } else {
-                let lit = named.zip(uses);
-                let lit = lit.map(|(group, uses)| Lit::app(group, uses));
+                let lit = named.map(|(group, uses)| Lit::app(group, uses));
                 below::apps_on_processor(now, Some(total), lit)
             },
         });

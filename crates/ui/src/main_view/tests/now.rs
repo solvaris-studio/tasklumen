@@ -213,3 +213,107 @@ fn the_word_for_the_resource_opens_its_page(cx: &mut TestAppContext) {
         assert_eq!(view.page, Page::Performance(PerfView::Cpu));
     });
 }
+
+/// Where the table of what was measured is, if it is open.
+fn table(cx: &mut VisualTestContext) -> Option<gpui_kit::Bounds<gpui_kit::Pixels>> {
+    draw(cx);
+    cx.debug_bounds("now-evidence")
+}
+
+#[gpui_kit::test]
+fn a_click_on_how_sure_shows_what_was_measured(cx: &mut TestAppContext) {
+    let (_, view, cx) = now_after(Story::CpuHog, 40, cx);
+    assert_eq!(table(cx), None);
+    click("now-sure", cx);
+    let open = table(cx).unwrap();
+    // A click on the table itself changes nothing.
+    cx.simulate_click(open.center(), Modifiers::default());
+    assert!(table(cx).is_some());
+    // The same line closes it, and so do Escape, a click somewhere else and another page.
+    click("now-sure", cx);
+    assert_eq!(table(cx), None);
+    click("now-sure", cx);
+    assert!(table(cx).is_some());
+    cx.simulate_keystrokes("escape");
+    assert_eq!(table(cx), None);
+    click("now-sure", cx);
+    let strip = cx.debug_bounds("now-strip").unwrap();
+    cx.simulate_click(
+        strip.bottom_right() - point(px(4.), px(4.)),
+        Modifiers::default(),
+    );
+    assert_eq!(table(cx), None);
+    click("now-sure", cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_page(Page::Processes, window, cx);
+            view.open_page(Page::Now, window, cx);
+        });
+    });
+    assert_eq!(table(cx), None);
+}
+
+/// In every window: whole, and over no word of the finding.
+fn the_table_has_its_place(story: Story, cx: &mut TestAppContext) {
+    let (_, _, cx) = now_after(story, 40, cx);
+    for (width, height) in [
+        (720., 480.),
+        (800., 520.),
+        (900., 600.),
+        (1120., 760.),
+        (1800., 1100.),
+    ] {
+        cx.simulate_resize(gpui_kit::size(px(width), px(height)));
+        draw(cx);
+        // In the smallest windows the page leaves this line out if it does not fit.
+        if width < 900. && cx.debug_bounds("now-sure").is_none() {
+            continue;
+        }
+        click("now-sure", cx);
+        let found = table(cx).unwrap_or_else(|| panic!("not open at {width}"));
+        for word in ["now-sentence-0", "now-sentence-1", "now-sure", "now-button"] {
+            let Some(other) = cx.debug_bounds(word) else {
+                continue;
+            };
+            let over = found.intersect(&other).size;
+            let covers = over.width > px(0.) && over.height > px(0.);
+            assert!(!covers, "{word} at {width}: {found:?} over {other:?}");
+        }
+        let inside = found.right() <= px(width - 16.) && found.bottom() <= px(height);
+        assert!(inside, "{width}: {found:?}");
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+    }
+}
+
+#[gpui_kit::test]
+fn the_table_of_a_busy_processor_has_its_place(cx: &mut TestAppContext) {
+    the_table_has_its_place(Story::CpuHog, cx);
+}
+
+#[gpui_kit::test]
+fn the_table_of_little_memory_has_its_place(cx: &mut TestAppContext) {
+    the_table_has_its_place(Story::MemoryPressure, cx);
+}
+
+#[gpui_kit::test]
+fn the_table_of_a_busy_disk_has_its_place(cx: &mut TestAppContext) {
+    the_table_has_its_place(Story::DiskStorm, cx);
+}
+
+#[gpui_kit::test]
+fn the_table_goes_with_its_finding(cx: &mut TestAppContext) {
+    let (source, view, cx) = now_after(Story::MemoryPressure, 40, cx);
+    click("now-sure", cx);
+    assert!(table(cx).is_some());
+    click("now-button", cx);
+    run_until(&source, 90);
+    draw(cx);
+    assert_eq!(state(&source), VerdictState::Calm);
+    cx.run_until_parked();
+    cx.update(|_, cx| view.update(cx, |view, _| view.keep_evidence()));
+    assert_eq!(table(cx), None);
+    view.read_with(cx, |view, _| assert_eq!(view.evidence, None));
+    // A calm page has nothing to open.
+    assert!(cx.debug_bounds("now-sure").is_none());
+}

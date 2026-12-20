@@ -175,7 +175,7 @@ impl MainView {
     /// Esc closes the menu or the question, then goes back on Find, then clears the filter, then goes
     /// back from Look back. It never closes the window.
     pub(super) fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
-        if self.close_menu(window, cx) {
+        if self.close_menu(window, cx) || self.close_evidence(cx) {
         } else if self.stay_ask {
             self.answer_stay(None, window, cx);
         } else if self.history_ask.is_some() {

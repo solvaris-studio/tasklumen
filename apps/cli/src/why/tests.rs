@@ -78,6 +78,11 @@ fn every_answer_can_be_printed() {
         if has_rows {
             with_a_table += 1;
             assert!(details.contains("\n\nReading"), "{name}: {details}");
+            for evidence in answer.verdict.headline.iter().flat_map(|one| &one.evidence) {
+                if let Evidence::Limit { signal, .. } = evidence {
+                    assert!(!details.contains(signal.name()), "{name}: {details}");
+                }
+            }
         }
 
         let json: serde_json::Value =

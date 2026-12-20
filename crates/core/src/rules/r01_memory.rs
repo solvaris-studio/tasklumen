@@ -245,7 +245,10 @@ impl MemoryRule {
             found = found.about(now, app).closes(app, ActionId::AskToClose);
         }
         found.evidence.extend(self.evidence(now, &span));
-        let apps = largest_apps(now, |amounts| amounts.memory, bytes, group);
+        let named = who
+            .as_ref()
+            .map(|(_, leader)| (leader.group, leader.amount));
+        let apps = largest_apps(now, |amounts| amounts.memory, bytes, named);
         found.evidence.extend(apps);
 
         let (reason, args, picture) = if let Some(growing) = growing {
@@ -263,7 +266,7 @@ impl MemoryRule {
             let reason = choose.choose(now, variant, &rows, ReasonId::MemLimit);
             let args = match often {
                 Some(often) if reason == ReasonId::MemPaging => {
-                    Args::from([(ArgName::Count, count(often as usize)), limit])
+                    Args::from([(ArgName::Count, count(about(often))), limit])
                 }
                 _ => Args::from([limit]),
             };
@@ -298,7 +301,8 @@ impl MemoryRule {
         let mut found = Candidate::new(variant, Args::default(), severity, limits.confidence, span)
             .opens(page(Page::MemoryMap, None, None));
         found.evidence.extend(self.evidence(now, &span));
-        let apps = largest_apps(now, |amounts| amounts.memory, bytes, None);
+        // This is about what Windows promised, also where it is on the disk by now.
+        let apps = largest_apps(now, |amounts| amounts.commit, bytes, None);
         found.evidence.extend(apps);
         found.proof = Some(match measured {
             Some((used, (_, all))) => Proof {
@@ -356,6 +360,12 @@ impl MemoryRule {
         }
         found
     }
+}
+
+/// With two digits that say something: 1292 times a second is not more exact than 1300 times.
+fn about(often: f64) -> usize {
+    let step = 10_f64.powf((often.max(1.).log10() - 1.).floor()).max(1.);
+    ((often / step).round() * step) as usize
 }
 
 /// `memory`: how much is free, and how much there is.

@@ -6,10 +6,12 @@
 //! For now there is English only. The other languages, and the marks that keep a name in its own
 //! direction inside a sentence that runs from right to left, follow with Hebrew.
 
+mod evidence;
 mod sentence;
 mod sure;
 mod units;
 
+pub use evidence::Row;
 pub use sentence::{Sentence, Span};
 pub use units::Units;
 
@@ -132,6 +134,7 @@ impl Texts {
             Arg::Count(count) => Value::Number(f64::from(*count)),
             Arg::Minutes(minutes) => Value::Number(f64::from(*minutes)),
             Arg::Hours(hours) => Value::Number(f64::from(*hours)),
+            Arg::Seconds(seconds) => Value::Text(self.time(*seconds)),
         }
     }
 

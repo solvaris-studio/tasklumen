@@ -17,7 +17,7 @@ Says what is slowing this PC down, in the same words as the page Now:
 Your PC is low on memory: 540 MB of 16.0 GB is free.
 Northwind Browser is using the most, 8.5 GB.
 
-Windows has to read from the disk instead of memory 1292 times a second. On
+Windows has to read from the disk instead of memory 1300 times a second. On
 this PC, memory counts as low when 1.6 GB or less is free.
 Very sure, measured for 35 seconds.
 ```
@@ -61,5 +61,5 @@ if ($why.state -eq 'finding') { $why.sentence.text }
 | `missing` | readings that a rule wanted and that could not be read |
 
 A value has a `text`, such as `540 MB`, and for a number also `number` and `unit`: `bytes`, `bytes/s`,
-`bits/s`, `share` (from 0 to 1), `ms`, `count`, `minutes` or `hours`. A row of `evidence` has a `kind`:
+`bits/s`, `share` (from 0 to 1), `ms`, `count`, `seconds`, `minutes` or `hours`. A row of `evidence` has a `kind`:
 `limit` (a `reading` beyond its limit), `app` or `process`.

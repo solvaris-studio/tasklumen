@@ -421,29 +421,37 @@ pub(super) fn reported(signal: SignalId, times: usize, since: Option<u64>) -> Ev
     beyond_for(signal, count(times), count(1), seconds)
 }
 
-/// The apps with the most of something, apart from the one in the sentence.
+/// The app in the sentence with how much it uses there, and the others with the most of it.
 pub(super) fn largest_apps(
     now: &Now<'_>,
     what: fn(&Amounts) -> Option<f64>,
     arg: impl Fn(f64) -> Arg,
-    named: Option<GroupId>,
+    named: Option<(GroupId, f64)>,
 ) -> Vec<Evidence> {
-    const COUNT: usize = 3;
+    const OTHERS: usize = 3;
     let (Some(sweep), Some(table)) = (now.fresh_apps(), now.frame.apps.get()) else {
         return Vec::new();
     };
-    let largest = sweep.largest(what).into_iter();
-    largest
-        .filter(|(group, amount)| Some(*group) != named && *amount > 0.)
-        .filter_map(|(group, amount)| {
-            Some(Evidence::App {
-                group,
-                title: table.group(group)?.title.clone(),
-                value: arg(amount),
-            })
+    let is_named = |group| named.is_some_and(|(named, _)| named == group);
+    let line = |(group, amount)| {
+        Some(Evidence::App {
+            group,
+            title: table.group(group)?.title.clone(),
+            value: arg(amount),
         })
-        .take(COUNT)
-        .collect()
+    };
+    let others = sweep.largest(what).into_iter();
+    let others = others.filter(|(group, amount)| !is_named(*group) && *amount > 0.);
+    // "0%" of something says nothing.
+    let is_some = |line: &Evidence| match line {
+        Evidence::App {
+            value: Arg::Share(part),
+            ..
+        } => part.get() >= 0.005,
+        _ => true,
+    };
+    let others = others.filter_map(line).filter(is_some).take(OTHERS);
+    named.and_then(line).into_iter().chain(others).collect()
 }
 
 /// How much an app in a sentence uses: the mean of the last seconds.

@@ -238,6 +238,8 @@ pub enum Arg {
     Count(u32),
     Minutes(u32),
     Hours(u32),
+    /// Only in the evidence: the sentences choose between seconds, minutes and hours.
+    Seconds(u32),
 }
 
 impl Arg {
@@ -263,6 +265,7 @@ impl Arg {
             Self::Count(_) => name == ArgName::Count,
             Self::Minutes(_) => name == ArgName::Minutes,
             Self::Hours(_) => name == ArgName::Hours,
+            Self::Seconds(_) => false,
         }
     }
 }

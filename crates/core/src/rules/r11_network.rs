@@ -12,7 +12,7 @@ use super::{
     devices::Cause,
     math::{Mean, lin},
     reading::{New, Now, Seen},
-    sweep::Sweep,
+    sweep::{Amounts, Sweep},
     track::{Clock, Minute},
 };
 use crate::model::{
@@ -374,7 +374,8 @@ impl Adapter {
         found
             .evidence
             .push(beyond(signal, bits(speed), bits(limit), &self.full));
-        found.evidence.extend(self.apps(now, &found));
+        let named = who.as_ref().map(|(_, leader)| leader);
+        found.evidence.extend(self.apps(now, named));
         let unknown = who.is_none() && now.frame.service == ServiceLink::NotInstalled;
         found.proof = Some(Proof {
             reason: if unknown {
@@ -408,18 +409,14 @@ impl Adapter {
         Some(found)
     }
 
-    fn apps(&self, now: &Now<'_>, found: &Candidate) -> Vec<Evidence> {
+    fn apps(&self, now: &Now<'_>, named: Option<&Leader>) -> Vec<Evidence> {
         let sweep = now.fresh_apps();
         if !sweep.is_some_and(|sweep| below::is_fresh(now, sweep.net)) {
             return Vec::new();
         }
-        let named = found.subject.map(|subject| subject.group());
-        largest_apps(
-            now,
-            |amounts| amounts.net,
-            |bytes| bits(to_bits(bytes)),
-            named,
-        )
+        let what = |amounts: &Amounts| amounts.net;
+        let named = named.map(|leader| (leader.group, recent_use(now, leader, what)));
+        largest_apps(now, what, |bytes| bits(to_bits(bytes)), named)
     }
 }
 

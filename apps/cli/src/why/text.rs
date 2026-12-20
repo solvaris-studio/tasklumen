@@ -2,7 +2,7 @@
 
 use super::{Answer, By};
 use crate::output::{clean, table, wrap};
-use tasklumen_core::rules::{Basis, Evidence, Finding, VerdictState};
+use tasklumen_core::rules::{Basis, Finding, VerdictState};
 use tasklumen_i18n::{Texts, Value};
 
 /// Everything that is printed, with lines of at most `width` columns.
@@ -86,35 +86,13 @@ pub(super) fn sure(answer: &Answer, texts: &Texts) -> Option<String> {
 fn measured<'a>(findings: impl Iterator<Item = &'a Finding>, texts: &Texts) -> String {
     let rows: Vec<_> = findings
         .flat_map(|finding| &finding.evidence)
-        .map(|evidence| match evidence {
-            Evidence::Limit {
-                signal,
-                value,
-                limit,
-                held_s,
-            } => vec![
-                signal.name().to_owned(),
-                clean(&texts.arg(value)),
-                clean(&texts.arg(limit)),
-                format!("{held_s} s"),
-            ],
-            Evidence::App { title, value, .. } => {
-                vec![clean(&texts.title(title)), clean(&texts.arg(value))]
-            }
-            Evidence::Process { id, name } => vec![format!("{} (PID {})", clean(name), id.pid)],
-        })
+        .map(|evidence| texts.evidence(evidence).cells().map(|cell| clean(&cell)))
+        .map(Vec::from)
         .collect();
     if rows.is_empty() {
         return String::new();
     }
-    let head = [
-        "evidence-reading",
-        "evidence-value",
-        "evidence-limit",
-        "evidence-held",
-    ];
-    let head = head.map(|id| texts.text(id, &[]).unwrap_or_default());
-    let mut all = vec![head.to_vec()];
+    let mut all = vec![Vec::from(texts.evidence_heads())];
     all.extend(rows);
     format!("\n{}", table(&all))
 }

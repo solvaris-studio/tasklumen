@@ -59,6 +59,9 @@ pub struct MainView {
     note: Option<String>,
     /// What came of the click on the main button of Now.
     said: Option<now::Said>,
+    /// The table of what was measured for a finding of this rule is open, and where its line is.
+    evidence: Option<tasklumen_core::rules::RuleId>,
+    sure_bounds: menu::RowBounds,
     /// The search field in the title bar (`system.md` 5.2, 10.7).
     search: Entity<InputState>,
     /// The window itself, so that its keys work before anything else has the focus.
@@ -227,6 +230,8 @@ impl MainView {
             question: None,
             note: None,
             said: None,
+            evidence: None,
+            sure_bounds: menu::RowBounds::default(),
             search,
             focus,
             table_focus,
@@ -284,6 +289,7 @@ impl MainView {
 impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.keep_menu(window, cx);
+        self.keep_evidence();
         // The window opened with this page.
         if self.page == Page::Ports && self.find_field.is_none() {
             self.enter_find(window, cx);
@@ -458,6 +464,7 @@ fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
 
 mod app_history;
 mod details;
+mod evidence;
 mod find;
 mod first_run;
 mod keys;

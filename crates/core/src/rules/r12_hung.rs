@@ -113,6 +113,10 @@ impl HungApp {
     }
 }
 
+fn whole(time: usize) -> u32 {
+    time.try_into().unwrap_or(u32::MAX)
+}
+
 fn named(now: &Now<'_>, one: &HungApp, span: Span, app: &App) -> Candidate {
     let (severity, relevance) = one.weight(now);
     let args = Args::from([(ArgName::App, app.arg())]);
@@ -123,10 +127,10 @@ fn named(now: &Now<'_>, one: &HungApp, span: Span, app: &App) -> Candidate {
     found.subject = Some(app.subject);
     found.weight.relevance = relevance;
     let seconds = one.seconds(now);
-    let limit = count((HungRule::BEFORE_MS / 1000) as usize);
-    let line = beyond(SignalId::WinHung, count(seconds), limit, &one.hung);
+    let limit = Arg::Seconds(whole((HungRule::BEFORE_MS / 1000) as usize));
+    let time = Arg::Seconds(whole(seconds));
+    let line = beyond(SignalId::WinHung, time, limit, &one.hung);
     found.evidence.push(line);
-    let whole = |time: usize| time.try_into().unwrap_or(u32::MAX);
     let (reason, time) = match seconds {
         0..120 => (ReasonId::HungSeconds, (ArgName::Count, count(seconds))),
         120..7200 => {
@@ -169,7 +173,7 @@ fn many(now: &Now<'_>, found: &[(&HungApp, Span)]) -> Option<Candidate> {
             Some(Evidence::App {
                 group: app.group,
                 title: table?.group(app.group)?.title.clone(),
-                value: count(app.seconds(now)),
+                value: Arg::Seconds(whole(app.seconds(now))),
             })
         }));
     candidate.proof = Some(Proof {
