@@ -18,6 +18,7 @@ All notable changes are listed here. The format follows
 - `tl mcp` answers an AI assistant on this PC, over the Model Context Protocol: what slows the PC down, what
   the apps use, and what was recorded before. It only reads. It is off until you allow it in Settings, with a
   switch of its own for the history. [PRIVACY.md](PRIVACY.md) says what an assistant gets.
+- In the small and the medium widget, a tube says what it is and its value when the pointer rests on it.
 
 ### Fixed
 

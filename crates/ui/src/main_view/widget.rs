@@ -12,15 +12,16 @@ use crate::{
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, App, Context, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, Styled as _, Task,
-    TextRun, Window,
-    component::{ActiveTheme as _, h_flex, v_flex},
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
+    Pixels, Point, Render, StatefulInteractiveElement as _, Styled as _, Task, TextRun, Window,
+    base::{Placement, TooltipOverlay, TooltipRequest},
+    component::{ActiveTheme as _, ElementExt as _, h_flex, tooltip::Tooltip, v_flex},
     div, font,
     prelude::FluentBuilder as _,
     px,
 };
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 use tasklumen_core::{
     model::{Consumer, Demand, ProbeSource, SignalId, SignalSet, Snapshot, Surface},
     rules::{Standing, VerdictState},
@@ -79,6 +80,8 @@ const SIGNALS: [SignalId; 7] = [
 
 type Does = Rc<dyn Fn(&mut Window, &mut App)>;
 type Fits = Rc<dyn Fn(f32, f32, &mut Window, &mut App)>;
+/// Where the tubes are in the window.
+type Places = Rc<RefCell<[Bounds<Pixels>; 5]>>;
 
 /// What the app does for this window.
 pub struct WidgetStarted {
@@ -107,6 +110,11 @@ pub struct Widget {
     /// The size and the name that the window has.
     fits: (f32, f32),
     name: String,
+    /// The tube under the pointer, what the hint says or said last, and the hint itself.
+    over: Option<usize>,
+    told: Option<String>,
+    hints: Entity<TooltipOverlay>,
+    places: Places,
     _news: Task<()>,
 }
 
@@ -205,10 +213,11 @@ impl Widget {
         });
         source.set_demand(Consumer::Widget, demand(true));
         // It makes room for a film or a game, and then nothing is read for it.
-        let hidden = source.clone();
+        let (hidden, this) = (source.clone(), cx.weak_entity());
         window
-            .observe_window_visibility(move |visibility, _, _| {
+            .observe_window_visibility(move |visibility, _, cx| {
                 hidden.set_demand(Consumer::Widget, demand(visibility.is_visible()));
+                let _ = this.update(cx, |this, cx| this.no_hint(cx));
             })
             .detach();
         let seen = source.clone();
@@ -224,6 +233,10 @@ impl Widget {
             pressed: None,
             fits: (0., 0.),
             name: String::new(),
+            over: None,
+            told: None,
+            hints: cx.new(|_| TooltipOverlay::new()),
+            places: Places::default(),
             _news: news,
         }
     }
@@ -239,6 +252,12 @@ impl Widget {
         }
     }
 
+    /// What the hint at the pointer says.
+    #[cfg(test)]
+    pub(super) fn told(&self) -> Option<&str> {
+        self.told.as_deref()
+    }
+
     /// The few words of the small one, and which tube carries the light.
     #[cfg(test)]
     pub(super) fn small(&self) -> Option<(String, Option<usize>)> {
@@ -251,8 +270,11 @@ impl Widget {
     /// Draws again only if something on it looks different now.
     pub(super) fn look(&mut self, cx: &mut Context<Self>) {
         let face = Face::new(self.size, self.source.latest().as_deref(), &self.texts);
-        if face != self.face {
+        // A hint that is going keeps its last words.
+        let told = self.hint().or_else(|| self.told.clone());
+        if face != self.face || told != self.told {
             self.face = face;
+            self.told = told;
             cx.notify();
         }
     }
@@ -304,7 +326,60 @@ impl Widget {
         title
     }
 
-    fn down(&mut self, event: &MouseDownEvent, _: &mut Window, _: &mut Context<Self>) {
+    /// What the tube under the pointer is, in the two sizes without names: its name and its value now.
+    fn hint(&self) -> Option<String> {
+        let at = self.over.filter(|_| self.size != WidgetSize::Large)?;
+        let snapshot = self.source.latest();
+        let readings = now::readings(snapshot.as_deref(), &self.texts);
+        let one = readings.get(at)?;
+        Some(format!("{} {}", one.name, one.value))
+    }
+
+    /// The pointer came to a tube, or left it. The words come after a moment, outside this window,
+    /// which has no room for them.
+    fn point_at(
+        &mut self,
+        tube: usize,
+        is_over: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !is_over {
+            if self.over == Some(tube) {
+                self.over = None;
+                self.hints
+                    .update(cx, |hints, cx| hints.request_hide(window, cx));
+            }
+            return;
+        }
+        self.over = Some(tube);
+        self.told = self.hint();
+        let (Some(place), Some(_)) = (self.places.borrow().get(tube).copied(), &self.told) else {
+            return;
+        };
+        let this = cx.weak_entity();
+        let hint = TooltipRequest::new(place, move |window, cx| {
+            let told = this.upgrade().and_then(|this| this.read(cx).told.clone());
+            let words = move |_: &mut Window, _: &mut App| {
+                div()
+                    .debug_selector(|| "widget-hint".to_owned())
+                    .child(told.clone().unwrap_or_default())
+            };
+            Tooltip::element(words).build(window, cx)
+        });
+        let hint = hint.with_placement(Placement::Bottom);
+        self.hints
+            .update(cx, |hints, cx| hints.request_show(hint, window, cx));
+    }
+
+    /// The user does something else with the widget, or it is not there.
+    fn no_hint(&mut self, cx: &mut Context<Self>) {
+        self.over = None;
+        self.hints.update(cx, |hints, cx| hints.hide(cx));
+    }
+
+    fn down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.no_hint(cx);
         self.pressed = Some(event.position);
     }
 
@@ -358,15 +433,34 @@ fn width_of(window: &Window, words: &str, role: TypeRole) -> f32 {
     f32::from(line.width)
 }
 
+/// Tells what is at the pointer when it comes to a tube or leaves it.
+type Points = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
+
+/// The tubes, each with the room around it up to the middle between two, where the pointer finds it.
 fn tubes(
     full: &[Option<u16>; 5],
     lit: Option<usize>,
     [wide, high, between]: [f32; 3],
     palette: &Palette,
+    places: &Places,
+    points: &Points,
 ) -> impl IntoElement + use<> {
     let tubes = full.iter().enumerate().map(|(at, full)| {
         let fill = full.map(|full| f32::from(full) / (high - 4.));
-        tube(fill, lit == Some(at), wide, high, palette)
+        let (places, points) = (places.clone(), points.clone());
+        div()
+            .id(("widget-tube", at))
+            .debug_selector(move || format!("widget-tube-{at}"))
+            .flex_none()
+            .mx(px(-between / 2.))
+            .px(px(between / 2.))
+            .on_hover(move |is_over, window, cx| points(at, *is_over, window, cx))
+            .on_prepaint(move |bounds, _, _| {
+                if let Some(place) = places.borrow_mut().get_mut(at) {
+                    *place = bounds;
+                }
+            })
+            .child(tube(fill, lit == Some(at), wide, high, palette))
     });
     h_flex()
         .debug_selector(|| "widget-tubes".to_owned())
@@ -414,6 +508,11 @@ impl Render for Widget {
             window.set_window_title(&name);
             self.name = name;
         }
+        let this = cx.weak_entity();
+        let points: Points = Rc::new(move |tube, is_over, window, cx| {
+            let _ = this.update(cx, |this, cx| this.point_at(tube, is_over, window, cx));
+        });
+        let places = self.places.clone();
         let inside: AnyElement = match &self.face {
             Face::Small {
                 words,
@@ -423,7 +522,7 @@ impl Render for Widget {
                 .size_full()
                 .px(px(SMALL_SIDE))
                 .gap(px(SMALL_GAP))
-                .child(tubes(full, *lit, SMALL_TUBE, &palette))
+                .child(tubes(full, *lit, SMALL_TUBE, &palette, &places, &points))
                 .child(text(body).flex_none().child(words.clone()))
                 .into_any_element(),
             Face::Medium {
@@ -436,7 +535,7 @@ impl Render for Widget {
                 .pt(px(TOP))
                 .gap(px(GAP))
                 .child(sentence_view(sentence, *is_lit, &palette))
-                .child(tubes(full, None, MEDIUM_TUBE, &palette))
+                .child(tubes(full, None, MEDIUM_TUBE, &palette, &places, &points))
                 .into_any_element(),
             Face::Large {
                 sentence,
@@ -493,8 +592,12 @@ impl Render for Widget {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::up))
             .on_mouse_up(
                 MouseButton::Right,
-                cx.listener(|this, _, window, cx| (this.started.menu.clone())(window, cx)),
+                cx.listener(|this, _, window, cx| {
+                    this.no_hint(cx);
+                    (this.started.menu.clone())(window, cx);
+                }),
             )
             .child(inside)
+            .child(self.hints.clone())
     }
 }
