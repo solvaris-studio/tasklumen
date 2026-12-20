@@ -22,7 +22,7 @@ use gpui_kit::{
 use tasklumen_core::history::{Deletion, NotRecorded, TimeRange};
 
 /// The width of the column.
-const COLUMN: f32 = 640.;
+pub(super) const COLUMN: f32 = 640.;
 const R: f32 = 40.;
 
 fn words(role: TypeRole) -> gpui_kit::Div {
@@ -35,7 +35,7 @@ fn words(role: TypeRole) -> gpui_kit::Div {
 
 /// A row: its name and what explains it at the start, its control at the end. A rule above every
 /// row but the first of its group.
-fn row(row: &Row, first: bool, control: AnyElement, palette: &Palette) -> gpui_kit::Div {
+pub(super) fn row(row: &Row, first: bool, control: AnyElement, palette: &Palette) -> gpui_kit::Div {
     let tokens = Tokens::get();
     let (body, small) = (tokens.role("body"), tokens.role("small"));
     h_flex()

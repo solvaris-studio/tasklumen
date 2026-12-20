@@ -42,7 +42,7 @@ const HOUR_AROUND: f32 = 74.;
 /// Between two columns of the last minute, at least and at most.
 const PITCH: (f32, f32) = (3., 8.);
 
-fn text(role: TypeRole) -> gpui_kit::Div {
+pub(super) fn text(role: TypeRole) -> gpui_kit::Div {
     div()
         .font_family(role.family)
         .font_weight(role.weight)
@@ -82,7 +82,7 @@ fn lines(window: &Window, spans: &[Span], role: TypeRole, width: f32) -> usize {
 }
 
 /// How high a text of several paragraphs is.
-fn height(window: &Window, sentence: &Sentence, role: TypeRole, width: f32) -> f32 {
+pub(super) fn height(window: &Window, sentence: &Sentence, role: TypeRole, width: f32) -> f32 {
     let paragraphs = sentence.paragraphs.iter();
     let lines: usize = paragraphs
         .map(|spans| lines(window, spans, role, width))
@@ -90,7 +90,7 @@ fn height(window: &Window, sentence: &Sentence, role: TypeRole, width: f32) -> f
     lines as f32 * f32::from(role.line)
 }
 
-fn plain(words: &str) -> Sentence {
+pub(super) fn plain(words: &str) -> Sentence {
     Sentence {
         paragraphs: vec![vec![Span {
             text: words.to_owned(),
@@ -254,8 +254,13 @@ impl MainView {
         let space = Space::of(window);
         let line = |role: TypeRole| f32::from(role.line);
 
+        // At the first start there is one thing to know, in the place of the other findings.
+        let news = self.first_run();
         // The other findings. Calm shows them in the place of the reason.
-        let also = !block.also.is_empty() && !calm && verdict.state != VerdictState::Checking;
+        let also = !block.also.is_empty()
+            && !calm
+            && verdict.state != VerdictState::Checking
+            && news.is_none();
         let also_word = self.texts.text("also", &[]).unwrap_or_default();
         let also_x = title_bar::measure(window, &also_word, body).ceil() + 12.;
         let also_height = if also {
@@ -269,7 +274,10 @@ impl MainView {
         let detail = if space.dense { 0. } else { line(small) };
         let strip_height = 1. + strip_top + line(small) + line(value) + detail;
         // What stands under the block of words and the picture.
-        let below = also_height + space.gap + strip_height + space.bottom;
+        let news_height = news.as_ref().map_or(0., |news| {
+            space.gap + Self::first_run_height(news, space.width, window)
+        });
+        let below = also_height + news_height + space.gap + strip_height + space.bottom;
 
         // The picture needs room beside the words; the last hour stands under them.
         let room = space.width - space.block(true) - space.beside();
@@ -404,7 +412,13 @@ impl MainView {
                 )
         });
 
-        div().id("now").size_full().overflow_y_scroll().child(
+        let news = news.map(|news| {
+            div()
+                .w_full()
+                .mt(px(space.gap))
+                .child(Self::first_run_block(news, palette, cx))
+        });
+        let page = div().id("now").size_full().overflow_y_scroll().child(
             v_flex()
                 .min_h(px(space.height - 1.))
                 .items_start()
@@ -464,8 +478,14 @@ impl MainView {
                 .children(hour.map(|hour| div().w_full().mt(px(space.gap)).child(hour)))
                 .child(div().flex_grow(1.))
                 .children(also)
+                .children(news)
                 .child(strip),
-        )
+        );
+        div()
+            .relative()
+            .size_full()
+            .child(page)
+            .children(self.history_question(palette, cx))
     }
 
     /// Carries out a button, a link or a word of the page. `app` is the one that the label named.

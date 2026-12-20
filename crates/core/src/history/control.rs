@@ -79,6 +79,8 @@ pub struct HistoryState {
     pub paused_until: Option<i64>,
     /// The apps that are recorded only in the sum of all others, in the order they were chosen.
     pub not_recorded: Vec<NotRecorded>,
+    /// The user was never told that a history is kept. `false` also while nobody knows that yet.
+    pub is_news: bool,
 }
 
 /// An app that is recorded only in the sum of all others (`rules.md` 7.8), with the name that
@@ -98,6 +100,7 @@ impl Default for HistoryState {
             erasing: Erasing::None,
             paused_until: None,
             not_recorded: Vec::new(),
+            is_news: false,
         }
     }
 }
@@ -126,6 +129,9 @@ pub enum Deletion {
 /// elsewhere, and [`HistoryState::erasing`] says when it is done.
 pub trait HistoryControl: Send + Sync {
     fn state(&self) -> HistoryState;
+
+    /// The user was told that a history is kept, so [`HistoryState::is_news`] ends.
+    fn told(&self);
 
     /// Off deletes the file at once. On begins a new one.
     fn set_keep(&self, keep: bool);
@@ -172,6 +178,13 @@ impl NoFile {
         }
     }
 
+    /// As at the very first start.
+    pub fn first_start() -> Self {
+        let file = Self::default();
+        file.change(|state| state.is_news = true);
+        file
+    }
+
     fn change(&self, change: impl FnOnce(&mut HistoryState)) {
         change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
     }
@@ -183,6 +196,10 @@ impl HistoryControl for NoFile {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    fn told(&self) {
+        self.change(|state| state.is_news = false);
     }
 
     fn set_keep(&self, keep: bool) {

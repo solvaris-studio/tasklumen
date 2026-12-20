@@ -14,6 +14,29 @@ pub(crate) struct Row {
     pub(crate) text: String,
 }
 
+/// What the first start says on the page Now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FirstRun {
+    pub(crate) title: String,
+    pub(crate) history: Row,
+    pub(crate) off: String,
+    pub(crate) more: String,
+}
+
+pub(crate) fn first_run(state: &HistoryState, texts: &Texts) -> FirstRun {
+    let days = [("days", Value::Number(f64::from(state.keep_days)))];
+    let word = |id: &str| texts.text(id, &days).unwrap_or_else(|| id.to_owned());
+    FirstRun {
+        title: word("first-title"),
+        history: Row {
+            name: word("first-history"),
+            text: word("first-history-text"),
+        },
+        off: word("first-off"),
+        more: word("first-settings"),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HistoryGroup {
     pub(crate) title: String,

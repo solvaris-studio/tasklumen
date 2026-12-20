@@ -106,6 +106,8 @@ pub struct MainView {
     history: Arc<dyn HistoryControl>,
     /// The question before history is deleted.
     history_ask: Option<crate::settings::Ask>,
+    /// Whether this window says that a history is kept.
+    told: first_run::Told,
     tray: Arc<dyn crate::TrayControl>,
     /// The question at the first close is open.
     stay_ask: bool,
@@ -161,6 +163,7 @@ impl MainView {
                     if let Some(snapshot) = this.source.latest() {
                         this.recent.push(&snapshot);
                     }
+                    this.look_for_first_run();
                     this.take_answers();
                     this.take_find();
                     this.ask_app_history(cx);
@@ -251,6 +254,7 @@ impl MainView {
             },
             history,
             history_ask: None,
+            told: first_run::Told::default(),
             tray: started.tray,
             stay_ask: false,
             palette: None,
@@ -453,6 +457,7 @@ fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
 mod app_history;
 mod details;
 mod find;
+mod first_run;
 mod keys;
 mod look_back;
 mod menu;

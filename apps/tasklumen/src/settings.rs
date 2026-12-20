@@ -62,6 +62,9 @@ pub(crate) struct History {
     /// shows: the one place that keeps them (`rules.md` 8).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) not_recorded: Vec<App>,
+    /// Whether a window has said that a history is kept.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) told: bool,
     #[serde(flatten)]
     others: Map<String, Value>,
 }
@@ -103,6 +106,7 @@ impl Default for History {
             keep_days: 30,
             paused_until: None,
             not_recorded: Vec::new(),
+            told: false,
             others: Map::new(),
         }
     }
@@ -158,6 +162,11 @@ pub(crate) fn load() -> Settings {
         .unwrap_or_default();
     *CURRENT.lock() = Some(settings.clone());
     settings
+}
+
+/// Whether the file was read, or is not there.
+pub(crate) fn are_read() -> bool {
+    CURRENT.lock().is_some()
 }
 
 /// The settings as they are now.
@@ -279,6 +288,17 @@ mod tests {
         let saved = serde_json::to_value(&settings).unwrap();
         assert_eq!(saved["tray"]["stay"], false);
         assert_eq!(saved["tray"]["widget"], 1);
+    }
+
+    #[test]
+    fn a_file_of_a_version_before_says_that_nobody_was_told_of_the_history() {
+        let mut settings = parse(r#"{ "history": { "keep": true, "keep_days": 7 } }"#);
+        assert!(!settings.history.told);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert!(saved["history"].get("told").is_none());
+        settings.history.told = true;
+        let saved = serde_json::to_string(&settings).unwrap();
+        assert!(parse(&saved).history.told);
     }
 
     #[test]

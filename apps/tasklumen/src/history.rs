@@ -210,7 +210,12 @@ impl HistoryControl for Control {
             erasing,
             paused_until: wishes.paused_until.filter(|_| wishes.keep),
             not_recorded: wishes.not_recorded(),
+            is_news: settings::are_read() && !wishes.told,
         }
+    }
+
+    fn told(&self) {
+        settings::change(|settings| settings.history.told = true);
     }
 
     /// Until the settings are read, a click changes nothing.

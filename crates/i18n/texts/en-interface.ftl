@@ -699,3 +699,14 @@ find-no-other-side-udp = UDP works without a fixed other side.
 
 uninstall-ask = Delete your settings and the history too?
 uninstall-text = They are in { $folder }. A deleted history cannot be brought back. What you keep is there again when you install Tasklumen the next time.
+
+## The page Now at the first start.
+
+first-title = One thing to know
+first-history = { $days ->
+    [one] History is kept on this PC for { $days } day
+   *[other] History is kept on this PC for { $days } days
+}
+first-history-text = Names of apps and what they used. Nothing is sent.
+first-off = Turn off
+first-settings = All settings
