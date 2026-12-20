@@ -1,5 +1,5 @@
 //! The page Settings (`system-surfaces.md` 2.3): one column, groups with a name, and rows with
-//! their control on the end side. So far the group History.
+//! their control on the end side. So far the groups Tray and History.
 
 use super::{
     MainView,
@@ -346,10 +346,11 @@ impl MainView {
                 v_flex()
                     .w(px(width))
                     .mt(px(20.))
+                    .children(self.tray_group(palette, cx))
                     .child(
                         words(body)
                             .font_weight(body.strong)
-                            .mt(px(12.))
+                            .mt(px(32.))
                             .mb(px(2.))
                             .child(group.title.clone()),
                     )
@@ -393,6 +394,30 @@ impl MainView {
             .child(column)
             .children(self.history_question(palette, cx))
             .into_any_element()
+    }
+
+    /// The group Tray: its name and its row.
+    fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 2] {
+        let body = Tokens::get().role("body");
+        let group = crate::tray::group(self.tray.state(), &self.texts);
+        let on = group.on;
+        let stay = switch(on, palette)
+            .id("settings-stay")
+            .debug_selector(|| "settings-stay".into())
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.tray.set_stay(!on);
+                cx.notify();
+            }));
+        [
+            words(body)
+                .font_weight(body.strong)
+                .mt(px(12.))
+                .mb(px(2.))
+                .child(group.title)
+                .into_any_element(),
+            row(&group.stay, true, stay.into_any_element(), palette).into_any_element(),
+        ]
     }
 
     /// Pauses the history for an hour or until tomorrow, or lets it go on. Look back and the last
@@ -645,8 +670,6 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let ask = self.history_ask.clone()?;
-        let tokens = Tokens::get();
-        let (title, body) = (tokens.role("title"), tokens.role("body"));
         let question = settings::question(ask, &self.history.state(), &self.texts);
         let cancel = button("h-cancel", question.cancel, true, true, palette)
             .h(px(36.))
@@ -661,35 +684,7 @@ impl MainView {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.answer_about_history(true, window, cx);
             }));
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .key_context(super::QUESTION)
-                .track_focus(&self.question_focus)
-                .on_action(cx.listener(Self::confirm))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(gpui_kit::hsla(0., 0., 0., 0.35))
-                .child(
-                    v_flex()
-                        .w(px(440.))
-                        .p(px(24.))
-                        .rounded(px(8.))
-                        .bg(palette.raise)
-                        .border_1()
-                        .border_color(palette.rule_strong)
-                        .child(words(title).child(question.title))
-                        .child(
-                            words(body)
-                                .pt(px(8.))
-                                .text_color(palette.ink_2)
-                                .child(question.text),
-                        )
-                        .child(h_flex().gap(px(8.)).pt(px(24.)).child(cancel).child(go)),
-                )
-                .into_any_element(),
-        )
+        let buttons = h_flex().gap(px(8.)).pt(px(24.)).child(cancel).child(go);
+        Some(self.question_card(question.title, question.text, buttons, palette, cx))
     }
 }

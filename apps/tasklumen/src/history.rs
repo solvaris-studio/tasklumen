@@ -81,10 +81,7 @@ pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
     let work = move || {
         // Settings shows what the user chose also when no history can be kept.
         let wishes = settings::load().history;
-        let Some(pc) = source
-            .latest()
-            .and_then(|snapshot| facts(&source.statics(), &snapshot))
-        else {
+        let Some(pc) = first_facts(&*source) else {
             eprintln!("No history is kept: the size of the memory is not known.");
             return;
         };
@@ -138,6 +135,23 @@ pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
         .spawn(work)
     {
         eprintln!("No history is kept: {error}");
+    }
+}
+
+/// So long a start waits for the first reading.
+const FIRST_READING: Duration = Duration::from_secs(10);
+
+/// [`facts`], once they are read. A start into the tray is settled before the first reading.
+fn first_facts(source: &dyn ProbeSource) -> Option<PcFacts> {
+    let start = Instant::now();
+    loop {
+        let facts = source
+            .latest()
+            .and_then(|snapshot| facts(&source.statics(), &snapshot));
+        if facts.is_some() || start.elapsed() > FIRST_READING {
+            return facts;
+        }
+        thread::sleep(Duration::from_millis(100));
     }
 }
 

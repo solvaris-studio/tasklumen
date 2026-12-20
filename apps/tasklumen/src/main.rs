@@ -20,6 +20,8 @@ mod marks;
 mod settings;
 #[cfg(windows)]
 mod startup;
+#[cfg(windows)]
+mod tray;
 
 #[cfg(windows)]
 fn main() {

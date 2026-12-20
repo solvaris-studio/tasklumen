@@ -6,7 +6,7 @@
 //! Whatever a newer version wrote and this one does not know stays in the file.
 
 use crate::files;
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
@@ -15,6 +15,7 @@ use std::{
     path::Path,
     sync::Arc,
     thread,
+    time::{Duration, Instant},
 };
 use tasklumen_core::{
     history::{KEEP_DAYS, NotRecorded},
@@ -30,7 +31,19 @@ const MOST: u64 = 64 * 1024;
 #[serde(default)]
 pub(crate) struct Settings {
     pub(crate) history: History,
+    pub(crate) tray: Tray,
     /// What a newer version wrote.
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Tray {
+    /// Whether Tasklumen stays in the tray when its window closes. `None`: the user was not asked
+    /// yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stay: Option<bool>,
     #[serde(flatten)]
     others: Map<String, Value>,
 }
@@ -99,9 +112,47 @@ impl Default for History {
 static CURRENT: Mutex<Option<Settings>> = Mutex::new(None);
 /// One write at a time. Each one writes the newest settings.
 static WRITING: Mutex<()> = Mutex::new(());
+/// How many changes are not in the file yet.
+static UNSAVED: Mutex<usize> = Mutex::new(0);
+static SAVED: Condvar = Condvar::new();
 
-/// Reads the file. Call it once, once the start is settled.
+/// One change, until it is in the file or cannot get there.
+struct Unsaved;
+
+impl Unsaved {
+    fn new() -> Self {
+        *UNSAVED.lock() += 1;
+        Self
+    }
+}
+
+impl Drop for Unsaved {
+    fn drop(&mut self) {
+        *UNSAVED.lock() -= 1;
+        SAVED.notify_all();
+    }
+}
+
+/// Before the program ends: waits until every change is in the file. Returns whether it is.
+pub(crate) fn finish(at_most: Duration) -> bool {
+    let until = Instant::now() + at_most;
+    let mut unsaved = UNSAVED.lock();
+    while *unsaved > 0 {
+        if SAVED.wait_until(&mut unsaved, until).timed_out() {
+            return *unsaved == 0;
+        }
+    }
+    true
+}
+
+/// The settings, from the file if nobody has read it yet. Not before the start is settled, and not on
+/// the thread of the window.
 pub(crate) fn load() -> Settings {
+    static READING: Mutex<()> = Mutex::new(());
+    let _one = READING.lock();
+    if let Some(settings) = CURRENT.lock().clone() {
+        return settings;
+    }
     let settings = files::folder()
         .map(|folder| read(&folder.join(FILE)))
         .unwrap_or_default();
@@ -124,7 +175,9 @@ pub(crate) fn change(how: impl FnOnce(&mut Settings)) -> bool {
         };
         how(settings);
     }
-    let write = || {
+    let unsaved = Unsaved::new();
+    let write = move || {
+        let _unsaved = unsaved;
         let _one = WRITING.lock();
         let (Some(folder), Some(settings)) = (files::folder(), CURRENT.lock().clone()) else {
             return;
@@ -201,6 +254,31 @@ mod tests {
         assert_eq!(settings.history.paused_until, None);
         let paused = parse(r#"{ "history": { "paused_until": 1766003600 } }"#);
         assert_eq!(paused.history.paused_until, Some(1_766_003_600));
+    }
+
+    #[test]
+    fn the_end_waits_for_a_change_that_is_not_saved() {
+        let unsaved = Unsaved::new();
+        assert!(!finish(Duration::from_millis(20)));
+        let saves = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            drop(unsaved);
+        });
+        assert!(finish(Duration::from_secs(10)));
+        saves.join().unwrap();
+    }
+
+    #[test]
+    fn who_was_not_asked_about_the_tray_has_no_answer_in_the_file() {
+        assert_eq!(Settings::default().tray.stay, None);
+        let none = serde_json::to_value(Settings::default()).unwrap();
+        assert!(none["tray"].get("stay").is_none());
+        let mut settings = parse(r#"{ "tray": { "stay": true, "widget": 1 } }"#);
+        assert_eq!(settings.tray.stay, Some(true));
+        settings.tray.stay = Some(false);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["tray"]["stay"], false);
+        assert_eq!(saved["tray"]["widget"], 1);
     }
 
     #[test]

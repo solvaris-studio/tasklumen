@@ -37,6 +37,7 @@ fn open_with(
         page: crate::Page::Now,
         utc_offset: || 0,
         save_file,
+        tray: Arc::new(crate::NoTray::default()),
     };
     let texts = Arc::new(Texts::english());
     let (view, cx) = cx.add_window_view(|window, cx| {
@@ -447,6 +448,53 @@ fn settings_comes_last_and_deletes_history_only_after_its_question(cx: &mut Test
     assert!(!state(cx).keep);
     assert_eq!(state(cx).erasing, Erasing::Done);
     assert_eq!(state(cx).paused_until, None);
+}
+
+#[gpui_kit::test]
+fn the_first_close_asks_and_only_an_answer_closes_the_window(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let source = sim(Story::Calm);
+    let (view, cx, _) = open(source.clone(), cx);
+    run_until(&source, 5);
+    draw(cx);
+    let stay = |cx: &mut VisualTestContext| cx.update(|_, cx| view.read(cx).tray.state().stay);
+    let ask = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.ask_to_stay(window, cx)));
+        draw(cx);
+    };
+    let windows = |cx: &mut VisualTestContext| cx.cx.update(|cx| cx.windows().len());
+
+    // Esc leaves everything as it was, and the page cannot turn meanwhile.
+    ask(cx);
+    cx.simulate_keystrokes("ctrl-tab");
+    assert_eq!(cx.update(|_, cx| view.read(cx).page), crate::Page::Now);
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    assert!(!cx.update(|_, cx| view.read(cx).stay_ask));
+    assert_eq!(stay(cx), None);
+    assert!(cx.debug_bounds("stay-keep").is_none());
+
+    // Settings shows the choice and changes it at once, without a question.
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.go_to(crate::Page::Settings, window, cx))
+    });
+    draw(cx);
+    for expected in [true, false] {
+        let at = cx.debug_bounds("settings-stay").unwrap().center();
+        cx.simulate_click(at, gpui_kit::Modifiers::default());
+        draw(cx);
+        assert_eq!(stay(cx), Some(expected));
+    }
+
+    // Enter keeps Tasklumen in the tray, and the window closes.
+    ask(cx);
+    assert!(cx.debug_bounds("stay-quit").is_some());
+    assert_eq!(windows(cx), 1);
+    let tray = cx.update(|_, cx| view.read(cx).tray.clone());
+    cx.simulate_keystrokes("enter");
+    assert_eq!(tray.state().stay, Some(true));
+    assert_eq!(windows(cx), 0);
 }
 
 #[gpui_kit::test]

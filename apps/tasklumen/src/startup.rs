@@ -2,7 +2,7 @@
 //! Manager opens instead, and no process stays behind without a window.
 
 use parking_lot::{Condvar, Mutex};
-use std::{panic, thread, time::Duration};
+use std::{panic, sync::Once, thread, time::Duration};
 use windows::{
     Win32::{
         Foundation::MAX_PATH,
@@ -40,10 +40,12 @@ enum Stage {
 static STAGE: Mutex<Stage> = Mutex::new(Stage::Starting);
 static CHANGED: Condvar = Condvar::new();
 
-/// Watches the start from now on. Call it on the UI thread, before anything that can fail.
+/// Watches the start from now on, or a later opening of the window from the tray. Call it on the UI
+/// thread, before anything that can fail.
 ///
 /// `open_other` is what the user gets if our window does not come.
 pub(crate) fn watch(open_other: fn()) {
+    *STAGE.lock() = Stage::Starting;
     // Both threads exist from the beginning. Windows cannot start a thread while a driver hangs
     // during loading.
     let helper = thread::Builder::new()
@@ -62,7 +64,7 @@ pub(crate) fn watch(open_other: fn()) {
                 advance(Stage::Starting, Stage::HelpWanted);
             }
             if !wait_while(GIVE_UP_AFTER - HELP_AFTER, |stage| stage != Stage::Settled) {
-                end_process(NO_WINDOW);
+                end(NO_WINDOW, Ending::Windows);
             }
         });
     if let Err(error) = helper.and(watchdog) {
@@ -70,14 +72,17 @@ pub(crate) fn watch(open_other: fn()) {
         eprintln!("Nothing watches the start: {error}");
     }
 
-    let ui_thread = thread::current().id();
-    let report = panic::take_hook();
-    panic::set_hook(Box::new(move |info| {
-        report(info);
-        if thread::current().id() == ui_thread && *STAGE.lock() != Stage::Settled {
-            fail();
-        }
-    }));
+    static HOOK: Once = Once::new();
+    HOOK.call_once(|| {
+        let ui_thread = thread::current().id();
+        let report = panic::take_hook();
+        panic::set_hook(Box::new(move |info| {
+            report(info);
+            if thread::current().id() == ui_thread && *STAGE.lock() != Stage::Settled {
+                fail();
+            }
+        }));
+    });
 }
 
 /// The window shows something. What goes wrong from now on is not a failed start.
@@ -90,7 +95,7 @@ pub(crate) fn settled() {
 pub(crate) fn fail() -> ! {
     advance(Stage::Starting, Stage::HelpWanted);
     wait_while(HELP_AFTER, |stage| stage == Stage::HelpWanted);
-    end_process(NO_WINDOW)
+    end(NO_WINDOW, Ending::Windows)
 }
 
 /// Who ends the program.
@@ -108,6 +113,11 @@ pub(crate) fn end(code: u32, by: Ending) -> ! {
     static ENDING: Mutex<()> = Mutex::new(());
     let _once = ENDING.lock();
     crate::history::close(by == Ending::User, Duration::from_secs(3));
+    // "Quit" in the question at the first close changes a setting and ends the program at once.
+    if !crate::settings::finish(Duration::from_secs(1)) {
+        eprintln!("The settings were not saved in time.");
+    }
+    crate::tray::gone();
     end_process(code)
 }
 

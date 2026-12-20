@@ -30,6 +30,8 @@ pub struct Started {
     /// Writes a file that the user chose, such as a copy of the history. The view itself writes
     /// nothing.
     pub save_file: fn(&std::path::Path, &[u8]) -> std::io::Result<()>,
+    /// What the user chooses about the icon in the tray.
+    pub tray: Arc<dyn crate::TrayControl>,
 }
 
 /// Why the start is settled.
@@ -104,6 +106,9 @@ pub struct MainView {
     history: Arc<dyn HistoryControl>,
     /// The question before history is deleted.
     history_ask: Option<crate::settings::Ask>,
+    tray: Arc<dyn crate::TrayControl>,
+    /// The question at the first close is open.
+    stay_ask: bool,
     /// The command palette, while it is open, and its field (`system-pages.md` 2.7).
     palette: Option<crate::palette::Open>,
     /// Made the first time the palette opens: nothing of it is needed before the first frame.
@@ -246,6 +251,8 @@ impl MainView {
             },
             history,
             history_ask: None,
+            tray: started.tray,
+            stay_ask: false,
             palette: None,
             palette_field: None,
             palette_scroll: gpui_kit::ScrollHandle::new(),
@@ -348,6 +355,7 @@ impl Render for MainView {
             .child(self.title_bar(snapshot, hits, &palette, window, cx))
             .child(
                 h_flex()
+                    .relative()
                     .w_full()
                     .flex_1()
                     .min_h_0()
@@ -363,7 +371,8 @@ impl Render for MainView {
                             .border_color(palette.rule)
                             .rounded_tl(px(8.))
                             .child(page),
-                    ),
+                    )
+                    .children(self.stay_question(&palette, cx)),
             )
             .children(self.menu(&palette, cx))
             .children(self.palette_overlay(&palette, window, cx))
@@ -455,6 +464,7 @@ mod services;
 mod settings;
 mod startup_apps;
 mod title_bar;
+mod tray;
 mod users;
 
 #[cfg(test)]

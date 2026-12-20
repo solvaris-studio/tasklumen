@@ -159,7 +159,9 @@ impl MainView {
     /// Enter in the question: its main button, the one that loses nothing. Before a deletion that
     /// is "Cancel".
     pub(super) fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
-        if self.history_ask.is_some() {
+        if self.stay_ask {
+            self.answer_stay(Some(true), window, cx);
+        } else if self.history_ask.is_some() {
             self.answer_about_history(false, window, cx);
         } else if let Some(target) = self.question.take() {
             if target.closable {
@@ -174,6 +176,8 @@ impl MainView {
     /// back from Look back. It never closes the window.
     pub(super) fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
         if self.close_menu(window, cx) {
+        } else if self.stay_ask {
+            self.answer_stay(None, window, cx);
         } else if self.history_ask.is_some() {
             self.answer_about_history(false, window, cx);
         } else if self.question.take().is_some() {
@@ -202,7 +206,7 @@ impl MainView {
     }
 
     fn turn(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.question.is_some() || self.history_ask.is_some() || self.palette.is_some() {
+        if self.asks() || self.palette.is_some() {
             return;
         }
         // Settings stands apart at the end of the list, and comes last.

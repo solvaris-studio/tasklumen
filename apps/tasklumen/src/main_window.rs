@@ -2,7 +2,7 @@ use crate::{
     app::{Args, Source},
     history, instance,
     marks::{self, Mark},
-    startup,
+    startup, tray,
 };
 use gpui_renderer_d3d11::{Rendering, rendering};
 use serde_json::json;
@@ -14,12 +14,12 @@ use std::{
 };
 use tasklumen_core::{
     history::{HistoryControl, MemStore, NoFile},
-    model::{Actions, Consumer, ProbeSource},
+    model::{Actions, Consumer, Demand, Page, ProbeSource},
 };
-use tasklumen_ipc::win::instance::Instance;
-use tasklumen_probe::StartInfo;
+use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
+use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
-    MainView, Started, Texts,
+    MainView, NoTray, Started, Texts, TrayControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds,
@@ -45,157 +45,306 @@ fn utc_offset() -> i64 {
     -i64::from(bias) * 60
 }
 
-/// Connects to the graphics system if that was not done yet, and opens the main window. `instance`
-/// answers other programs once the start is settled.
-pub(crate) async fn open(
+/// Whether this start is only for the icon in the tray: no window, and no graphics before the first
+/// one opens.
+pub(crate) fn only_tray(args: &Args) -> bool {
+    args.tray && tray::wanted(args)
+}
+
+/// Opens the main window, or only puts the icon into the tray. Returns when the first window is open.
+/// `instance` answers other programs once the start is settled.
+pub(crate) async fn start(
     args: Args,
     probe: Source,
     instance: Option<Instance>,
     cx: &mut AsyncApp,
 ) -> anyhow::Result<()> {
-    #[cfg(feature = "fault-switches")]
-    crate::faults::before_graphics()?;
-    let attach = cx.update(|cx| match cx.graphical_environment() {
-        Some(_) => Task::ready(Ok(())),
-        None => cx.request_windowing(WindowingRequest::Windowed(GraphicalEnvironment::detect())),
-    });
-    attach.await?;
-    marks::reached(Mark::Attached);
-    let live = match &probe {
-        Source::Live(probe) => Some(probe.clone()),
-        Source::Demo(_) => None,
-    };
-    if let Some(live) = &live {
-        live.before_window_opens(Consumer::Window);
-    }
-    // Other programs ask for the status from a thread of their own.
-    let source: Arc<dyn ProbeSource> = match &probe {
-        Source::Live(probe) => probe.clone(),
-        Source::Demo(probe) => probe.clone(),
-    };
+    let is_the_one = instance.is_some();
     let (to_window, requests) = async_channel::unbounded();
-    // Only the one Tasklumen of the user writes the history (`contracts.md` C34).
-    let keeps_history = instance.is_some() && live.is_some() && history::wanted(&args);
-    let pending = instance.map(|instance| instance::Pending::new(instance, to_window));
+    let pending = instance.map(|instance| instance::Pending::new(instance, to_window.clone()));
+    let mut shell = Shell::new(args, probe, is_the_one);
     // The start is settled once (`contracts.md` 5.3). Only then may the probe do what would have
     // made the start slower; its own tests that write files wait for the settings. Then the
-    // launcher hears that the window is there, other programs can reach this one, and the history
-    // opens its file.
-    let settle = {
-        let done = Rc::new(Cell::new(false));
-        let pending = Rc::new(RefCell::new(pending));
-        let ready = args.ready;
-        move || {
+    // launcher hears that the window is there, the icon comes, other programs can reach this one, and
+    // the history opens its file.
+    shell.settle = {
+        let (live, source, texts) = (
+            shell.live.clone(),
+            shell.source.clone(),
+            shell.texts.clone(),
+        );
+        let (done, pending) = (Cell::new(false), RefCell::new(pending));
+        let (keeps_history, has_icon) = (shell.keeps_history, shell.has_icon);
+        Rc::new(move || {
             if done.replace(true) {
                 return;
             }
             if let Some(live) = &live {
                 live.settled(StartInfo::default());
             }
-            instance::settled(ready, pending.borrow_mut().take(), source.clone());
+            if has_icon {
+                tray::settled(source.clone(), texts.clone(), to_window.clone());
+            }
+            instance::settled(args.ready, pending.borrow_mut().take(), source.clone());
             if keeps_history {
                 history::settled(source.clone());
             }
-        }
+        })
     };
-    let texts = Arc::new(Texts::english());
-    let first_page = args.page.unwrap_or_default();
-    // For `--page-bench`, which asks it for the page on the screen.
-    let main_view = Rc::new(RefCell::new(None));
-    let keep_view = main_view.clone();
-    let window = cx.update(|cx| {
-        gpui_kit::open_window(options(args, cx), cx, move |window, cx| {
-            marks::reached(Mark::Window);
-            // A window that the user minimizes at once draws nothing, but it did open. After a first
-            // frame no gate frame comes while it is hidden.
-            let hidden = settle.clone();
-            window
-                .observe_window_visibility(move |visibility, _, _| {
-                    instance::set_visible(visibility.is_visible());
-                    history::set_window_open(visibility.is_visible());
-                    if !visibility.is_visible() {
-                        startup::settled();
-                        if marks::was_reached(Mark::FirstFrame) {
-                            hidden();
-                        }
-                    }
-                })
-                .detach();
-            let started = Started {
-                first_frame: Box::new(|| {
-                    marks::reached(Mark::FirstFrame);
-                    // Something is on the screen: whatever goes wrong now is not a failed start.
-                    startup::settled();
-                }),
-                page: first_page,
-                utc_offset,
-                // Where the user chose in the dialog of Windows; never anywhere else.
-                save_file: |path, bytes| std::fs::write(path, bytes),
-                settled: Box::new(move |_| {
-                    marks::reached(Mark::GateFrame);
-                    settle();
-                }),
-            };
-            // The demo has the 30 days of its story, and records what comes, only in memory. The
-            // measurements have a history only in their settings.
-            let control: Arc<dyn HistoryControl> = match &probe {
-                _ if keeps_history => Arc::new(history::Control),
-                Source::Demo(probe) => {
-                    let store = MemStore::with_past(probe.past());
-                    probe.record(store.clone());
-                    Arc::new(NoFile::with_past(store))
-                }
-                Source::Live(_) => Arc::new(NoFile::default()),
-            };
-            let (source, actions): (Arc<dyn ProbeSource>, Arc<dyn Actions>) = match probe {
-                Source::Live(probe) => (probe.clone(), probe),
-                // The apps of the story close in the story, never on this PC.
-                Source::Demo(probe) => (probe.clone(), probe),
-            };
-            let view =
-                cx.new(|cx| MainView::new(source, actions, control, texts, started, window, cx));
-            marks::reached(Mark::View);
-            keep_view.replace(Some(view.clone()));
-            view
-        })
+    let shell = Rc::new(shell);
+    let closing = shell.clone();
+    cx.update(|cx| {
+        cx.on_window_closed(move |cx, _| closing.closed(cx))
+            .detach();
     });
-    let window = window.await?;
-    let main_view = main_view.take();
-    if let Some(view) = main_view.clone() {
-        let handle = window.0;
-        cx.spawn(async move |cx| {
-            while let Ok(request) = requests.recv().await {
-                let _ = cx.update_window(handle, |_, window, cx| show(request, &view, window, cx));
-            }
-        })
-        .detach();
+    if only_tray(&args) && is_the_one {
+        instance::set_surface(Surface::Hidden);
+        history::set_window_open(false);
+        (shell.settle)();
+    } else {
+        shell.open(args.page, None, cx).await?;
     }
+    let answering = shell.clone();
+    cx.spawn(async move |cx| {
+        while let Ok(request) = requests.recv().await {
+            answering.answer(request, cx).await;
+        }
+    })
+    .detach();
+    let Some((window, view)) = shell.window() else {
+        return Ok(());
+    };
     if let Some(keys) = args.demo_keys.filter(|_| args.demo.is_some()) {
-        press(window.0, keys, cx).await;
+        press(window, keys, cx).await;
     }
     if args.startup_bench {
         report(cx).await;
         cx.update(|cx| cx.quit());
     }
-    if let Some(view) = main_view.filter(|_| args.page_bench) {
-        page_bench(window.0, view, cx).await;
+    if args.page_bench {
+        page_bench(window, view, cx).await;
         cx.update(|cx| cx.quit());
     }
     Ok(())
 }
 
-/// Another program wants to see the window: a second start, or the launcher.
-fn show(request: instance::Show, view: &Entity<MainView>, window: &mut Window, cx: &mut App) {
-    if !request.accept() {
-        return;
+/// What every window of this run is made of, and the one that is open now. While Tasklumen stays in
+/// the tray there is none.
+struct Shell {
+    args: Args,
+    live: Option<Arc<LiveProbe>>,
+    source: Arc<dyn ProbeSource>,
+    actions: Arc<dyn Actions>,
+    history: Arc<dyn HistoryControl>,
+    tray: Arc<dyn TrayControl>,
+    texts: Arc<Texts>,
+    /// Only the one Tasklumen of the user writes the history (`contracts.md` C34) and has an icon.
+    keeps_history: bool,
+    has_icon: bool,
+    settle: Rc<dyn Fn()>,
+    window: RefCell<Option<(AnyWindowHandle, Entity<MainView>)>>,
+}
+
+impl Shell {
+    fn new(args: Args, probe: Source, is_the_one: bool) -> Self {
+        let live = match &probe {
+            Source::Live(probe) => Some(probe.clone()),
+            Source::Demo(_) => None,
+        };
+        let keeps_history = is_the_one && live.is_some() && history::wanted(&args);
+        let has_icon = is_the_one && live.is_some() && tray::wanted(&args);
+        // The demo has the 30 days of its story, and records what comes, only in memory. The
+        // measurements have a history only in their settings.
+        let history: Arc<dyn HistoryControl> = match &probe {
+            _ if keeps_history => Arc::new(history::Control),
+            Source::Demo(probe) => {
+                let store = MemStore::with_past(probe.past());
+                probe.record(store.clone());
+                Arc::new(NoFile::with_past(store))
+            }
+            Source::Live(_) => Arc::new(NoFile::default()),
+        };
+        let (source, actions): (Arc<dyn ProbeSource>, Arc<dyn Actions>) = match probe {
+            Source::Live(probe) => (probe.clone(), probe),
+            // The apps of the story close in the story, never on this PC.
+            Source::Demo(probe) => (probe.clone(), probe),
+        };
+        Self {
+            args,
+            live,
+            source,
+            actions,
+            history,
+            tray: if has_icon {
+                Arc::new(tray::Control)
+            } else {
+                Arc::new(NoTray::default())
+            },
+            texts: Arc::new(Texts::english()),
+            keeps_history,
+            has_icon,
+            settle: Rc::new(|| {}),
+            window: RefCell::new(None),
+        }
     }
-    if let Some(page) = request.page {
+
+    fn window(&self) -> Option<(AnyWindowHandle, Entity<MainView>)> {
+        self.window.borrow().clone()
+    }
+
+    /// Connects to the graphics system if that was not done yet, and opens the main window. `ready`:
+    /// whoever waits for this window hears when it is there.
+    async fn open(
+        self: &Rc<Self>,
+        page: Option<Page>,
+        ready: Option<Nonce>,
+        cx: &mut AsyncApp,
+    ) -> anyhow::Result<()> {
+        #[cfg(feature = "fault-switches")]
+        crate::faults::before_graphics()?;
+        let attach = cx.update(|cx| match cx.graphical_environment() {
+            Some(_) => Task::ready(Ok(())),
+            None => {
+                cx.request_windowing(WindowingRequest::Windowed(GraphicalEnvironment::detect()))
+            }
+        });
+        attach.await?;
+        marks::reached(Mark::Attached);
+        if let Some(live) = &self.live {
+            live.before_window_opens(Consumer::Window);
+        }
+        instance::set_surface(Surface::Visible);
+        let shell = self.clone();
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(options(self.args, cx), cx, move |window, cx| {
+                marks::reached(Mark::Window);
+                let view = shell.view(page, ready, window, cx);
+                marks::reached(Mark::View);
+                shell
+                    .window
+                    .replace(Some((window.window_handle(), view.clone())));
+                view
+            })
+        });
+        opening.await?;
+        Ok(())
+    }
+
+    fn view(
+        &self,
+        page: Option<Page>,
+        ready: Option<Nonce>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<MainView> {
+        // A window that the user minimizes at once draws nothing, but it did open. After a first
+        // frame no gate frame comes while it is hidden.
+        let hidden = self.settle.clone();
+        window
+            .observe_window_visibility(move |visibility, _, _| {
+                instance::set_surface(if visibility.is_visible() {
+                    Surface::Visible
+                } else {
+                    Surface::Minimized
+                });
+                history::set_window_open(visibility.is_visible());
+                if !visibility.is_visible() {
+                    startup::settled();
+                    if marks::was_reached(Mark::FirstFrame) {
+                        hidden();
+                    }
+                }
+            })
+            .detach();
+        let settle = self.settle.clone();
+        let started = Started {
+            first_frame: Box::new(move || {
+                marks::reached(Mark::FirstFrame);
+                // Something is on the screen: whatever goes wrong now is not a failed start.
+                startup::settled();
+                ready.into_iter().for_each(instance::tell);
+            }),
+            page: page.unwrap_or_default(),
+            utc_offset,
+            // Where the user chose in the dialog of Windows; never anywhere else.
+            save_file: |path, bytes| std::fs::write(path, bytes),
+            tray: self.tray.clone(),
+            settled: Box::new(move |_| {
+                marks::reached(Mark::GateFrame);
+                settle();
+            }),
+        };
+        let (source, actions) = (self.source.clone(), self.actions.clone());
+        let (history, texts) = (self.history.clone(), self.texts.clone());
+        let view = cx.new(|cx| MainView::new(source, actions, history, texts, started, window, cx));
+        let asked = view.downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            // The first close asks, and the answer closes the window.
+            !tray::has_to_ask()
+                || asked
+                    .update(cx, |view, cx| view.ask_to_stay(window, cx))
+                    .is_err()
+        });
+        view
+    }
+
+    /// A window closed. Without it Tasklumen goes on only in the tray.
+    fn closed(&self, cx: &mut App) {
+        if !cx.windows().is_empty() {
+            return;
+        }
+        self.window.take();
+        if !tray::stays() {
+            cx.quit();
+            return;
+        }
+        instance::set_surface(Surface::Hidden);
+        history::set_window_open(false);
+        self.source.set_demand(Consumer::Window, Demand::none());
+    }
+
+    /// The icon, a second start or the launcher wants to see the window.
+    async fn answer(self: &Rc<Self>, request: instance::Show, cx: &mut AsyncApp) {
+        if !request.accept() {
+            return;
+        }
+        let (page, ready) = (request.page, request.ready);
+        if let Some((window, view)) = self.window()
+            && cx
+                .update_window(window, |_, window, cx| show(page, ready, &view, window, cx))
+                .is_ok()
+        {
+            return;
+        }
+        // Whoever waits for `ready` opens Windows Task Manager by itself if the window does not come.
+        startup::watch(if ready.is_some() {
+            || {}
+        } else {
+            startup::open_windows_task_manager
+        });
+        if let Err(error) = self.open(page, ready, cx).await {
+            eprintln!("The window could not be opened: {error:#}");
+            startup::settled();
+            instance::set_surface(Surface::Hidden);
+            tray::could_not_open(&self.texts, ready.is_none());
+        }
+    }
+}
+
+/// Brings the open window to the front.
+fn show(
+    page: Option<Page>,
+    ready: Option<Nonce>,
+    view: &Entity<MainView>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if let Some(page) = page {
         view.update(cx, |view, cx| view.go_to(page, window, cx));
     }
     // Restores a minimized window. Windows lets it come to the front because the other program
     // allowed that; if not, its button in the taskbar flashes.
     window.activate_window();
-    let ready = request.ready;
     window.on_next_frame(move |window, _| {
         if !window.is_window_active() {
             window.request_attention();

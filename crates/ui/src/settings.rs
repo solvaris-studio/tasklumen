@@ -1,5 +1,5 @@
-//! What the page Settings shows (`system-surfaces.md` 2.3). So far the group History; the other
-//! groups join it when what they switch exists. A change works at once; there is no "Save".
+//! What the page Settings shows (`system-surfaces.md` 2.3). So far the group History, and the group
+//! Tray in `tray.rs`; the other groups join them when what they switch exists. A change works at once; there is no "Save".
 
 use tasklumen_core::{
     history::{AppTotal, Deletion, Erasing, HistoryState, KEEP_DAYS, NotRecorded},
