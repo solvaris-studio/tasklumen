@@ -20,7 +20,8 @@ pub struct ProbeOptions {
 /// What [`crate::LiveProbe::settled`] needs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StartInfo {
-    /// Where files for a test may be written. `None`: write nothing.
+    /// Where a file for the test of the disk counters may be written. `None`: write nothing, and
+    /// read a part of this program instead.
     pub data_folder: Option<PathBuf>,
     /// The last test of the disk counters. A new result is in `Snapshot::caps`.
     pub disk_test: Option<DiskTest>,

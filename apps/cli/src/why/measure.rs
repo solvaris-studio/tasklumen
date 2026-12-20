@@ -1,16 +1,14 @@
 //! Where the answer comes from: the running Tasklumen, or a measurement of its own.
 
 use super::{Answer, By};
-use std::io::{IsTerminal, stderr};
+use crate::measure::{start, tell};
+use std::thread;
 use std::time::{Duration, Instant};
-use std::{process, thread};
-use tasklumen_core::history::{HistorySink, UserMark};
-use tasklumen_core::model::{Consumer, Demand, Mono, ProbeSource, SignalSet, Speed};
-use tasklumen_core::rules::{Frame, RuleId, Thresholds, Verdict, VerdictState, needs};
+use tasklumen_core::model::{Demand, ProbeSource, SignalSet};
+use tasklumen_core::rules::{RuleId, Verdict, VerdictState, needs};
 use tasklumen_ipc::instance::{AppReply, AppRequest};
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::instance::{Found, find_at};
-use tasklumen_probe::{LiveProbe, ProbeOptions, StartInfo};
 
 /// The app answers at once. If it does not, it hangs.
 const ANSWER: Duration = Duration::from_secs(2);
@@ -52,33 +50,14 @@ pub(super) fn ask_the_app(name: &str) -> Option<Answer> {
     }
 }
 
-/// Tells somebody who waits in front of a console why. A script gets only the answer.
-fn tell(why: &str) {
-    if stderr().is_terminal() {
-        eprintln!("{why}\n");
-    }
-}
-
 /// Measures in this process, with the same rules. It writes nothing.
 pub(super) fn here() -> std::io::Result<Answer> {
     tell("Tasklumen is not running, so this takes 10 to 20 seconds.");
-    let probe = LiveProbe::start(ProbeOptions {
-        thresholds: Thresholds::default(),
-        history: Box::new(NoHistory),
-        speed: Speed::Normal,
-        on_session_end: Box::new(|| process::exit(1)),
-        on_sleep: Box::new(|| {}),
-    })?;
     let rules = RuleId::ALL.iter().map(|rule| needs(*rule));
-    probe.set_demand(
-        Consumer::Cli,
-        Demand {
-            signals: rules.fold(SignalSet::EMPTY, SignalSet::union),
-            ..Demand::none()
-        },
-    );
-    // Nobody waits for a first frame, and without a folder nothing is written.
-    probe.settled(StartInfo::default());
+    let probe = start(Demand {
+        signals: rules.fold(SignalSet::EMPTY, SignalSet::union),
+        ..Demand::none()
+    })?;
     let begin = Instant::now();
     loop {
         thread::sleep(PAUSE);
@@ -101,13 +80,4 @@ pub(super) fn here() -> std::io::Result<Answer> {
 pub(super) fn is_over(verdict: &Verdict, time: Duration) -> bool {
     let is_open = verdict.state == VerdictState::Checking || verdict.early || verdict.ended;
     time >= LONGEST || (time >= SHORTEST && !is_open)
-}
-
-/// Only the app keeps a history.
-struct NoHistory;
-
-impl HistorySink for NoHistory {
-    fn push(&mut self, _: &Frame<'_>, _: &Verdict) {}
-
-    fn user_marked(&mut self, _: Mono, _: UserMark) {}
 }

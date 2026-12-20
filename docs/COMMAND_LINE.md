@@ -1,7 +1,7 @@
 # The command line
 
-`tl` is the command line of Tasklumen. Today it has two commands: [`tl why`](#tl-why) and
-[`tl history`](#tl-history).
+`tl` is the command line of Tasklumen. Today it has three commands: [`tl why`](#tl-why),
+[`tl history`](#tl-history) and [`tl ps`](#tl-ps).
 
 Setup puts it at a path that stays the same after an update; in the portable copy it lies beside
 `tasklumen.exe`. It is not in the `PATH`, so type the whole path:
@@ -125,3 +125,49 @@ Every time is in seconds since 1970, UTC.
 With `--metric` the fields are `format`, `version`, `recorded_until`, the `metric`, its `unit` (`share`, `bytes`,
 `bytes/s`, `ms` or `1 is the limit`), `step_s` and `points`. A point has a `start` and the mean `value` of the
 `step_s` seconds after it, or null if nothing was measured.
+
+## `tl ps`
+
+Lists the apps that use the most now, with the numbers of the page Processes:
+
+```
+Processor  Memory  Disk      Name
+82.4%      1.2 GB  6 MB/s    Lanternfish Video (2)
+1.1%       2.2 GB  199 KB/s  Northwind Browser (21)
+0.6%       378 MB  0         Tambourelle Music (4)
+0.3%       840 KB  182 KB/s  System
+
+There are 130 more. Add --all to see them.
+```
+
+A number in brackets says how many processes an app has. "—" means that a value could not be read, and a
+column that no line has a value for is left out: the network of an app needs the optional service. The command
+always measures by itself, for 2 to 3 seconds, and writes no files.
+
+| Option | Effect |
+|---|---|
+| `--sort` | what the order goes by: `cpu` (the default), `memory`, `disk`, `network` or `gpu` |
+| `--top` | at most so many lines, 15 if you say nothing |
+| `--all` | all of them |
+| `--processes` | each process with its PID, instead of the apps |
+| `--json` | prints the answer as JSON |
+
+The exit codes are those of `tl why`.
+
+### JSON
+
+```powershell
+$now = & "C:\Program Files\Tasklumen\tl.exe" ps --processes --all --json | ConvertFrom-Json
+$now.processes | Where-Object memory -gt 1GB
+```
+
+| Field | Content |
+|---|---|
+| `format`, `version` | as in `tl why` |
+| `time` | when it was measured, in seconds since 1970, UTC |
+| `more` | how many are left out |
+| `apps` | each with its `name`, the `pids` of its processes, `cpu`, `memory`, `disk`, `network` and `gpu`. `partial` names those of which some processes could not be read, so the real value may be higher |
+| `processes` | only with `--processes`, instead of `apps`: the same, with one `pid` and without `partial` |
+
+`cpu` and `gpu` are shares from 0 to 1, `memory` is in bytes, `disk` and `network` in bytes per second. A value is null if
+it could not be read.

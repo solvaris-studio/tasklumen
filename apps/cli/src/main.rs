@@ -5,7 +5,11 @@ mod commands;
 #[cfg(windows)]
 mod history;
 #[cfg(windows)]
+mod measure;
+#[cfg(windows)]
 mod output;
+#[cfg(windows)]
+mod ps;
 #[cfg(windows)]
 mod why;
 

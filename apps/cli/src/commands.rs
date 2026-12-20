@@ -2,9 +2,10 @@
 
 use crate::{
     history::{self, Last},
+    ps::{self, Use},
     why,
 };
-use clap::{Arg, ArgAction, ArgMatches, Command, builder::PossibleValuesParser};
+use clap::{Arg, ArgAction, ArgMatches, Command, builder::PossibleValuesParser, value_parser};
 use std::process::ExitCode;
 use tasklumen_core::history::Metric;
 
@@ -22,6 +23,18 @@ pub(crate) fn run() -> ExitCode {
             history::run(&history::Options {
                 last,
                 metric: word(found, "metric").and_then(Metric::from_name),
+                json: found.get_flag("json"),
+            })
+        }
+        Some(("ps", found)) => {
+            let Some(sort) = word(found, "sort").and_then(Use::from_name) else {
+                return ExitCode::FAILURE;
+            };
+            let top = found.get_one::<u16>("top").map(|top| usize::from(*top));
+            ps::run(&ps::Options {
+                sort,
+                top: top.filter(|_| !found.get_flag("all")),
+                processes: found.get_flag("processes"),
                 json: found.get_flag("json"),
             })
         }
@@ -85,6 +98,34 @@ fn all() -> Command {
                 )
                 .arg(flag("json", "Print the answer as JSON, for scripts")),
         )
+        .subcommand(
+            Command::new("ps")
+                .about("Lists the apps that use the most now")
+                .long_about(
+                    "Lists the apps that use the most now, each with all its processes, or with \
+                     --processes each process and its PID.\n\n\
+                     It measures for 2 to 3 seconds. It changes nothing and sends nothing.",
+                )
+                .arg(
+                    Arg::new("sort")
+                        .long("sort")
+                        .value_name("NAME")
+                        .help("What the order goes by")
+                        .value_parser(PossibleValuesParser::new(Use::ALL.map(Use::name)))
+                        .default_value("cpu"),
+                )
+                .arg(
+                    Arg::new("top")
+                        .long("top")
+                        .value_name("NUMBER")
+                        .help("At most so many lines")
+                        .value_parser(value_parser!(u16).range(1..))
+                        .default_value("15"),
+                )
+                .arg(flag("all", "All of them").conflicts_with("top"))
+                .arg(flag("processes", "Each process instead of the apps"))
+                .arg(flag("json", "Print the answer as JSON, for scripts")),
+        )
 }
 
 fn flag(name: &'static str, help: &'static str) -> Arg {
@@ -116,6 +157,9 @@ mod tests {
             "tl history",
             "tl history --last 7d --json",
             "tl history --metric cpu --last 1h",
+            "tl ps",
+            "tl ps --all --json",
+            "tl ps --processes --sort memory --top 5",
         ] {
             assert!(understood(line), "{line}");
         }
@@ -126,6 +170,9 @@ mod tests {
             "tl why --json --details",
             "tl history --last 2h",
             "tl history --metric speed",
+            "tl ps --sort name",
+            "tl ps --top 0",
+            "tl ps --top 5 --all",
         ] {
             assert!(!understood(line), "{line}");
         }
