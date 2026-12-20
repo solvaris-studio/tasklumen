@@ -34,8 +34,6 @@ pub mod names;
 #[forbid(unsafe_code)]
 pub mod page;
 #[forbid(unsafe_code)]
-pub mod verdict;
-#[forbid(unsafe_code)]
 pub mod version;
 
 #[cfg(windows)]

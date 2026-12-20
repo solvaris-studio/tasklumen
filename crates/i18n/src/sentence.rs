@@ -94,14 +94,17 @@ impl Sentence {
         }
     }
 
-    /// Without marks, for a tooltip, the screen reader or the command line.
+    /// Without marks, for a tooltip or the screen reader.
     pub fn plain(&self) -> String {
-        let paragraphs: Vec<String> = self
-            .paragraphs
-            .iter()
+        self.parts().join(" ")
+    }
+
+    /// The same, one text for each paragraph.
+    pub fn parts(&self) -> Vec<String> {
+        let paragraphs = self.paragraphs.iter();
+        paragraphs
             .map(|spans| spans.iter().map(|span| span.text.as_str()).collect())
-            .collect();
-        paragraphs.join(" ")
+            .collect()
     }
 
     /// The text of the subject. A headline has exactly one.

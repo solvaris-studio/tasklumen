@@ -8,9 +8,9 @@ use crate::frame::{Kind, Message};
 use crate::ids::{Nonce, ProcId};
 use crate::names;
 use crate::page::PageRef;
-use crate::verdict::VerdictWire;
 use crate::version::AppVersion;
 use serde::{Deserialize, Serialize};
+use tasklumen_core::rules::Verdict;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AppRequest {
@@ -21,7 +21,8 @@ pub enum AppRequest {
         /// The event [`names::object::ready`] to set once the window is there.
         ready: Option<Nonce>,
     },
-    /// The newest sentence with its evidence.
+    /// The newest sentence with its evidence. Only a program of the same version can read the
+    /// answer, see [`Packed`].
     Why,
     Status,
 }
@@ -29,8 +30,29 @@ pub enum AppRequest {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum AppReply {
     Shown,
-    Why(Box<VerdictWire>),
+    Why(Packed),
     Status(AppStatus),
+}
+
+/// What the rules say, for a program of the same version. It gets new parts with every version, so
+/// to every other program these are only bytes. That way the messages themselves stay the same.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Packed(BVec<u8, 65_536>);
+
+impl Packed {
+    /// `None`: it is larger than anything that the rules make.
+    pub fn of(verdict: &Verdict) -> Option<Self> {
+        let bytes = postcard::to_allocvec(verdict).ok()?;
+        BVec::try_from(bytes).ok().map(Self)
+    }
+
+    /// `None`: it comes from another version.
+    pub fn open(&self) -> Option<Verdict> {
+        match postcard::take_from_bytes(&self.0) {
+            Ok((verdict, [])) => Some(verdict),
+            _ => None,
+        }
+    }
 }
 
 impl Message for AppRequest {

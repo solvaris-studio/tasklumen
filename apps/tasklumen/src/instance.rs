@@ -11,9 +11,12 @@ use std::time::Duration;
 use tasklumen_core::model::{
     CollectorState, DiskId, GpuId, NicId, Page, PerfView, ProbeSource, Snapshot,
 };
+use tasklumen_core::rules::Verdict;
 use tasklumen_ipc::bounded::{BStr, BVec, Word};
 use tasklumen_ipc::ids::Nonce;
-use tasklumen_ipc::instance::{AppReply, AppRequest, AppStatus, Input, Stretched, Surface, Why};
+use tasklumen_ipc::instance::{
+    AppReply, AppRequest, AppStatus, Input, Packed, Stretched, Surface, Why,
+};
 use tasklumen_ipc::names::{exit, object};
 use tasklumen_ipc::page as wire;
 use tasklumen_ipc::version::AppVersion;
@@ -136,8 +139,7 @@ fn serve(pending: Pending, source: Arc<dyn ProbeSource>) {
             source.latest().as_deref(),
             *SURFACE.lock(),
         ))),
-        // `tl why` is not built yet. It will get the verdict here.
-        AppRequest::Why => None,
+        AppRequest::Why => Packed::of(&why(source.latest().as_deref())).map(AppReply::Why),
     };
     if let Err(error) = instance.serve(answer) {
         // A second start then finds nobody to talk to, and the user gets Windows Task Manager.
@@ -205,6 +207,14 @@ pub(crate) fn set_surface(surface: Surface) {
 /// Whether a window is open or opens, also a minimized one.
 pub(crate) fn has_window() -> bool {
     *SURFACE.lock() != Surface::Hidden
+}
+
+/// What `tl why` asks: the sentence that the window shows too.
+fn why(snapshot: Option<&Snapshot>) -> Verdict {
+    snapshot
+        .and_then(|snapshot| snapshot.verdict.as_deref())
+        .cloned()
+        .unwrap_or_else(Verdict::checking)
 }
 
 /// What setup asks before it gives up the version before (`contracts.md` C50).

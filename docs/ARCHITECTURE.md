@@ -13,8 +13,8 @@ yet.
         └──► crates/ipc ───────────────┘  one app per user, optional service
 ```
 
-Today the window uses every crate in the picture. `crates/history` records, but no page shows the history
-yet, and `apps/cli` is still nearly empty.
+Today the window uses every crate in the picture. The command line, `apps/cli`, uses `crates/core`,
+`crates/probe` and `crates/ipc`, and the same texts as the window.
 
 | Part | Task | May not contain |
 |---|---|---|
@@ -22,11 +22,11 @@ yet, and `apps/cli` is still nearly empty.
 | `crates/ui` | views; themes (*planned*) | Windows calls |
 | `crates/probe` | reads processes, processor, memory, disks, network, graphics | views, network access |
 | `crates/history` | local history | network access |
-| `crates/i18n` (*planned*) | translations, numbers, right-to-left text | I/O |
+| `crates/i18n` | texts and numbers; more languages, right-to-left text (*planned*) | I/O |
 | `crates/ipc` | messages between the app, the service and the helpers; the one app of a user | views |
 | `crates/update` (*planned*) | signed updates | views |
 | `apps/tasklumen` | the app: the window and the icon in the tray; widget (*planned*) | |
-| `apps/cli` (*planned*) | the `tl` command | |
+| `apps/cli` | the `tl` command | actions |
 | `apps/service`, `apps/launcher`, `apps/elevate` | the parts with administrator rights, installed only on request | |
 | `apps/setup` | installs, updates and removes | |
 | `apps/web-demo` (*planned*) | the views with made-up data, in the browser | |
@@ -59,6 +59,10 @@ begins from scratch.
 **One app per user.** A second start hands its request to the running app over a pipe and ends: the
 window comes to the front with the page that was asked for. If the running app does not answer in 2 s,
 the user gets Windows Task Manager, and nothing ends the app that hangs.
+
+**One answer everywhere.** `tl why` asks the running app over that pipe, so it says what the window says.
+Without an app it measures by itself, with the same rules. Only an app of the same version is asked,
+because what the rules say gets new parts with every version.
 
 **The icon in the tray has a thread of its own,** with a hidden window, so that its menu works also while
 the thread of the window hangs. It reads nothing itself: every 2 s it looks at the newest snapshot. When

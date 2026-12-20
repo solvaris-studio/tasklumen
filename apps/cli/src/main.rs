@@ -1,5 +1,12 @@
 //! The command line of Tasklumen.
 
+#[cfg(windows)]
+mod commands;
+#[cfg(windows)]
+mod output;
+#[cfg(windows)]
+mod why;
+
 use std::process::ExitCode;
 
 #[cfg(windows)]
@@ -15,8 +22,7 @@ fn main() -> ExitCode {
     {
         return tasklumen_probe::scan_child(&folder);
     }
-    eprintln!("This version has no commands yet.");
-    ExitCode::FAILURE
+    commands::run()
 }
 
 #[cfg(not(windows))]

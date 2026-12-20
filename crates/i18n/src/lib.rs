@@ -7,6 +7,7 @@
 //! direction inside a sentence that runs from right to left, follow with Hebrew.
 
 mod sentence;
+mod sure;
 mod units;
 
 pub use sentence::{Sentence, Span};

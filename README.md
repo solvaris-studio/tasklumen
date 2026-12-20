@@ -26,6 +26,8 @@ for it, and what you can do. The numbers are one click away.
 - **Stays in the tray**, if you want it to: the icon shows how busy the processor is, and lights up when
   something slows the PC down. A click shows what it is, without the whole window. Ctrl+Alt+Esc opens
   that. It can also start with Windows.
+- **Answers in a terminal too:** `tl why` prints the same sentence, and `--json` gives it to a script. See
+  [the command line](docs/COMMAND_LINE.md).
 - **Asks before it ends anything.** "Ask to close" comes first; "End task" says what will be lost.
 
 Tasklumen suggests and you decide: it never ends or changes anything on its own. A value it cannot read
@@ -33,7 +35,7 @@ is shown as missing, never as zero. It installs no driver.
 
 ## What comes next
 
-- **More outside the window:** a small floating widget, and a command line tool, `tl`, with JSON output.
+- **More outside the window:** a small floating widget, and more commands for the command line.
 - **Ctrl+Shift+Esc**, if you want Tasklumen there instead of Task Manager.
 - More languages, and updates that install themselves.
 
@@ -57,6 +59,7 @@ cargo run --profile quick -p tasklumen
 
 ## Documentation
 
+- [The command line](docs/COMMAND_LINE.md): `tl why`, also for scripts
 - [Architecture](docs/ARCHITECTURE.md): the parts and the rules between them
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md) and [privacy](PRIVACY.md)
