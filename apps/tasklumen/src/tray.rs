@@ -30,7 +30,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tasklumen_core::model::ProbeSource;
+use tasklumen_core::model::{ProbeSource, Snapshot};
 use tasklumen_ipc::{names::exit, win::shell::inbox};
 use tasklumen_ui::{Shortcut, Start, Texts, TrayControl, TrayState, WidgetSize};
 
@@ -205,6 +205,7 @@ fn serve(
         entry(Choice::Open, "tray-open"),
         entry(Choice::WindowsTaskManager, "tray-windows"),
         None,
+        entry(Choice::GiveUpAdmin, "tray-give-up-admin"),
         entry(Choice::Quit, "tray-quit"),
     ];
     let size = |size, name| entry(Choice::Widget(Some(size)), name);
@@ -245,9 +246,20 @@ fn serve(
         Event::Chosen(Choice::Open) => open(window, None),
         Event::Chosen(Choice::WindowsTaskManager) => in_background(open_inbox),
         Event::Chosen(Choice::Quit) => startup::end(exit::OK, Ending::User),
+        Event::Chosen(Choice::GiveUpAdmin) => crate::admin::give_up(),
         Event::Chosen(Choice::Widget(size)) => widget::choose(size),
     });
     Ok(())
+}
+
+/// The name and the finding, and whether Tasklumen may act as administrator (`service.md` 6.4).
+fn tip(snapshot: Option<&Snapshot>, texts: &Texts) -> String {
+    let tip = tasklumen_ui::in_short(snapshot, texts);
+    if crate::admin::is_live() {
+        format!("{tip}\n{}", tasklumen_ui::admin_in_tray(texts))
+    } else {
+        tip
+    }
 }
 
 /// Only who said no has no icon.
@@ -266,7 +278,7 @@ fn refresh(
         let snapshot = source.latest();
         tray.show(Look {
             picture: chooser.next(snapshot.as_deref()),
-            tip: tasklumen_ui::in_short(snapshot.as_deref(), texts),
+            tip: tip(snapshot.as_deref(), texts),
         })
     } else {
         tray.hide();

@@ -1,0 +1,218 @@
+//! Start, Stop and Restart on Services, which the service of Tasklumen does for an administrator
+//! (`service.md` 6, 7): the questions before, the line about what came of it, and the shield in the
+//! title bar while an administrator has approved.
+
+use super::{MainView, pages::button, stops::Stop as _};
+use crate::{
+    admin::{self, Ask, Work},
+    theme::{Palette, Tokens, TypeRole},
+};
+use gpui_kit::{
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, Window,
+    component::{h_flex, tooltip::Tooltip},
+    div, px,
+};
+
+/// The shield of the font that draws the caption buttons.
+const SHIELD: &str = "\u{EA18}";
+
+impl MainView {
+    /// Start, Stop or Restart for the selected service. The first time in a run, a question says
+    /// what the question of Windows is for.
+    pub(super) fn press_service(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        if self.admin_now.grant.is_live() {
+            self.admin.ask(ask);
+            self.admin_now = self.admin.now();
+        } else {
+            self.admin_explain = Some(ask);
+            window.focus(&self.question_focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// The answer to the question before the question of Windows.
+    pub(super) fn explained(&mut self, go: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ask) = self.admin_explain.take()
+            && go
+        {
+            self.admin.ask(ask);
+            self.admin_now = self.admin.now();
+        }
+        window.focus(&self.table_focus, cx);
+        cx.notify();
+    }
+
+    /// The answer to the plan.
+    pub(super) fn answer_plan(&mut self, go: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if go {
+            self.admin.commit();
+        } else {
+            self.admin.cancel();
+        }
+        self.admin_now = self.admin.now();
+        window.focus(&self.table_focus, cx);
+        cx.notify();
+    }
+
+    /// The control has news.
+    pub(super) fn take_admin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.admin.now();
+        if now == self.admin_now {
+            return;
+        }
+        let is_plan = |work: &Work| matches!(work, Work::Plan { .. });
+        let (came, went) = (is_plan(&now.work), is_plan(&self.admin_now.work));
+        self.admin_now = now;
+        if came && !went {
+            // Enter and Esc answer it.
+            window.focus(&self.question_focus, cx);
+        } else if went && !came && self.question_focus.is_focused(window) {
+            window.focus(&self.table_focus, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn give_up_admin(&mut self, cx: &mut Context<Self>) {
+        self.admin.give_up();
+        self.admin_now = self.admin.now();
+        cx.notify();
+    }
+
+    /// One of the two questions is open.
+    pub(super) fn admin_asks(&self) -> bool {
+        self.admin_explain.is_some() || matches!(self.admin_now.work, Work::Plan { .. })
+    }
+
+    /// Enter in one of the two questions: its main button. Before the question of Windows that
+    /// goes on, before the service acts it is "Cancel".
+    pub(super) fn confirm_admin(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.admin_explain.is_some() {
+            self.explained(true, window, cx);
+        } else if matches!(self.admin_now.work, Work::Plan { .. }) {
+            self.answer_plan(false, window, cx);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Esc in one of the two questions.
+    pub(super) fn cancel_admin(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.admin_explain.is_some() {
+            self.explained(false, window, cx);
+        } else if matches!(self.admin_now.work, Work::Plan { .. }) {
+            self.answer_plan(false, window, cx);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn admin_question(
+        &self,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
+        // The buttons of a question are 36 high (`system-pages.md` 2.9).
+        if self.admin_explain.is_some() {
+            let question = admin::explain(&self.texts);
+            let go = button("admin-explain-go", question.go, true, true, palette)
+                .h(px(36.))
+                .on_click(cx.listener(|this, _, window, cx| this.explained(true, window, cx)));
+            let cancel = button(
+                "admin-explain-cancel",
+                word("end-cancel"),
+                true,
+                false,
+                palette,
+            )
+            .h(px(36.))
+            .on_click(cx.listener(|this, _, window, cx| this.explained(false, window, cx)));
+            let buttons = h_flex().gap(px(8.)).pt(px(24.)).child(go).child(cancel);
+            return Some(self.question_card(question.title, question.text, buttons, palette, cx));
+        }
+        let question = admin::question(&self.admin_now.work, &self.texts)?;
+        // "Cancel" comes first and is the main button, so that Enter changes nothing.
+        let cancel = button("admin-cancel", word("end-cancel"), true, true, palette)
+            .h(px(36.))
+            .on_click(cx.listener(|this, _, window, cx| this.answer_plan(false, window, cx)));
+        let go = button("admin-go", question.go, true, false, palette)
+            .h(px(36.))
+            .on_click(cx.listener(|this, _, window, cx| this.answer_plan(true, window, cx)));
+        let buttons = h_flex().gap(px(8.)).pt(px(24.)).child(cancel).child(go);
+        Some(self.question_card(question.title, question.text, buttons, palette, cx))
+    }
+
+    /// The shield in the title bar while an administrator has approved, with "Give up". It cannot be
+    /// turned off (`service.md` 6.3), so where there is little room only the word "Administrator"
+    /// goes.
+    pub(super) fn admin_chip(
+        &self,
+        room: f32,
+        palette: &Palette,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(AnyElement, f32)> {
+        const PADDING: f32 = 10.;
+        const GAP: f32 = 8.;
+        const GLYPH: f32 = 16.;
+        if !self.admin_now.grant.is_live() {
+            return None;
+        }
+        let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
+        let body = Tokens::get().role("body");
+        let strong = TypeRole {
+            weight: body.strong,
+            ..body
+        };
+        let (shield, give_up) = (word("admin-shield"), word("admin-give-up"));
+        let measure = super::title_bar::measure;
+        let short = GLYPH + GAP + measure(window, &give_up, strong).ceil() + 2. * PADDING + 2.;
+        let long = short + measure(window, &shield, body).ceil() + GAP;
+        let (shield, width) = if long <= room {
+            (Some(shield), long)
+        } else {
+            (None, short)
+        };
+        let tip = word("admin-shield-tip");
+        let chip = div()
+            .id("admin-give-up")
+            .debug_selector(|| "admin-give-up".into())
+            .flex()
+            .items_center()
+            .flex_none()
+            .h(px(32.))
+            .px(px(PADDING))
+            .gap(px(GAP))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(palette.control_edge)
+            .cursor_pointer()
+            .font_family(body.family)
+            .text_size(body.size)
+            .text_color(palette.ink_2)
+            .hover(|style| style.bg(palette.well))
+            .child(
+                div()
+                    .w(px(GLYPH))
+                    .flex_none()
+                    .font_family(super::title_bar::GLYPHS)
+                    .text_color(palette.ink)
+                    .child(SHIELD),
+            )
+            .children(shield)
+            .child(
+                div()
+                    .font_weight(body.strong)
+                    .text_color(palette.ink)
+                    .child(give_up),
+            )
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .stop(palette)
+            .tab_index(1)
+            .on_click(cx.listener(|this, _, _, cx| this.give_up_admin(cx)));
+        Some((chip.into_any_element(), width))
+    }
+}

@@ -41,6 +41,10 @@ pub(crate) struct Row {
     pub(crate) state: String,
     /// The mark is filled while it runs, a frame when it is stopped (`system-pages.md` 1.5).
     pub(crate) running: bool,
+    /// For Start, Stop and Restart.
+    pub(crate) now: ServiceState,
+    /// Windows does not start it.
+    pub(crate) disabled: bool,
     pub(crate) starts: Cell,
     pub(crate) pid: Cell,
     pub(crate) selected: bool,
@@ -184,6 +188,8 @@ pub(crate) fn list(snapshot: Option<&Snapshot>, selected: Option<&str>, texts: &
                 row.state,
                 ServiceState::Running | ServiceState::StopPending | ServiceState::PausePending
             ),
+            now: row.state,
+            disabled: row.start == Sig::Value(ServiceStart::Disabled),
             starts: starts(texts, &row.start),
             pid: match row.proc {
                 Some(proc) => Cell::value(proc.pid.to_string()),

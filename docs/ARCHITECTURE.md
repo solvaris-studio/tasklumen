@@ -120,14 +120,22 @@ driver at the same time as the first frame was tested in a prototype: it delayed
 
 Two patched crates make this possible: [vendor/README.md](../vendor/README.md).
 
-## Administrator rights (*planned*)
+## Administrator rights
 
-The window will run without them, also when somebody starts the app as administrator. Some data and actions
-need them, so they will live in separate programs that are installed only when the user asks:
+The window runs without them, also when somebody starts the app as administrator. Some data and actions
+need them, so they live in separate programs:
 
 - They sit in `Program Files`, where normal programs cannot replace them.
 - The service accepts a fixed list of requests, each with a checked format. It writes no files.
-- An action on a process of another user or of Windows needs one approval by Windows (UAC) for each run
-  of the app.
+- An action on a service, or on a process of another user or of Windows, needs one approval by Windows
+  (UAC) for each run of the app. Only the copy that setup installed can get one; a portable copy says so.
 - These programs are built to stop at the first unexpected state (`panic = "abort"`). The app itself is
-  built with unwinding, also today, so that one failing reader does not close the window.
+  built with unwinding, so that one failing reader does not close the window.
+
+**The connection to the service has a thread of its own,** `service-client`. It starts with the first thing
+a page asks of the service, never before the first frame, because connecting can start the service and
+take seconds, and the question of Windows blocks while it is open. Every action is first a plan that the
+service checks, and the window shows it before a second click carries it out, unless one service only
+starts. From the request for an approval until it ends, the connection stays open, also while Tasklumen is
+only in the tray. A shield in the title bar, and a line and an entry in the menu of the icon, show it and
+give it up.

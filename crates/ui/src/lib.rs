@@ -8,6 +8,7 @@ extern crate gpui_kit as gpui;
 
 pub use gpui_kit;
 
+mod admin;
 mod app_history;
 mod assets;
 mod assistants;
@@ -29,6 +30,10 @@ pub mod theme;
 mod tray;
 mod users;
 
+pub use admin::{
+    Admin, AdminControl, Ask, Check, Failure, Grant, Missing, NoAdmin, Outcome, Refusal, ServiceOp,
+    Target, Warning, Work, admin_in_tray, needs_question, refused,
+};
 pub use assets::Assets;
 pub use assistants::{Assistants, AssistantsControl, NoAssistants};
 pub use main_view::{Gate, MainView, Page, Started};
