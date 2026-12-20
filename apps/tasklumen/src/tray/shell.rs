@@ -211,8 +211,10 @@ impl Tray {
         data.uCallbackMessage = ICON_USED;
         data.hIcon = icon;
         copy(&look.tip, &mut data.szTip);
+        // First as if it were there: "TaskbarCreated" also comes when the scaling of the main screen
+        // changes, and then the icon is still there, so that adding it could be refused.
         // SAFETY: the description and the icon live as long as the call.
-        let mut done = there && unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.as_bool();
+        let mut done = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.as_bool();
         if !done {
             // SAFETY: as above.
             done = unsafe { Shell_NotifyIconW(NIM_ADD, &raw const data) }.as_bool();
@@ -264,7 +266,7 @@ impl Tray {
                 WM_TIMER | LOOK_AGAIN => handle(self, Event::Look),
                 TASKBAR_CHANGED => {
                     if message.wParam.0 != 0 {
-                        // The new taskbar has none of the icons of the old one.
+                        // A new taskbar has none of the icons of the old one.
                         self.shown.take();
                     }
                     self.ground.set(ground());
