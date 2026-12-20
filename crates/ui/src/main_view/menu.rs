@@ -110,7 +110,7 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let offer = self
             .table
             .selected
@@ -150,7 +150,7 @@ impl MainView {
         if self.menu.is_none() {
             return;
         }
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let offer = self
             .table
             .selected
@@ -300,6 +300,7 @@ impl MainView {
         self.note = (failed > 0)
             .then(|| self.texts.text("efficiency-failed", &[("app", app)]))
             .flatten();
+        self.show_what_follows();
     }
 
     /// The open menu, drawn over everything else.

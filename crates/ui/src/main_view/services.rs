@@ -313,7 +313,7 @@ impl MainView {
     /// Moves the selection by this many rows, and keeps it in view.
     fn step_service(&mut self, by: isize, cx: &mut Context<Self>) {
         let list = services::list(
-            self.source.latest().as_deref(),
+            self.latest().as_deref(),
             self.service.as_deref(),
             &self.texts,
         );

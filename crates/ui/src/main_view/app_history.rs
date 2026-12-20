@@ -56,9 +56,10 @@ impl MainView {
         };
         let erasing = self.history.state().erasing;
         let asked = &mut self.app_history;
-        let stale = asked
-            .asked_at
-            .is_none_or(|at| !(at..at + AGAIN_S).contains(&now));
+        let stale = !self.paused
+            && asked
+                .asked_at
+                .is_none_or(|at| !(at..at + AGAIN_S).contains(&now));
         if !asked.wanted && !stale && asked.erasing == erasing {
             return;
         }

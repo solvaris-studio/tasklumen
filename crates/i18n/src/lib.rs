@@ -13,7 +13,7 @@ mod sure;
 mod units;
 
 pub use evidence::Row;
-pub use past::{clock, date};
+pub use past::{clock, clock_with_seconds, date};
 pub use sentence::{Sentence, Span};
 pub use units::Units;
 

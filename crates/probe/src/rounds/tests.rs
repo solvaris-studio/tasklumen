@@ -175,6 +175,13 @@ fn each_turn_says_what_is_due() {
     stage.order(|orders| orders.awake_since = now);
     stage.run(Woken::Bell);
     assert_eq!(diary.take(), ["fast", "space"]);
+
+    // The user asked for new numbers, once.
+    stage.clock.pass(500);
+    let now = stage.shared.clock.now();
+    stage.order(|orders| orders.asked = Some(now));
+    stage.run(Woken::Bell);
+    assert_eq!(diary.take(), ["fast", "space"]);
 }
 
 #[test]

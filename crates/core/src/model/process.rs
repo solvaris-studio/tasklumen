@@ -77,6 +77,31 @@ impl ProcSnapshot {
     pub fn get(&self, id: ProcId) -> Option<&ProcRow> {
         self.rows.get(*self.index.get(&id)? as usize)
     }
+
+    /// The same list, with the columns that are read only for the rows on the screen from a newer
+    /// one, where nobody had read them yet. Nothing else changes. `None`: the newer one has nothing
+    /// to add.
+    pub fn with_columns_of(&self, newer: &Self) -> Option<Self> {
+        let added: Vec<(usize, Arc<ProcSlow>)> = (0..)
+            .zip(&self.rows)
+            .filter_map(|(place, row)| {
+                let newer = newer.get(row.id)?.slow.as_ref()?;
+                let slow = match &row.slow {
+                    Some(slow) => Arc::new(slow.completed(newer)?),
+                    None => newer.clone(),
+                };
+                Some((place, slow))
+            })
+            .collect();
+        if added.is_empty() {
+            return None;
+        }
+        let mut list = self.clone();
+        for (place, slow) in added {
+            list.list.rows[place].slow = Some(slow);
+        }
+        Some(list)
+    }
 }
 
 /// One process.
@@ -273,6 +298,39 @@ impl ProcSlow {
             os_context: Sig::Unavailable(why),
             throttled: Sig::Unavailable(why),
         }
+    }
+
+    /// These columns, and from a newer reading those that nobody had read yet. `None`: there are
+    /// none.
+    fn completed(&self, newer: &Self) -> Option<Self> {
+        fn take<T: Clone>(mine: &mut Sig<T>, newer: &Sig<T>) -> bool {
+            let not_yet = Some(Why::NotSampledYet);
+            let takes = mine.why() == not_yet && newer.why() != not_yet;
+            if takes {
+                *mine = newer.clone();
+            }
+            takes
+        }
+        let mut next = self.clone();
+        let taken = [
+            take(&mut next.path, &newer.path),
+            take(&mut next.command_line, &newer.command_line),
+            take(&mut next.description, &newer.description),
+            take(&mut next.publisher, &newer.publisher),
+            take(&mut next.user, &newer.user),
+            take(&mut next.elevated, &newer.elevated),
+            take(&mut next.uac_virtualization, &newer.uac_virtualization),
+            take(&mut next.arch, &newer.arch),
+            take(&mut next.gdi_objects, &newer.gdi_objects),
+            take(&mut next.user_objects, &newer.user_objects),
+            take(&mut next.dep, &newer.dep),
+            take(&mut next.cfg, &newer.cfg),
+            take(&mut next.shadow_stack, &newer.shadow_stack),
+            take(&mut next.dpi, &newer.dpi),
+            take(&mut next.os_context, &newer.os_context),
+            take(&mut next.throttled, &newer.throttled),
+        ];
+        taken.contains(&true).then_some(next)
     }
 }
 

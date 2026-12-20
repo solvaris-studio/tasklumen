@@ -186,6 +186,11 @@ impl Play {
         self.read[Row::Columns as usize] = None;
     }
 
+    /// The user asked for new numbers, so the next pump reads everything.
+    pub(super) fn measure_now(&mut self) {
+        self.read = [None; Row::ALL.len()];
+    }
+
     /// The user pressed "It still feels slow".
     pub(super) fn user_says_slow(&mut self) {
         if let Some(at) = self.at {

@@ -17,6 +17,12 @@ pub fn clock(unix_s: i64, utc_offset_s: i64) -> String {
     format!("{}:{:02}", second / HOUR, second / MINUTE % 60)
 }
 
+/// "14:05:09", in the time of this PC.
+pub fn clock_with_seconds(unix_s: i64, utc_offset_s: i64) -> String {
+    let second = (unix_s + utc_offset_s).rem_euclid(MINUTE);
+    format!("{}:{second:02}", clock(unix_s, utc_offset_s))
+}
+
 /// The date there: year, month from 1 to 12, and day of the month.
 pub fn date(unix_s: i64, utc_offset_s: i64) -> (i64, i64, i64) {
     // The calendar of Howard Hinnant: days since 1970 to a date.
@@ -156,6 +162,7 @@ mod tests {
     #[test]
     fn a_time_is_that_of_this_pc() {
         assert_eq!(clock(1_766_000_000, 2 * HOUR), "21:33");
+        assert_eq!(clock_with_seconds(1_766_000_000, 2 * HOUR), "21:33:20");
         assert_eq!(clock(1_766_000_000 - 19 * HOUR, 0), "0:33");
         assert_eq!(date(951_782_400, 0), (2000, 2, 29));
         assert_eq!(date(0, 0), (1970, 1, 1));

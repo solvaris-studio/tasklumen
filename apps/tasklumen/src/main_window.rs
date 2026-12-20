@@ -2,7 +2,7 @@ use crate::{
     app::{Args, Source},
     history, instance,
     marks::{self, Mark},
-    startup,
+    settings, startup,
     tray::{self, Click, Spot},
 };
 use gpui_renderer_d3d11::{Rendering, rendering};
@@ -20,7 +20,8 @@ use tasklumen_core::{
 use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
-    Goes, MainView, NoTray, QUICK_WIDTH, QuickStarted, QuickView, Started, Texts, TrayControl,
+    Goes, MainView, NoSpeed, NoTray, QUICK_WIDTH, QuickStarted, QuickView, SpeedControl, Started,
+    Texts, TrayControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
@@ -120,6 +121,7 @@ struct Shell {
     actions: Arc<dyn Actions>,
     history: Arc<dyn HistoryControl>,
     tray: Arc<dyn TrayControl>,
+    speed: Arc<dyn SpeedControl>,
     texts: Arc<Texts>,
     /// Only the one Tasklumen of the user writes the history (`contracts.md` C34) and has an icon.
     keeps_history: bool,
@@ -176,6 +178,12 @@ impl Shell {
                 Arc::new(tray::Control)
             } else {
                 Arc::new(NoTray::default())
+            },
+            // Whoever keeps a history or has an icon reads the settings.
+            speed: if keeps_history || has_icon {
+                Arc::new(settings::UpdateSpeed)
+            } else {
+                Arc::new(NoSpeed::default())
             },
             texts: Arc::new(Texts::english()),
             keeps_history,
@@ -259,6 +267,7 @@ impl Shell {
             // Where the user chose in the dialog of Windows; never anywhere else.
             save_file: |path, bytes| std::fs::write(path, bytes),
             tray: self.tray.clone(),
+            speed: self.speed.clone(),
             settled: Box::new(move |_| {
                 marks::reached(Mark::GateFrame);
                 settle();

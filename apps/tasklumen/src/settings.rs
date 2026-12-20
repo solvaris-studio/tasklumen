@@ -19,8 +19,9 @@ use std::{
 };
 use tasklumen_core::{
     history::{KEEP_DAYS, NotRecorded},
-    model::AppKey,
+    model::{AppKey, Speed},
 };
+use tasklumen_ui::SpeedControl;
 
 /// In the folder of the files of the user.
 const FILE: &str = "settings.json";
@@ -30,11 +31,62 @@ const MOST: u64 = 64 * 1024;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Settings {
+    pub(crate) window: Window,
     pub(crate) history: History,
     pub(crate) tray: Tray,
     /// What a newer version wrote.
     #[serde(flatten)]
     others: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Window {
+    /// One of [`SPEEDS`]. It stays as it was written, so that a word of a newer version loses only
+    /// itself, not the whole file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    speed: Option<Value>,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+/// The speeds as the file names them. "Paused" is not one of them: it ends with its window.
+const SPEEDS: [(Speed, &str); 3] = [
+    (Speed::High, "high"),
+    (Speed::Normal, "normal"),
+    (Speed::Low, "low"),
+];
+
+impl Window {
+    fn speed(&self) -> Speed {
+        let word = self.speed.as_ref().and_then(Value::as_str);
+        let known = SPEEDS.iter().find(|(_, name)| Some(*name) == word);
+        known.map_or(Speed::default(), |(speed, _)| *speed)
+    }
+
+    fn set_speed(&mut self, speed: Speed) {
+        if let Some((_, name)) = SPEEDS.iter().find(|(known, _)| *known == speed) {
+            self.speed = Some(Value::from(*name));
+        }
+    }
+}
+
+/// What Settings changes of the update speed.
+pub(crate) struct UpdateSpeed;
+
+impl SpeedControl for UpdateSpeed {
+    fn speed(&self) -> Speed {
+        let settings = CURRENT.lock();
+        settings
+            .as_ref()
+            .map_or(Speed::default(), |settings| settings.window.speed())
+    }
+
+    fn set_speed(&self, speed: Speed) {
+        if self.speed() != speed {
+            change(|settings| settings.window.set_speed(speed));
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -275,6 +327,34 @@ mod tests {
         });
         assert!(finish(Duration::from_secs(10)));
         saves.join().unwrap();
+    }
+
+    #[test]
+    fn a_speed_that_is_not_known_loses_only_itself() {
+        let speed = |text: &str| parse(text).window.speed();
+        assert_eq!(speed("{}"), Speed::Normal);
+        for (known, name) in SPEEDS {
+            assert_eq!(
+                speed(&format!(r#"{{ "window": {{ "speed": "{name}" }} }}"#)),
+                known
+            );
+        }
+        let text = r#"{ "window": { "speed": { "ms": 100 }, "theme": 1 },
+            "history": { "keep_days": 7 } }"#;
+        let mut settings = parse(text);
+        assert_eq!(settings.window.speed(), Speed::Normal);
+        assert_eq!(settings.history.keep_days, 7);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["window"]["speed"]["ms"], 100);
+
+        settings.window.set_speed(Speed::Low);
+        // A window that stands still goes on when it opens again.
+        settings.window.set_speed(Speed::Paused);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["window"]["speed"], "low");
+        assert_eq!(saved["window"]["theme"], 1);
+        let none = serde_json::to_value(Settings::default()).unwrap();
+        assert!(none["window"].get("speed").is_none());
     }
 
     #[test]

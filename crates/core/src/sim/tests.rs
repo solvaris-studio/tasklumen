@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     model::{
-        ServiceLink, SignalId, Surface,
+        Page, ServiceLink, SignalId, Surface,
         raw::{RawProc, RawTick, Reading},
     },
     naming::Role,
@@ -332,7 +332,47 @@ fn the_update_speed_decides_how_often_the_list_is_read() {
         });
         ticks.filter(|tick| tick.procs.is_some()).count()
     };
-    // Two lists at the start, and then 20 seconds. While the screen stands still, the rules go on.
+    // Two lists at the start, and then 20 seconds. Behind a window that stands still it goes on.
     let speeds = [Speed::High, Speed::Normal, Speed::Low, Speed::Paused];
-    assert_eq!(speeds.map(lists), [2 + 40, 2 + 20, 2 + 5, 2 + 4]);
+    assert_eq!(speeds.map(lists), [2 + 40, 2 + 20, 2 + 5, 2 + 5]);
+}
+
+#[test]
+fn a_slow_speed_does_not_hold_up_a_new_page_or_new_numbers() {
+    let source = SimProbe::new(Story::Calm, 7, START);
+    let show = |page| {
+        source.set_demand(
+            Consumer::Window,
+            Demand {
+                surface: Surface::Visible,
+                page,
+                ..Demand::none()
+            },
+        );
+    };
+    let begins = source.begins().0;
+    // When the list of processes was read last, in seconds of the story.
+    let list = |quarter: u64| {
+        source.pump(Mono(begins + quarter * 250));
+        (source.latest().unwrap().procs.at.0 - begins) / 1000
+    };
+    source.set_update_speed(Speed::Low);
+    show(Page::Processes);
+    let until = |from: u64, to: u64| (from * 4..to * 4).map(list).last().unwrap();
+    until(0, 20);
+    let before = until(20, 21);
+    let slow: HashSet<u64> = (84..84 + 32).map(list).collect();
+    assert!(slow.len() <= 3 && before <= 20, "{slow:?}");
+
+    // The next pump reads it, and then it is read each second for a moment.
+    let old = (116..140).find(|quarter| list(*quarter) + 2 <= quarter / 4);
+    let asked = old.unwrap() + 1;
+    source.measure_now();
+    assert_eq!(list(asked), asked / 4);
+    let quick: HashSet<u64> = (asked + 1..asked + 13).map(list).collect();
+    assert!(quick.len() >= 3, "{quick:?}");
+    until(40, 50);
+    show(Page::Details);
+    let quick: HashSet<u64> = (200..200 + 12).map(list).collect();
+    assert!(quick.len() >= 3, "{quick:?}");
 }

@@ -18,7 +18,7 @@ const PAGE: isize = 10;
 
 impl MainView {
     pub(super) fn current_table(&self) -> Option<processes::Table> {
-        processes::table(self.source.latest().as_deref(), &self.table, &self.texts)
+        processes::table(self.latest().as_deref(), &self.table, &self.texts)
     }
 
     /// Moves the selection by this many rows that can be selected, and keeps it in view.
@@ -119,7 +119,6 @@ impl MainView {
             }
             Some(RowRef::Process(id)) => {
                 let group = self
-                    .source
                     .latest()
                     .and_then(|snapshot| snapshot.procs.data.value()?.get(id).map(|row| row.group));
                 if let Some(group) = group {
@@ -134,7 +133,7 @@ impl MainView {
     /// Delete opens the question, it never ends a task at once (`system.md` 10.2). For a part of
     /// Windows the question warns, as from the menu.
     pub(super) fn end_task(&mut self, _: &EndTask, window: &mut Window, cx: &mut Context<Self>) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let target = self
             .table
             .selected
@@ -146,7 +145,7 @@ impl MainView {
 
     /// Ctrl+C: the name and the PID, as text with a tab between them.
     pub(super) fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let offer = self
             .table
             .selected

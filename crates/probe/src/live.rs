@@ -111,10 +111,6 @@ impl LiveProbe {
         self.shared.hurry();
     }
 
-    pub fn set_update_speed(&self, speed: Speed) {
-        self.shared.wish(|wishes| wishes.speed = speed);
-    }
-
     /// What the optional service has to measure now. Ask again after each wake-up of
     /// [`Consumer::Service`].
     pub fn wanted_streams(&self) -> Streams {
@@ -164,7 +160,12 @@ impl ProbeSource for LiveProbe {
     }
 
     fn set_demand(&self, consumer: Consumer, demand: Demand) {
+        let now = self.shared.clock.now();
         self.shared.wish(|wishes| {
+            let before = wishes.demands.iter().find(|(other, _)| *other == consumer);
+            if before.is_none_or(|(_, before)| before.page != demand.page) {
+                wishes.page_opened = Some(now);
+            }
             if demand.surface == Surface::Visible {
                 wishes.opening.take_if(|(opens, _)| *opens == consumer);
             }
@@ -183,6 +184,15 @@ impl ProbeSource for LiveProbe {
 
     fn cancel(&self, id: RequestId) {
         self.shared.cancel(id);
+    }
+
+    fn set_update_speed(&self, speed: Speed) {
+        self.shared.wish(|wishes| wishes.speed = speed);
+    }
+
+    fn measure_now(&self) {
+        let now = self.shared.clock.now();
+        self.shared.wish(|wishes| wishes.asked = Some(now));
     }
 }
 

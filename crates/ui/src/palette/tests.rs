@@ -1,8 +1,14 @@
-use super::{Does, Entry, Heading, Kind, Open, entries, place, remembered, step};
+use super::{Does, Entry, Heading, Kind, Open, State, entries, place, remembered, step};
 use crate::palette::Command;
 use tasklumen_core::model::{GroupId, Mono, Page, ProbeSource};
 use tasklumen_core::sim::{SimProbe, Story};
 use tasklumen_i18n::Texts;
+
+/// A history is kept, and the numbers move.
+const KEPT: State = State {
+    history: true,
+    paused: false,
+};
 
 fn after(story: Story, seconds: u64) -> SimProbe {
     let source = SimProbe::new(story, 7, 1_766_000_000);
@@ -29,7 +35,7 @@ fn nothing_typed_offers_the_last_commands_then_the_pages() {
     let source = after(Story::Calm, 5);
     let snapshot = source.latest();
     let open = Open::default();
-    let list = entries(&open, snapshot.as_deref(), &[], true, &texts);
+    let list = entries(&open, snapshot.as_deref(), &[], KEPT, &texts);
     assert_eq!(
         words(&list),
         [
@@ -55,7 +61,7 @@ fn nothing_typed_offers_the_last_commands_then_the_pages() {
         Does::Command(Command::PauseHour),
         Does::Page(Page::Users),
     ];
-    let list = entries(&open, snapshot.as_deref(), &last, true, &texts);
+    let list = entries(&open, snapshot.as_deref(), &last, KEPT, &texts);
     assert_eq!(
         words(&list)[..3],
         ["Services", "Pause the history for an hour", "Now"]
@@ -72,7 +78,7 @@ fn nothing_typed_offers_the_last_commands_then_the_pages() {
         [Heading::Last, Heading::Last, Heading::Pages]
     );
     // Without a history its commands are not offered.
-    let list = entries(&open, snapshot.as_deref(), &last, false, &texts);
+    let list = entries(&open, snapshot.as_deref(), &last, State::default(), &texts);
     assert_eq!(words(&list)[..2], ["Services", "Now"]);
     assert!(!remembered(&Does::End(GroupId(1))));
     assert!(remembered(&Does::Show(GroupId(1))));
@@ -84,7 +90,7 @@ fn an_app_comes_first_with_its_commands_and_ends_nothing_itself() {
     let source = after(Story::CpuHog, 20);
     let snapshot = source.latest();
     let open = typed("lantern", &source, &texts);
-    let list = entries(&open, snapshot.as_deref(), &[], true, &texts);
+    let list = entries(&open, snapshot.as_deref(), &[], KEPT, &texts);
     let first = &list[0];
     assert_eq!(first.words, "Lanternfish Video");
     assert_eq!(first.kind, Kind::App);
@@ -107,7 +113,7 @@ fn an_app_comes_first_with_its_commands_and_ends_nothing_itself() {
         &typed("COPY", &source, &texts),
         snapshot.as_deref(),
         &[],
-        true,
+        KEPT,
         &texts,
     );
     assert_eq!(list[0].words, "Save a copy of the history");
@@ -116,7 +122,7 @@ fn an_app_comes_first_with_its_commands_and_ends_nothing_itself() {
         &typed("serv", &source, &texts),
         snapshot.as_deref(),
         &[],
-        true,
+        KEPT,
         &texts,
     );
     let page = list
@@ -141,7 +147,7 @@ fn a_service_is_found_by_either_name_and_says_its_state() {
         &typed("spooler", &source, &texts),
         snapshot.as_deref(),
         &[],
-        true,
+        KEPT,
         &texts,
     );
     let found = list
@@ -183,7 +189,7 @@ fn an_app_that_ended_stays_off_and_says_so() {
             },
         ],
     };
-    let list = entries(&open, snapshot.as_deref(), &[], true, &texts);
+    let list = entries(&open, snapshot.as_deref(), &[], KEPT, &texts);
     assert_eq!(words(&list)[..2], ["Harbor Sync", "End Harbor Sync…"]);
     assert!(!list[0].on && !list[1].on);
     assert_eq!(list[0].fact.as_deref(), Some("Ended"));
@@ -219,7 +225,7 @@ fn nothing_found_is_an_empty_list() {
         &typed("wednesday", &source, &texts),
         snapshot.as_deref(),
         &[],
-        true,
+        KEPT,
         &texts,
     );
     assert!(list.is_empty());
@@ -234,7 +240,7 @@ fn many_apps_leave_room_and_only_the_first_brings_its_commands() {
         &typed("serv", &source, &texts),
         snapshot.as_deref(),
         &[],
-        true,
+        KEPT,
         &texts,
     );
     let apps = list.iter().filter(|entry| entry.kind == Kind::App).count();
@@ -294,7 +300,7 @@ fn a_path_or_a_port_offers_to_look_for_its_app_first() {
     let snapshot = source.latest();
     let first = |query: &str| {
         let open = typed(query, &source, &texts);
-        let list = entries(&open, snapshot.as_deref(), &[], true, &texts);
+        let list = entries(&open, snapshot.as_deref(), &[], KEPT, &texts);
         list.into_iter()
             .next()
             .filter(|entry| entry.kind == Kind::Find)
@@ -308,4 +314,28 @@ fn a_path_or_a_port_offers_to_look_for_its_app_first() {
     assert!(first("harbor").is_none());
     // What somebody looked for is not offered again.
     assert!(!remembered(&path.does));
+}
+
+#[test]
+fn the_numbers_can_be_measured_paused_and_let_go_on_also_without_a_history() {
+    let texts = Texts::english();
+    let source = after(Story::Calm, 5);
+    let snapshot = source.latest();
+    let offered = |query: &str, paused| {
+        let now = State {
+            history: false,
+            paused,
+        };
+        let open = typed(query, &source, &texts);
+        let list = entries(&open, snapshot.as_deref(), &[], now, &texts);
+        let commands = list.into_iter().filter(|one| one.kind == Kind::Command);
+        let commands = commands.filter(|one| one.heading == Heading::Numbers);
+        commands.map(|one| (one.does, one.fact)).collect::<Vec<_>>()
+    };
+    let measure = (Does::Command(Command::Measure), Some("F5".to_owned()));
+    let pause = (Does::Command(Command::Pause), None);
+    let go_on = (Does::Command(Command::GoOn), None);
+    assert_eq!(offered("measure", false), [measure]);
+    assert_eq!(offered("numbers", false), [pause]);
+    assert_eq!(offered("numbers", true), [go_on]);
 }

@@ -281,7 +281,7 @@ impl MainView {
                 this.step_details(isize::MAX / 2, cx);
             }))
             .on_action(cx.listener(|this, _: &crate::EndTask, window, cx| {
-                let snapshot = this.source.latest();
+                let snapshot = this.latest();
                 let target = this.details.selected.and_then(|id| {
                     processes::target(snapshot.as_deref(), RowRef::Process(id), &this.texts)
                 });
@@ -290,7 +290,7 @@ impl MainView {
                 }
             }))
             .on_action(cx.listener(|this, _: &crate::Copy, _, cx| {
-                let snapshot = this.source.latest();
+                let snapshot = this.latest();
                 let row = this.details.selected.and_then(|id| {
                     let procs = snapshot.as_ref()?.procs.data.value()?;
                     procs.get(id).map(|row| format!("{}\t{}", row.name, id.pid))
@@ -323,7 +323,7 @@ impl MainView {
 
     /// Moves the selection by this many rows, and keeps it in view.
     fn step_details(&mut self, by: isize, cx: &mut Context<Self>) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let Some(table) = self.details_table(snapshot.as_deref()) else {
             return;
         };

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use tasklumen_core::{
     history::{HistorySink, MemStore, UserMark},
     model::{
-        CollectorState, DiskId, ProcId,
+        CollectorState, Consumer, Demand, DiskId, ProcId, Speed, Surface,
         raw::{RawCpu, RawDiskCounters, RawProc, RawProcs},
     },
     rules::{Frame, Thresholds, Verdict},
@@ -384,7 +384,7 @@ fn a_window_that_opens_does_not_wait_for_what_it_needs() {
     bench.shared.hurry();
     bench
         .shared
-        .wish(|wishes| wishes.opening = Some((tasklumen_core::model::Consumer::Window, before)));
+        .wish(|wishes| wishes.opening = Some((Consumer::Window, before)));
     bench.sampler.tick();
     // The last list of processes is older than a second.
     assert_eq!(bench.last().1, before);
@@ -397,6 +397,33 @@ fn a_window_that_opens_does_not_wait_for_what_it_needs() {
     let table = &bench.shared.orders().table;
     assert_eq!(table.period(Row::Sweep), Some(Duration::from_secs(5)));
     assert_eq!(bench.shared.effort(Role::Sampler), Effort::Eco);
+}
+
+#[test]
+fn who_asks_for_new_numbers_does_not_wait_for_a_slow_speed() {
+    let mut bench = Bench::new(vec![cpu(), list()]);
+    bench.settle();
+    let window = Demand {
+        surface: Surface::Visible,
+        ..Demand::none()
+    };
+    bench.shared.wish(|wishes| {
+        wishes.demands = vec![(Consumer::Window, window)];
+        wishes.speed = Speed::Low;
+    });
+    bench.run(9500);
+    let sweep = |bench: &Bench| bench.shared.latest().unwrap().procs.at;
+    let before = bench.now();
+    assert!(before.since(sweep(&bench)) > Duration::from_secs(1));
+    bench.shared.wish(|wishes| wishes.asked = Some(before));
+    bench.sampler.tick();
+    assert_eq!(sweep(&bench), before);
+    // For a moment it goes on at the normal speed, at the next whole second.
+    bench.run(2000);
+    assert!(bench.now().since(sweep(&bench)) <= Duration::from_secs(1));
+    bench.run(10_000);
+    let table = &bench.shared.orders().table;
+    assert_eq!(table.period(Row::Sweep), Some(Duration::from_secs(4)));
 }
 
 /// Writes down what it gets, and has a mistake in the third snapshot.

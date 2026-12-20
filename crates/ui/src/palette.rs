@@ -44,6 +44,11 @@ pub(crate) enum Command {
     PauseHour,
     PauseTomorrow,
     SaveCopy,
+    /// Measures now, like F5.
+    Measure,
+    /// The numbers stand still.
+    Pause,
+    GoOn,
 }
 
 const COMMANDS: [(Command, &str); 3] = [
@@ -91,6 +96,8 @@ pub(crate) enum Heading {
     Pages,
     /// The commands of the history.
     History,
+    /// How often the numbers change.
+    Numbers,
     Services,
     /// Carried out before, when nothing is typed.
     Last,
@@ -104,6 +111,7 @@ impl Heading {
             Self::Commands => "palette-commands",
             Self::Pages => "palette-pages",
             Self::History => "palette-history",
+            Self::Numbers => "palette-numbers",
             Self::Services => "palette-services",
             Self::Last => "palette-last",
         }
@@ -138,6 +146,15 @@ pub(crate) struct Open {
     pub(crate) apps: Vec<Entry>,
 }
 
+/// What decides which commands are offered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct State {
+    /// A history is kept.
+    pub(crate) history: bool,
+    /// The numbers stand still.
+    pub(crate) paused: bool,
+}
+
 /// How many entries are shown before the list scrolls.
 pub(crate) const SHOWN: usize = 8;
 /// How many carried out commands are offered when nothing is typed.
@@ -158,12 +175,13 @@ impl Open {
 
 /// The list for what was typed (`system-pages.md` 2.7). Nothing typed: the last commands, then the
 /// pages. Something typed: Find for a path or a number, then apps, the commands of the first, then
-/// pages, the commands of the history and services. The first entry never ends anything.
+/// pages, the commands of the history and of the numbers, and services. The first entry never ends
+/// anything.
 pub(crate) fn entries(
     open: &Open,
     snapshot: Option<&Snapshot>,
     last: &[Does],
-    history: bool,
+    now: State,
     texts: &Texts,
 ) -> Vec<Entry> {
     let query = open.query.trim();
@@ -171,7 +189,7 @@ pub(crate) fn entries(
         let mut list: Vec<Entry> = last
             .iter()
             .take(LAST)
-            .filter_map(|does| again(does, snapshot, history, texts))
+            .filter_map(|does| again(does, snapshot, now, texts))
             .collect();
         for entry in pages("", texts) {
             if !list.iter().any(|known| known.does == entry.does) {
@@ -183,7 +201,7 @@ pub(crate) fn entries(
     let mut list: Vec<Entry> = find(query, texts).into_iter().collect();
     list.extend(still(&open.apps, snapshot, texts));
     list.extend(pages(query, texts));
-    list.extend(commands(query, history, texts));
+    list.extend(commands(query, now, texts));
     list.extend(services(query, snapshot, texts));
     list
 }
@@ -367,23 +385,31 @@ fn pages(query: &str, texts: &Texts) -> Vec<Entry> {
         .collect()
 }
 
-/// The commands of the history, while it is kept.
-fn commands(query: &str, history: bool, texts: &Texts) -> Vec<Entry> {
-    if !history {
-        return Vec::new();
-    }
-    COMMANDS
-        .iter()
-        .filter_map(|(command, key)| {
+/// The commands of the history, while it is kept, and those of the numbers.
+fn commands(query: &str, now: State, texts: &Texts) -> Vec<Entry> {
+    let of_history = COMMANDS.iter().filter(|_| now.history);
+    let of_history = of_history.map(|(command, key)| (*command, *key, Heading::History, None));
+    let pause = if now.paused {
+        (Command::GoOn, "palette-go-on")
+    } else {
+        (Command::Pause, "palette-pause")
+    };
+    let of_numbers = [
+        (Command::Measure, "palette-measure", Some("F5")),
+        (pause.0, pause.1, None),
+    ];
+    of_history
+        .chain(of_numbers.map(|(command, key, fact)| (command, key, Heading::Numbers, fact)))
+        .filter_map(|(command, key, heading, fact)| {
             let words = texts.text(key, &[])?;
             let typed = processes::find(&words, query);
             (query.is_empty() || typed.is_some()).then_some(Entry {
-                does: Does::Command(*command),
+                does: Does::Command(command),
                 kind: Kind::Command,
-                heading: Heading::History,
+                heading,
                 words,
                 typed,
-                fact: None,
+                fact: fact.map(str::to_owned),
                 on: true,
             })
         })
@@ -414,12 +440,12 @@ fn services(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entr
 }
 
 /// A command carried out before, as it is now; `None` if it cannot be offered any more.
-fn again(does: &Does, snapshot: Option<&Snapshot>, history: bool, texts: &Texts) -> Option<Entry> {
+fn again(does: &Does, snapshot: Option<&Snapshot>, now: State, texts: &Texts) -> Option<Entry> {
     let mut entry = match does {
         Does::Page(_) => pages("", texts)
             .into_iter()
             .find(|entry| entry.does == *does),
-        Does::Command(_) => commands("", history, texts)
+        Does::Command(_) => commands("", now, texts)
             .into_iter()
             .find(|entry| entry.does == *does),
         Does::Service(name) => snapshot

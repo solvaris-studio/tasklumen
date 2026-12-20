@@ -448,7 +448,7 @@ impl MainView {
 
     /// A click selects a row; a click on the selected person opens or closes it.
     fn choose_user(&mut self, who: Who, cx: &mut Context<Self>) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let (selected, mut open) = users::resolve(snapshot.as_deref(), &self.users);
         if selected == Some(who) && matches!(who, Who::Person(_)) {
             if let Some(at) = open.iter().position(|one| *one == who) {
@@ -467,7 +467,7 @@ impl MainView {
 
     /// Moves the selection among the people and Windows.
     fn step_user(&mut self, by: isize, cx: &mut Context<Self>) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let tops = users::tops(snapshot.as_deref());
         if tops.is_empty() {
             return;
@@ -491,7 +491,7 @@ impl MainView {
 
     /// The arrows to the sides open and close the selected person.
     fn open_user(&mut self, open: bool, cx: &mut Context<Self>) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let (selected, mut opened) = users::resolve(snapshot.as_deref(), &self.users);
         let Some(who @ Who::Person(_)) = selected else {
             return;

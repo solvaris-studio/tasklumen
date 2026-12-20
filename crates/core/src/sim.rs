@@ -60,6 +60,10 @@ struct State {
     latest: Option<Arc<Snapshot>>,
     demands: Vec<(Consumer, Demand)>,
     speed: Speed,
+    /// A page opened, or the user asked for new numbers, and nobody pumped since.
+    hurry: bool,
+    /// When somebody pumped after that. See [`Speed::at`].
+    hurried: Option<Mono>,
     subscribers: Subscribers,
     requests: Requests,
     /// Questions from before the first pump.
@@ -116,11 +120,6 @@ impl SimProbe {
     /// From now on this store gets every snapshot, with what the rules say about it.
     pub fn record(&self, store: MemStore) {
         self.lock().history = Some(store);
-    }
-
-    /// The setting "update speed".
-    pub fn set_update_speed(&self, speed: Speed) {
-        self.lock().speed = speed;
     }
 
     /// What the user said about the sentence on the screen.
@@ -221,7 +220,10 @@ impl ProbeSource for SimProbe {
             .iter()
             .position(|(other, _)| *other == consumer);
         let before = before.map(|place| state.demands.swap_remove(place).1);
-        let same_rows = before.is_some_and(|before| before.rows == demand.rows);
+        let same_rows = before
+            .as_ref()
+            .is_some_and(|before| before.rows == demand.rows);
+        state.hurry |= before.is_none_or(|before| before.page != demand.page);
         if let Some(play) = state.play.as_mut().filter(|_| !same_rows) {
             play.rows_changed();
         }
@@ -243,14 +245,29 @@ impl ProbeSource for SimProbe {
         self.lock().requests.cancel(id);
     }
 
+    fn set_update_speed(&self, speed: Speed) {
+        self.lock().speed = speed;
+    }
+
+    fn measure_now(&self) {
+        let state = &mut *self.lock();
+        state.hurry = true;
+        if let Some(play) = &mut state.play {
+            play.measure_now();
+        }
+    }
+
     fn pump(&self, now: Mono) {
         let state = &mut *self.lock();
         let play = state
             .play
             .get_or_insert_with(|| Play::new(&self.scenario, self.seed, self.start, now));
+        if std::mem::take(&mut state.hurry) {
+            state.hurried = Some(now);
+        }
         let wishes = Wishes {
             demands: &state.demands,
-            speed: state.speed,
+            speed: state.speed.at(now, state.hurried),
         };
         if let Some(snapshot) = play.go_on(now, wishes) {
             if let (Some(history), Some(verdict)) = (&mut state.history, &snapshot.verdict) {

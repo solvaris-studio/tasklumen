@@ -19,7 +19,7 @@ use gpui_kit::{
     },
     div, px,
 };
-use tasklumen_core::model::{Page, RowRef};
+use tasklumen_core::model::{Page, RowRef, Speed};
 
 /// The height of an entry.
 const ENTRY: f32 = 36.;
@@ -83,7 +83,7 @@ impl MainView {
 
     /// What was typed changed: the first entry is chosen again.
     pub(super) fn palette_typed(&mut self, query: &str, cx: &mut Context<Self>) {
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         if let Some(open) = &mut self.palette {
             open.typed(query, snapshot.as_deref(), &self.texts);
             self.palette_scroll.scroll_to_item(0);
@@ -95,12 +95,15 @@ impl MainView {
         let Some(open) = &self.palette else {
             return Vec::new();
         };
-        let history = self.history.state().keep;
+        let now = palette::State {
+            history: self.history.state().keep,
+            paused: self.paused,
+        };
         palette::entries(
             open,
-            self.source.latest().as_deref(),
+            self.latest().as_deref(),
             &self.palette_last,
-            history,
+            now,
             &self.texts,
         )
     }
@@ -128,7 +131,7 @@ impl MainView {
             self.palette_last.insert(0, entry.does.clone());
             self.palette_last.truncate(palette::LAST);
         }
-        let snapshot = self.source.latest();
+        let snapshot = self.latest();
         let offer = |id| processes::offer(snapshot.as_deref(), RowRef::App(id), &self.texts);
         match entry.does {
             Does::Show(id) => self.show_app(id, window, cx),
@@ -165,6 +168,9 @@ impl MainView {
                 self.open_page(Page::Settings, window, cx);
                 self.save_copy(cx);
             }
+            Does::Command(Command::Measure) => self.measure_now(&crate::Measure, window, cx),
+            Does::Command(Command::Pause) => self.choose_speed(Speed::Paused, cx),
+            Does::Command(Command::GoOn) => self.go_on(cx),
             Does::Service(name) => {
                 self.open_page(Page::Services, window, cx);
                 self.service = Some(name);

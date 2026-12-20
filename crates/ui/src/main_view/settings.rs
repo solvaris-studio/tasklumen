@@ -1,5 +1,5 @@
 //! The page Settings (`system-surfaces.md` 2.3): one column, groups with a name, and rows with
-//! their control on the end side. So far the groups Tray and History.
+//! their control on the end side. So far the groups Window, Tray and History.
 
 use super::{
     MainView,
@@ -355,6 +355,7 @@ impl MainView {
                 v_flex()
                     .w(px(width))
                     .mt(px(20.))
+                    .children(self.window_group(palette, cx))
                     .children(self.tray_group(palette, cx))
                     .child(
                         words(body)
@@ -405,6 +406,31 @@ impl MainView {
             .into_any_element()
     }
 
+    /// The group Window: its name and the update speed.
+    fn window_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 2] {
+        let body = Tokens::get().role("body");
+        let group = crate::speed::group(self.speed(), &self.texts);
+        let faces = group.speeds.into_iter().enumerate();
+        let speeds = segments(palette).children(faces.map(|(at, (speed, name, chosen))| {
+            let face = segment(("settings-speed", at), name, chosen, true, palette)
+                .debug_selector(move || format!("settings-speed-{at}"));
+            if chosen {
+                face
+            } else {
+                face.on_click(cx.listener(move |this, _, _, cx| this.choose_speed(speed, cx)))
+            }
+        }));
+        [
+            words(body)
+                .font_weight(body.strong)
+                .mt(px(12.))
+                .mb(px(2.))
+                .child(group.title)
+                .into_any_element(),
+            row(&group.row, true, speeds.into_any_element(), palette).into_any_element(),
+        ]
+    }
+
     /// The group Tray: its name and its rows.
     fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 3] {
         let body = Tokens::get().role("body");
@@ -428,7 +454,7 @@ impl MainView {
         [
             words(body)
                 .font_weight(body.strong)
-                .mt(px(12.))
+                .mt(px(32.))
                 .mb(px(2.))
                 .child(group.title)
                 .into_any_element(),

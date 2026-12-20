@@ -139,7 +139,7 @@ impl MainView {
                     .map(|entry| self.entry(entry, entry.view == view, palette, body, cx)),
             );
 
-        let charts = performance::charts(view, snapshot, &self.recent, texts);
+        let charts = performance::charts(view, snapshot, self.recent(), texts);
         let lit = entries.iter().any(|entry| entry.view == view && entry.lit);
         let mut block = v_flex()
             .w(px(layout.width))
@@ -277,7 +277,7 @@ impl MainView {
             PerfView::Cpu => v_flex()
                 .gap(px(24.))
                 .children(
-                    performance::cores(snapshot, &statics, &self.recent, texts)
+                    performance::cores(snapshot, &statics, self.recent(), texts)
                         .map(|cores| cores_view(&cores, side, palette, texts)),
                 )
                 .child(self.busiest(view, busiest, side, palette, cx))

@@ -410,9 +410,7 @@ fn wanted_by(consumer: Consumer, demand: &Demand, row: Row, needs: &Needs<'_>) -
     match needs.speed {
         Speed::High if matches!(row, Row::Fast | Row::Sweep) => Some(planned / 2),
         Speed::High | Speed::Normal => Some(planned),
-        Speed::Low => Some(planned.max(Duration::from_secs(4))),
-        // The screen stands still. The rules go on at the pace of the tray.
-        Speed::Paused => None,
+        Speed::Low | Speed::Paused => Some(planned.max(Duration::from_secs(4))),
     }
 }
 

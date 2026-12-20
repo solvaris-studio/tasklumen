@@ -202,8 +202,20 @@ fn the_speed_of_the_user_changes_only_the_window() {
     let low = at(Speed::Low);
     assert_eq!(low.pace(Row::Fast), secs(1.));
     assert_eq!(low.pace(Row::Sweep), secs(4.));
-    let paused = at(Speed::Paused);
-    assert_eq!(paused, planned(&needs(&[])));
+    // The window keeps its picture by itself.
+    assert_eq!(at(Speed::Paused), low);
+}
+
+#[test]
+fn a_slow_speed_waits_until_a_new_page_has_its_numbers() {
+    let asked = Some(later(10.));
+    for slow in [Speed::Low, Speed::Paused] {
+        assert_eq!(slow.at(later(10.), asked), Speed::Normal);
+        assert_eq!(slow.at(later(12.9), asked), Speed::Normal);
+        assert_eq!(slow.at(later(13.), asked), slow);
+        assert_eq!(slow.at(later(10.), None), slow);
+    }
+    assert_eq!(Speed::High.at(later(10.), asked), Speed::High);
 }
 
 #[test]

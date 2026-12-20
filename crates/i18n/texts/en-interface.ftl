@@ -457,6 +457,24 @@ ask-turn-off-text = { $days ->
 }
 ask-turn-off-button = Turn off
 
+## Settings, the group Window, and what the title bar says while the numbers stand still.
+
+settings-window = Window
+settings-speed = Update speed
+speed-high = High
+speed-normal = Normal
+speed-low = Low
+speed-paused = Paused
+# One line each: otherwise the choices move away from the mouse.
+settings-speed-high = The numbers change twice a second. Uses more of the processor.
+settings-speed-normal = The numbers change every second.
+settings-speed-low = The numbers change every 4 seconds. F5 measures at once.
+settings-speed-paused = The numbers stand still. F5 measures once.
+# { $time } is a time of day with seconds, such as 15:32:08.
+speed-paused-at = Paused at { $time }
+speed-go-on = Go on
+early-paused = Early result. F5 measures again.
+
 ## Settings, the group Tray, and the question at the first close of the window (contracts.md 12.6).
 
 settings-tray = Tray
@@ -636,6 +654,7 @@ palette-apps = Apps and processes
 palette-commands = Commands
 palette-pages = Pages
 palette-history = History
+palette-numbers = Numbers
 palette-services = Services
 palette-last = Last used
 palette-find-path = Which app is using this file or folder?
@@ -647,6 +666,9 @@ palette-ended = Ended
 palette-pause-hour = Pause the history for an hour
 palette-pause-tomorrow = Pause the history until tomorrow
 palette-save-copy = Save a copy of the history
+palette-measure = Measure now
+palette-pause = Pause the numbers
+palette-go-on = Let the numbers go on
 # { $text } is what was typed.
 palette-nothing = Nothing here is called “{ $text }”.
 palette-what = Type the name of an app, a page, a command or a service, a file path or a port number.
