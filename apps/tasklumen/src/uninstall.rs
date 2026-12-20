@@ -1,0 +1,146 @@
+//! `--uninstall`: setup removes the installed copy, and before that the app asks the signed-in user
+//! about their settings and history (`service.md` 10.4). Setup has administrator rights, perhaps
+//! those of another account, and such a program deletes nothing inside a profile.
+
+use crate::files;
+use std::{fs, io, path::Path};
+use tasklumen_ipc::{
+    names::{PRODUCT, exit},
+    win::wide::Wide,
+};
+use tasklumen_ui::{Texts, Value};
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
+};
+
+/// Returns the exit code: whether nothing of the user is left. `may_ask`: somebody is there.
+pub(crate) fn run(may_ask: bool) -> u32 {
+    let Some(folder) = files::folder() else {
+        return exit::DATA_STAYS;
+    };
+    match has_files(&folder) {
+        Ok(true) if !may_ask || !wants_to_delete(&folder) => return exit::DATA_STAYS,
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return exit::OK,
+        Err(error) => {
+            eprintln!("The folder of the user cannot be read: {error}");
+            return exit::DATA_STAYS;
+        }
+    }
+    match delete(&folder) {
+        Ok(()) => exit::OK,
+        Err(error) => {
+            eprintln!("Settings and history could not be deleted: {error}");
+            exit::DATA_STAYS
+        }
+    }
+}
+
+/// Only what the app writes itself: the settings, and the history with the files that SQLite keeps
+/// beside it and those that were set aside because they were damaged.
+fn is_ours(name: &str) -> bool {
+    matches!(name, "settings.json" | "settings.json.new")
+        || name.starts_with("history.db")
+        || (name.starts_with("history.bad-") && name.contains(".db"))
+}
+
+fn ours(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        // Not a link: what it leads to belongs to somebody else.
+        if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_ours) {
+            found.push(entry);
+        }
+    }
+    Ok(found)
+}
+
+fn has_files(folder: &Path) -> io::Result<bool> {
+    ours(folder).map(|files| !files.is_empty())
+}
+
+/// Tries every file, also after one that cannot be deleted.
+fn delete(folder: &Path) -> io::Result<()> {
+    let mut result = Ok(());
+    for file in ours(folder)? {
+        if let Err(error) = fs::remove_file(file.path()) {
+            result = Err(error);
+        }
+    }
+    // Only if it is empty. Beside a portable copy it never is.
+    let _ = fs::remove_dir(folder);
+    result
+}
+
+/// "No" is the button for Enter, because a history that is deleted does not come back.
+fn wants_to_delete(folder: &Path) -> bool {
+    let texts = Texts::english();
+    let args = [("folder", Value::Text(folder.display().to_string()))];
+    let word = |id: &str| texts.text(id, &args).unwrap_or_else(|| id.to_owned());
+    let text = format!("{}\n\n{}", word("uninstall-ask"), word("uninstall-text"));
+    let (Ok(text), Ok(title)) = (Wide::new(text), Wide::new(PRODUCT)) else {
+        return false;
+    };
+    let style = MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST;
+    // SAFETY: both texts end with a 0 and outlive the call.
+    let answer = unsafe { MessageBoxW(None, text.pcwstr(), title.pcwstr(), style) };
+    answer == IDYES
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_our_own_files_are_deleted() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().join("Tasklumen");
+        fs::create_dir(&folder).unwrap();
+        let ours = [
+            "settings.json",
+            "settings.json.new",
+            "history.db",
+            "history.db-wal",
+            "history.db-shm",
+            "history.bad-1766000000.db",
+            "history.bad-1766000000.db-wal",
+        ];
+        let others = ["history.txt", "my settings.json", "history.bad-idea.txt"];
+        for name in ours.iter().chain(&others) {
+            fs::write(folder.join(name), "x").unwrap();
+        }
+        fs::create_dir(folder.join("history.db-copies")).unwrap();
+        assert!(has_files(&folder).unwrap());
+        delete(&folder).unwrap();
+        assert!(!has_files(&folder).unwrap());
+        let mut left: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "history.bad-idea.txt",
+                "history.db-copies",
+                "history.txt",
+                "my settings.json"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_empty_folder_goes_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().join("Tasklumen");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("settings.json"), "{}").unwrap();
+        delete(&folder).unwrap();
+        assert!(!folder.exists());
+        assert_eq!(
+            has_files(&folder).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+    }
+}

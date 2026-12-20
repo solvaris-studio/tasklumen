@@ -194,6 +194,9 @@ pub mod exit {
     /// The app and the launcher: the running Tasklumen does not answer or belongs to another
     /// account, so Windows Task Manager has been opened.
     pub const OPENED_WINDOWS_TASK_MANAGER: u32 = 12;
+    /// The app with [`super::arg::UNINSTALL`]: settings and history of the user are still there,
+    /// because the user wants it, nobody could be asked, or they could not be deleted.
+    pub const DATA_STAYS: u32 = 13;
 
     /// Setup: it failed, and everything is as it was before.
     pub const FAILED_AND_UNDONE: u32 = 1;

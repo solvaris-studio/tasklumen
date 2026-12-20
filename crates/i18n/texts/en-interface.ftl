@@ -691,3 +691,8 @@ find-state-open = Open
 find-no-app = The app cannot be read. It ended before Tasklumen could ask, or it has only just started.
 find-no-other-side = There is no other side yet. The app is waiting for a connection.
 find-no-other-side-udp = UDP works without a fixed other side.
+
+## The question of the app while setup removes Tasklumen.
+
+uninstall-ask = Delete your settings and the history too?
+uninstall-text = They are in { $folder }. A deleted history cannot be brought back. What you keep is there again when you install Tasklumen the next time.
