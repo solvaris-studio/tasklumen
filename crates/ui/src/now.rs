@@ -1,9 +1,11 @@
 //! What the page Now shows, made from a snapshot (`system.md` 7 to 9): the sentence, the block of
 //! words under it, "Also", and the five readings of the foot strip. The pictures follow.
 
-use tasklumen_core::model::{Ratio, Snapshot, Why};
+use tasklumen_core::model::{
+    GroupId, Page, PageRef, PerfView, ProcId, Ratio, RowRef, Snapshot, Why,
+};
 use tasklumen_core::rules::{
-    ActionId, Arg, ArgName, Args, Basis, Confidence, SettingsLink, Verdict, VerdictState,
+    ActionId, Arg, ArgName, Args, Basis, Confidence, RuleId, Verdict, VerdictState,
 };
 use tasklumen_i18n::{Sentence, Texts, Value};
 
@@ -66,7 +68,7 @@ pub(crate) struct Block {
     pub(crate) button: Option<Button>,
     pub(crate) note: Option<String>,
     /// The quiet link under the note.
-    pub(crate) second: Option<String>,
+    pub(crate) second: Option<Button>,
     /// Less important findings, at most two. In `Calm` they stand in the place of the reason.
     pub(crate) also: Vec<Sentence>,
 }
@@ -75,18 +77,139 @@ pub(crate) struct Block {
 pub(crate) struct Button {
     pub(crate) label: String,
     pub(crate) action: ActionId,
+    /// The app that the label names. The sentence can be about another one when the click comes.
+    pub(crate) app: Option<GroupId>,
     /// Outlined if calm, early or ended; else filled.
     pub(crate) outlined: bool,
 }
 
 impl Button {
-    /// The page of Windows settings that it opens, if it opens one.
-    pub(crate) fn settings(&self) -> Option<SettingsLink> {
-        match self.action {
-            ActionId::OpenSettings(link) => Some(link),
+    fn new(action: ActionId, outlined: bool, headline: &Args, texts: &Texts) -> Self {
+        Self {
+            label: button_label(action, headline, texts),
+            action,
+            app: app_of(headline),
+            outlined,
+        }
+    }
+}
+
+/// Whether this version can do it. A button that does nothing is never shown.
+fn is_there(action: &ActionId) -> bool {
+    !matches!(action, ActionId::RecordMinute | ActionId::AboutService)
+}
+
+/// The app that the sentence names.
+fn app_of(headline: &Args) -> Option<GroupId> {
+    match headline.get(ArgName::App) {
+        Some(Arg::App { group, .. }) => Some(*group),
+        _ => None,
+    }
+}
+
+/// What came of the click on the main button. It stands in the place of the note, as long as the
+/// sentence is about the same.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Said {
+    Asked {
+        app: GroupId,
+        name: String,
+        ids: Vec<ProcId>,
+    },
+    /// It has no window that could be asked.
+    NotAsked(GroupId),
+    CoolingTips,
+}
+
+impl Said {
+    /// Puts it into the block of words. An app that has closed is not offered to be asked again.
+    pub(crate) fn put_into(&self, block: &mut Block, snapshot: Option<&Snapshot>, texts: &Texts) {
+        let Some(text) = self.text(snapshot, texts) else {
+            return;
+        };
+        block.note = Some(text);
+        if let Self::Asked { app, ids, .. } = self
+            && !is_open(snapshot, *app, ids)
+        {
+            block.button = block.second.take().map(|link| Button {
+                outlined: true,
+                ..link
+            });
+        }
+    }
+
+    pub(crate) fn text(&self, snapshot: Option<&Snapshot>, texts: &Texts) -> Option<String> {
+        let verdict = verdict(snapshot);
+        let app = app_of(&verdict.args());
+        match self {
+            Self::Asked {
+                app: asked,
+                name,
+                ids,
+            } if app == Some(*asked) => {
+                let id = if is_open(snapshot, *asked, ids) {
+                    "now-asked"
+                } else {
+                    "now-closed"
+                };
+                texts.text(id, &[("app", Value::Text(name.clone()))])
+            }
+            Self::NotAsked(asked) if app == Some(*asked) => texts.text("processes-ask-none", &[]),
+            Self::CoolingTips if verdict.action() == Some(ActionId::CoolingHelp) => {
+                let tips = [
+                    "cooling-surface",
+                    "cooling-vents",
+                    "cooling-fan",
+                    "cooling-apps",
+                ];
+                let tips = tips.iter().filter_map(|id| texts.text(id, &[]));
+                Some(tips.collect::<Vec<_>>().join(" "))
+            }
             _ => None,
         }
     }
+}
+
+/// Whether one of these processes still runs, or the app has started itself again with others.
+/// Without a reading nobody can say that they ended.
+fn is_open(snapshot: Option<&Snapshot>, app: GroupId, ids: &[ProcId]) -> bool {
+    let apps = snapshot.and_then(|now| now.apps.data.value());
+    let app = apps.and_then(|apps| apps.group(app));
+    if app.is_some_and(|app| app.members.iter().any(|id| !ids.contains(id))) {
+        return true;
+    }
+    let procs = snapshot.and_then(|now| now.procs.data.value());
+    procs.is_none_or(|procs| procs.rows.iter().any(|row| ids.contains(&row.id)))
+}
+
+/// Where the name of the app and the word for the resource in the sentence lead.
+pub(crate) fn links(snapshot: Option<&Snapshot>) -> (Option<ActionId>, Option<ActionId>) {
+    let verdict = verdict(snapshot);
+    let open = |page, select| {
+        ActionId::OpenPage(PageRef {
+            page,
+            sort: None,
+            select,
+        })
+    };
+    let app = app_of(&verdict.args()).map(|app| open(Page::Processes, Some(RowRef::App(app))));
+    let second = verdict.proof.as_ref().and_then(|proof| proof.second);
+    let named = [verdict.action(), second].into_iter().flatten();
+    let named = named.filter_map(|action| match action {
+        ActionId::OpenPage(PageRef {
+            page: Page::Performance(view),
+            ..
+        }) => Some(view),
+        _ => None,
+    });
+    // Memory and the processor exist once. Which disk or card is meant, only the finding knows.
+    let by_rule = || match verdict.headline.as_ref()?.rule {
+        RuleId::R01 | RuleId::R07 => Some(PerfView::Memory),
+        RuleId::R02 => Some(PerfView::Cpu),
+        _ => None,
+    };
+    let view = named.into_iter().next().or_else(by_rule);
+    (app, view.map(|view| open(Page::Performance(view), None)))
 }
 
 pub(crate) fn block(snapshot: Option<&Snapshot>, texts: &Texts) -> Block {
@@ -121,21 +244,20 @@ pub(crate) fn block(snapshot: Option<&Snapshot>, texts: &Texts) -> Block {
     }
     if let Some(proof) = &verdict.proof {
         block.reason = Some(texts.marked(proof.reason.name(), &proof.args));
-        block.second = proof
-            .second
-            .map(|action| button_label(action, &headline_args, texts));
     }
-    if let Some(action) = verdict.action() {
-        let outlined =
-            matches!(verdict.state, VerdictState::Calm) || verdict.early || verdict.ended;
-        block.button = Some(Button {
-            label: button_label(action, &headline_args, texts),
-            action,
-            outlined,
-        });
-    }
-    if let Some((note, args)) = verdict.note() {
-        block.note = Some(texts.marked(note.name(), &args).plain());
+    let outlined = matches!(verdict.state, VerdictState::Calm) || verdict.early || verdict.ended;
+    let button = |action| Button::new(action, outlined, &headline_args, texts);
+    let second = verdict.proof.as_ref().and_then(|proof| proof.second);
+    let second = second.filter(is_there);
+    match verdict.action().filter(is_there) {
+        Some(action) => {
+            block.button = Some(button(action));
+            // Once the finding has ended, there is only one button.
+            block.second = second.filter(|_| !verdict.ended).map(button);
+            let note = verdict.note();
+            block.note = note.map(|(note, args)| texts.marked(note.name(), &args).plain());
+        }
+        None => block.button = second.map(button),
     }
     block.also = verdict
         .also

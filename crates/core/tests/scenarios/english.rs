@@ -275,12 +275,8 @@ pub(super) fn reason(verdict: &Verdict) -> Option<String> {
             "But the processor is {pct} busy, partly with work that gives way to other apps. That \
              may be what you feel."
         }
-        R::UnsureAlso => {
-            "The line below may have to do with it. If not, record one minute while it feels slow."
-        }
-        R::UnsureNormal => {
-            "If you can, record one minute while it feels slow. Then you can look at every detail."
-        }
+        R::UnsureAlso => "The line below may have to do with it.",
+        R::UnsureNormal => "Look at the apps while it feels slow. The busiest ones are at the top.",
         R::UnsureMissing => return Some(format!("Missing: {}.", missing(verdict))),
     };
     Some(fill(text, &proof.args))

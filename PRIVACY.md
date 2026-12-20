@@ -2,8 +2,8 @@
 
 **Today:** the app sends nothing. It stores two files in `%LOCALAPPDATA%\Tasklumen`, or next to the
 program in the portable version: the history and the settings. The history holds the numbers of the PC
-and of each app, with the name of the app, and the sentences that the app showed; never file paths or
-user names. The settings hold only what you chose in Settings, also the names of the apps that you
+and of each app, with the name of the app, and the sentences that the app showed, with a note if you
+used the button under one or said that the PC still feels slow; never file paths or user names. The settings hold only what you chose in Settings, also the names of the apps that you
 chose not to record: those apps are kept in the history only in the sum of all others. In Settings you
 can turn the history off, which deletes its file, keep it for 1, 7 or 30 days, pause it, or delete the
 last hour, the last day or all of it. "Save a copy" writes the history to a file you choose, and

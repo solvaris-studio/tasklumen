@@ -4,6 +4,7 @@ use super::{
     Answer, Column, ColumnSet, DiskId, GpuId, GroupId, Mono, NicId, ProcId, Query, Refused,
     RequestId, SignalSet, Snapshot, Statics,
 };
+use crate::history::UserMark;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 use std::sync::Arc;
@@ -54,6 +55,9 @@ pub trait Actions: Send + Sync {
 
     /// Opens File Explorer in the folder of this file, with the file selected.
     fn show_file(&self, path: &str) -> Result<(), Refused>;
+
+    /// What the user did with the sentence on the page Now: the rules and the history take it in.
+    fn user_marked(&self, what: UserMark);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

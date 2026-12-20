@@ -55,6 +55,8 @@ pub struct MainView {
     question: Option<processes::Target>,
     /// What came of the last action, under the commands.
     note: Option<String>,
+    /// What came of the click on the main button of Now.
+    said: Option<now::Said>,
     /// The search field in the title bar (`system.md` 5.2, 10.7).
     search: Entity<InputState>,
     /// The window itself, so that its keys work before anything else has the focus.
@@ -212,6 +214,7 @@ impl MainView {
             actions,
             question: None,
             note: None,
+            said: None,
             search,
             focus,
             table_focus,

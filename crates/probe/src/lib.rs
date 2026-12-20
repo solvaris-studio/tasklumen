@@ -76,7 +76,6 @@ mod watch;
 mod worker;
 
 #[cfg(feature = "engine")]
-pub use act::LocalActions;
 #[cfg(feature = "engine")]
 pub use live::LiveProbe;
 #[cfg(feature = "engine")]

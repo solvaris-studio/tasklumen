@@ -24,6 +24,11 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- The main button on Now did nothing, unless it opened the settings of Windows, and neither did the link
+  under it. Now "Ask … to close" asks the app and says under the button what came of it, the others open
+  their page sorted by what is busy, and "It still feels slow" is heard.
+- The name of the app and the word for the resource in the sentence open their pages.
+- "Record one minute on this PC" is not shown until it exists.
 - In a small window the names of the apps disappeared on Processes, the button on Now could stand outside
   the window, and words on Performance were cut or lay on each other.
 

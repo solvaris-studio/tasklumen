@@ -289,7 +289,7 @@ impl MainView {
     }
 
     /// Opens Details with this process selected and in view.
-    fn show_process(&mut self, id: ProcId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_process(&mut self, id: ProcId, window: &mut Window, cx: &mut Context<Self>) {
         if !self.table.filter.is_empty() {
             self.search
                 .update(cx, |search, cx| search.clean(window, cx));

@@ -124,7 +124,7 @@ impl SimProbe {
     }
 
     /// What the user said about the sentence on the screen.
-    pub fn user_marked(&self, what: UserMark) {
+    fn mark(&self, what: UserMark) {
         let state = &mut *self.lock();
         let Some(play) = &mut state.play else {
             return;
@@ -184,6 +184,10 @@ impl Actions for SimProbe {
     /// The simulated PC has no files to show.
     fn show_file(&self, _path: &str) -> Result<(), Refused> {
         Ok(())
+    }
+
+    fn user_marked(&self, what: UserMark) {
+        self.mark(what);
     }
 }
 

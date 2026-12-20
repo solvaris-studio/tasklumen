@@ -207,13 +207,10 @@ pub(super) const ENGLISH: &[(&str, &str)] = &[
         "why-unsure-low",
         "But the processor is { $pct } busy, partly with work that gives way to other apps. That may be what you feel.",
     ),
-    (
-        "why-unsure-also",
-        "The line below may have to do with it. If not, record one minute while it feels slow.",
-    ),
+    ("why-unsure-also", "The line below may have to do with it."),
     (
         "why-unsure-normal",
-        "If you can, record one minute while it feels slow. Then you can look at every detail.",
+        "Look at the apps while it feels slow. The busiest ones are at the top.",
     ),
     (
         "note-close-memory",
