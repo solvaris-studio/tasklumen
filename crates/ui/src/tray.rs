@@ -17,19 +17,40 @@ pub enum Shortcut {
     Taken,
 }
 
+/// Whether Windows brings the icon when the user signs in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Start {
+    On,
+    #[default]
+    Off,
+    /// Windows did not allow the last change. Whether it is on.
+    Refused(bool),
+}
+
+impl Start {
+    fn is_on(self) -> bool {
+        matches!(self, Self::On | Self::Refused(true))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TrayState {
     /// Whether Tasklumen stays in the tray when its window closes. `None`: the user was not asked
     /// yet.
     pub stay: Option<bool>,
     pub shortcut: Shortcut,
+    pub start: Start,
 }
 
 /// What the user chooses about the icon in the tray.
 pub trait TrayControl: Send + Sync {
     fn state(&self) -> TrayState;
 
+    /// Without the icon, the start with Windows goes too.
     fn set_stay(&self, stay: bool);
+
+    /// The start with Windows brings only the icon, so turning it on keeps that too.
+    fn set_start(&self, start: bool);
 }
 
 /// No icon: in the demo, in a measurement and in tests. It only remembers the choice.
@@ -42,10 +63,20 @@ impl TrayControl for NoTray {
     }
 
     fn set_stay(&self, stay: bool) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = TrayState {
-            stay: Some(stay),
-            shortcut: if stay { Shortcut::On } else { Shortcut::Off },
-        };
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.stay = Some(stay);
+        state.shortcut = if stay { Shortcut::On } else { Shortcut::Off };
+        if !stay {
+            state.start = Start::Off;
+        }
+    }
+
+    fn set_start(&self, start: bool) {
+        if start {
+            self.set_stay(true);
+        }
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.start = if start { Start::On } else { Start::Off };
     }
 }
 
@@ -64,8 +95,10 @@ fn word(texts: &Texts, id: &str) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Group {
     pub(crate) title: String,
+    pub(crate) start: Row,
+    pub(crate) starts: bool,
     pub(crate) stay: Row,
-    pub(crate) on: bool,
+    pub(crate) stays: bool,
 }
 
 pub(crate) fn group(state: TrayState, texts: &Texts) -> Group {
@@ -74,13 +107,22 @@ pub(crate) fn group(state: TrayState, texts: &Texts) -> Group {
         (Some(true), _) => "settings-stay-on",
         _ => "settings-stay-text",
     };
+    let start = match state.start {
+        Start::Refused(_) => "settings-start-refused",
+        Start::On | Start::Off => "settings-start-text",
+    };
     Group {
         title: word(texts, "settings-tray"),
+        start: Row {
+            name: word(texts, "settings-start"),
+            text: word(texts, start),
+        },
+        starts: state.start.is_on(),
         stay: Row {
             name: word(texts, "settings-stay"),
             text: word(texts, text),
         },
-        on: state.stay == Some(true),
+        stays: state.stay == Some(true),
     }
 }
 
@@ -113,15 +155,19 @@ mod tests {
     #[test]
     fn the_texts_name_the_shortcut_only_if_it_works() {
         let texts = Texts::english();
-        let state = |stay, shortcut| TrayState { stay, shortcut };
+        let state = |stay, shortcut| TrayState {
+            stay,
+            shortcut,
+            start: Start::Off,
+        };
         let asked = question(state(None, Shortcut::On), &texts);
         assert_eq!(asked.title, "Keep Tasklumen in the tray?");
         assert!(asked.text.contains("Ctrl+Alt+Esc"), "{}", asked.text);
         let asked = question(state(None, Shortcut::Taken), &texts);
         assert!(!asked.text.contains("Ctrl+Alt+Esc"), "{}", asked.text);
-        assert!(!group(state(None, Shortcut::On), &texts).on);
+        assert!(!group(state(None, Shortcut::On), &texts).stays);
         let on = group(state(Some(true), Shortcut::On), &texts);
-        assert!(on.on && on.stay.text.contains("Ctrl+Alt+Esc opens"));
+        assert!(on.stays && on.stay.text.contains("Ctrl+Alt+Esc opens"));
         let taken = group(state(Some(true), Shortcut::Taken), &texts);
         assert!(taken.stay.text.contains("Another program"), "{taken:?}");
     }
@@ -135,5 +181,30 @@ mod tests {
         tray.set_stay(false);
         assert_eq!(tray.state().stay, Some(false));
         assert_eq!(tray.state().shortcut, Shortcut::Off);
+    }
+
+    #[test]
+    fn the_start_with_windows_and_the_icon_go_together() {
+        let texts = Texts::english();
+        let tray = NoTray::default();
+        tray.set_start(true);
+        let on = group(tray.state(), &texts);
+        assert!(on.starts && on.stays);
+        tray.set_start(false);
+        let off = group(tray.state(), &texts);
+        assert!(!off.starts && off.stays);
+        tray.set_start(true);
+        tray.set_stay(false);
+        let none = group(tray.state(), &texts);
+        assert!(!none.starts && !none.stays);
+        // The switch shows what is, not what the user wanted.
+        for on in [true, false] {
+            let refused = TrayState {
+                start: Start::Refused(on),
+                ..TrayState::default()
+            };
+            let refused = group(refused, &texts);
+            assert!(refused.starts == on && refused.start.text != none.start.text);
+        }
     }
 }

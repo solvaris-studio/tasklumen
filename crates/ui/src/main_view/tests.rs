@@ -486,6 +486,12 @@ fn the_first_close_asks_and_only_an_answer_closes_the_window(cx: &mut TestAppCon
         draw(cx);
         assert_eq!(stay(cx), Some(expected));
     }
+    // The start with Windows brings the icon, so it turns that on too.
+    let at = cx.debug_bounds("settings-start").unwrap().center();
+    cx.simulate_click(at, gpui_kit::Modifiers::default());
+    draw(cx);
+    let state = cx.update(|_, cx| view.read(cx).tray.state());
+    assert_eq!((state.start, state.stay), (crate::Start::On, Some(true)));
 
     // Enter keeps Tasklumen in the tray, and the window closes.
     ask(cx);

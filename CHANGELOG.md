@@ -16,6 +16,7 @@ All notable changes are listed here. The format follows
   whether it should stay there, and Settings changes it. A click on the icon, or Ctrl+Alt+Esc on every
   screen, opens the window again. Its menu also opens Windows Task Manager and quits, even if the window
   hangs. While Tasklumen stays in the tray, the history goes on.
+- Settings can start Tasklumen with Windows. It is off until you turn it on, and brings only the icon.
 
 ### Fixed
 

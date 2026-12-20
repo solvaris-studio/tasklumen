@@ -6,7 +6,7 @@ use super::{
     pages::{M, button, button_face},
 };
 use crate::{
-    copy,
+    TrayControl, copy,
     settings::{self, Ask, Copying, Pause, Picking, Row},
     theme::{Palette, Tokens, TypeRole},
 };
@@ -396,19 +396,25 @@ impl MainView {
             .into_any_element()
     }
 
-    /// The group Tray: its name and its row.
-    fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 2] {
+    /// The group Tray: its name and its rows.
+    fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 3] {
         let body = Tokens::get().role("body");
         let group = crate::tray::group(self.tray.state(), &self.texts);
-        let on = group.on;
-        let stay = switch(on, palette)
-            .id("settings-stay")
-            .debug_selector(|| "settings-stay".into())
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.tray.set_stay(!on);
-                cx.notify();
-            }));
+        let choice = |id: &'static str, on: bool, set: fn(&dyn TrayControl, bool)| {
+            switch(on, palette)
+                .id(id)
+                .debug_selector(move || id.into())
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    set(&*this.tray, !on);
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
+        let start = choice("settings-start", group.starts, |tray, on| {
+            tray.set_start(on)
+        });
+        let stay = choice("settings-stay", group.stays, |tray, on| tray.set_stay(on));
         [
             words(body)
                 .font_weight(body.strong)
@@ -416,7 +422,8 @@ impl MainView {
                 .mb(px(2.))
                 .child(group.title)
                 .into_any_element(),
-            row(&group.stay, true, stay.into_any_element(), palette).into_any_element(),
+            row(&group.start, true, start, palette).into_any_element(),
+            row(&group.stay, false, stay, palette).into_any_element(),
         ]
     }
 

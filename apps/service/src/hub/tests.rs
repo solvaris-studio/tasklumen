@@ -118,7 +118,9 @@ impl Bench {
     fn arrive(&self, session: u32) -> Option<Conn> {
         let mailbox = Arc::new(Mailbox::new(|| {}));
         let id = self.hub.arrive(session, mailbox.clone())?;
-        static PID: AtomicU32 = AtomicU32::new(1000);
+        // Far from the processes that the tests make up: the service never touches the program that
+        // asks, so a number that both have would change what a plan holds.
+        static PID: AtomicU32 = AtomicU32::new(1_000_000);
         let pid = PID.fetch_add(4, Ordering::Relaxed);
         Some(Conn {
             hub: self.hub.clone(),

@@ -46,6 +46,7 @@ tasklumen-build.workspace = true
 
 [dev-dependencies]
 tasklumen-build.workspace = true
+tasklumen-ipc = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 
 [lints]

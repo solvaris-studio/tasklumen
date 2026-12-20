@@ -129,8 +129,13 @@ Check ((Invoke-Program $installedSetup 'replace', '--off', '--silent') -eq 0) 'r
 Check ("$(Get-Value $keys.TaskManager 'Debugger')" -eq $debuggerBefore) 'Debugger as before'
 
 Write-Host "`n== Uninstall"
+# As the app writes it when the user turns on the start with Windows.
+$run = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+Set-ItemProperty $run -Name Tasklumen -Value "`"$machine\tasklumen-launcher.exe`" --tray"
 $line = Get-Value $keys.MachineEntry 'QuietUninstallString'
 Check ($line -and (Invoke-Line $line) -eq 0) 'QuietUninstallString ends with 0'
+Check ($null -eq (Get-Value $run 'Tasklumen')) 'nothing starts with Windows any more'
 # Setup cannot remove its own running file: Windows removes what is left at the next start.
 $atRestart = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' `
     -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations |

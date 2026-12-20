@@ -28,7 +28,7 @@ mod users;
 
 pub use assets::Assets;
 pub use main_view::{Gate, MainView, Page, Started};
-pub use tray::{NoTray, Shortcut, TrayControl, TrayState, in_short};
+pub use tray::{NoTray, Shortcut, Start, TrayControl, TrayState, in_short};
 
 gpui_kit::actions!(
     tasklumen,

@@ -424,6 +424,9 @@ ask-turn-off-button = Turn off
 ## Settings, the group Tray, and the question at the first close of the window (contracts.md 12.6).
 
 settings-tray = Tray
+settings-start = Start with Windows
+settings-start-text = When you sign in, only the icon in the tray comes, without a window.
+settings-start-refused = Windows did not allow the change, so this is as it was before.
 settings-stay = Stay in the tray when the window closes
 settings-stay-text = The icon shows how busy the processor is, and lights up when Tasklumen finds what slows the PC down.
 settings-stay-on = The icon shows how busy the processor is, and lights up when Tasklumen finds what slows the PC down. Ctrl+Alt+Esc opens the window.
