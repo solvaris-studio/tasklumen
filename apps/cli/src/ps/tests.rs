@@ -19,6 +19,7 @@ fn options(sort: Use) -> Options {
         sort,
         top: Some(4),
         processes: false,
+        tree: false,
         json: false,
     }
 }
@@ -103,6 +104,99 @@ fn each_process_has_its_number() {
     let text = text::of(&found, &Texts::english());
     assert!(text.starts_with("PID "), "{text}");
     assert_eq!(text.lines().count(), found.lines.len() + 1);
+}
+
+#[test]
+fn a_tree_has_each_process_below_the_one_that_started_it() {
+    let tree = Options {
+        processes: true,
+        tree: true,
+        top: None,
+        ..options(Use::Memory)
+    };
+    let snapshot = snapshot(Story::CpuHog);
+    let found = table(&snapshot, &tree, &Texts::english()).unwrap();
+    let flat = Options {
+        tree: false,
+        ..tree
+    };
+    let flat = table(&snapshot, &flat, &Texts::english()).unwrap();
+    let numbers = |table: &Table| {
+        let pids = table.lines.iter().flat_map(|line| line.pids.clone());
+        let mut pids: Vec<u32> = pids.collect();
+        pids.sort_unstable();
+        pids
+    };
+    assert_eq!(numbers(&found), numbers(&flat));
+
+    // The lines from the edge down to this one.
+    let mut above: Vec<&Line> = Vec::new();
+    for line in &found.lines {
+        above.truncate(line.depth);
+        assert_eq!(above.len(), line.depth, "{line:?}");
+        let parent = above.last().map(|parent| parent.pids[0]);
+        if line.depth > 0 {
+            assert_eq!(line.parent, parent, "{line:?}");
+        }
+        above.push(line);
+    }
+    let deepest = found.lines.iter().max_by_key(|line| line.depth).unwrap();
+    assert!(deepest.depth > 0);
+
+    let text = text::of(&found, &Texts::english());
+    let name = format!("  {}{}", "  ".repeat(deepest.depth), deepest.name);
+    assert!(text.lines().any(|line| line.ends_with(&name)), "{text}");
+    let json: serde_json::Value = serde_json::from_str(&json::of(&found).unwrap()).unwrap();
+    let lines = json["processes"].as_array().unwrap();
+    for (line, json) in found.lines.iter().zip(lines) {
+        assert_eq!(json["parent"], serde_json::json!(line.parent));
+    }
+}
+
+#[test]
+fn the_branch_that_uses_the_most_comes_first() {
+    let line = |pid: u32, parent: Option<u32>, memory: Option<f64>| {
+        let nothing = Amount {
+            value: None,
+            partial: false,
+        };
+        let mut amounts = [nothing; 5];
+        amounts[Use::Memory as usize].value = memory;
+        Line {
+            name: pid.to_string(),
+            pids: vec![pid],
+            parent,
+            depth: 0,
+            amounts,
+        }
+    };
+    let order = |lines: Vec<Line>| -> Vec<(u32, usize)> {
+        let tree = tree::of(lines, Use::Memory);
+        tree.iter().map(|line| (line.pids[0], line.depth)).collect()
+    };
+    let lines = vec![
+        line(1, None, Some(50.)),
+        line(2, Some(3), Some(40.)),
+        // Nobody could read it, and it is the parent of the most.
+        line(3, None, None),
+        line(4, Some(3), Some(5.)),
+        line(5, Some(4), Some(60.)),
+        // Its parent has ended.
+        line(6, Some(99), Some(1.)),
+    ];
+    let expected = [(3, 0), (4, 1), (5, 2), (2, 1), (1, 0), (6, 0)];
+    assert_eq!(order(lines), expected);
+
+    // This cannot be, but a list of processes is not made at one moment.
+    let circle = vec![
+        line(1, Some(2), Some(1.)),
+        line(2, Some(1), Some(2.)),
+        line(3, Some(3), Some(3.)),
+        line(4, Some(2), Some(4.)),
+    ];
+    let mut pids: Vec<u32> = order(circle).iter().map(|(pid, _)| *pid).collect();
+    pids.sort_unstable();
+    assert_eq!(pids, [1, 2, 3, 4]);
 }
 
 #[test]

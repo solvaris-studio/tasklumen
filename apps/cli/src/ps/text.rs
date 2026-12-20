@@ -38,7 +38,7 @@ pub(super) fn of(found: &Table, texts: &Texts) -> String {
                 .iter()
                 .map(|what| amount(*what, line.of(*what), units)),
         );
-        let name = clean(&line.name);
+        let name = format!("{}{}", "  ".repeat(line.depth), clean(&line.name));
         row.push(match line.pids.len() {
             0 | 1 => name,
             several => format!("{name} ({several})"),

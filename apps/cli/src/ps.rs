@@ -2,6 +2,7 @@
 
 mod json;
 mod text;
+mod tree;
 
 use crate::{measure, output};
 use anyhow::Context;
@@ -69,6 +70,8 @@ pub(crate) struct Options {
     pub(crate) top: Option<usize>,
     /// Each process instead of the apps.
     pub(crate) processes: bool,
+    /// Each process below the one that started it. Only together with `processes`.
+    pub(crate) tree: bool,
     pub(crate) json: bool,
 }
 
@@ -86,6 +89,10 @@ struct Amount {
 struct Line {
     name: String,
     pids: Vec<u32>,
+    /// The process that started this one, if it still runs. An app has none.
+    parent: Option<u32>,
+    /// So many lines of a tree are above this one, up to the one at the edge.
+    depth: usize,
     /// In the order of [`Use::ALL`].
     amounts: [Amount; 5],
 }
@@ -173,6 +180,8 @@ fn table(snapshot: &Snapshot, options: &Options, texts: &Texts) -> Option<Table>
         rows.map(|row| Line {
             name: row.name.to_string(),
             pids: vec![row.id.pid],
+            parent: row.parent.map(|parent| parent.pid),
+            depth: 0,
             amounts: [
                 one(row.cpu, |cpu| cpu.get()),
                 all_of_it(row.ws_private),
@@ -186,6 +195,8 @@ fn table(snapshot: &Snapshot, options: &Options, texts: &Texts) -> Option<Table>
         let lines = apps.iter().map(|app| Line {
             name: texts.title(&app.title),
             pids: app.members.iter().map(|id| id.pid).collect(),
+            parent: None,
+            depth: 0,
             amounts: [
                 sum(&app.sum.cpu, |cpu| cpu.get()),
                 all_of_it(app.sum.ws_private),
@@ -202,6 +213,9 @@ fn table(snapshot: &Snapshot, options: &Options, texts: &Texts) -> Option<Table>
         let by_name = || a.name.to_lowercase().cmp(&b.name.to_lowercase());
         key(b).total_cmp(&key(a)).then_with(by_name)
     });
+    if options.tree {
+        lines = tree::of(lines, options.sort);
+    }
     let found = lines.len();
     lines.truncate(options.top.unwrap_or(found));
     Some(Table {

@@ -150,6 +150,7 @@ always measures by itself, for 2 to 3 seconds, and writes no files.
 | `--top` | at most so many lines, 15 if you say nothing |
 | `--all` | all of them |
 | `--processes` | each process with its PID, instead of the apps |
+| `--tree` | each process below the one that started it, all of them. The branch that uses the most comes first; each line has only its own numbers |
 | `--json` | prints the answer as JSON |
 
 The exit codes are those of `tl why`.
@@ -167,7 +168,7 @@ $now.processes | Where-Object memory -gt 1GB
 | `time` | when it was measured, in seconds since 1970, UTC |
 | `more` | how many are left out |
 | `apps` | each with its `name`, the `pids` of its processes, `cpu`, `memory`, `disk`, `network` and `gpu`. `partial` names those of which some processes could not be read, so the real value may be higher |
-| `processes` | only with `--processes`, instead of `apps`: the same, with one `pid` and without `partial` |
+| `processes` | only with `--processes` or `--tree`, instead of `apps`: the same, with one `pid` and without `partial`. `parent` is the PID of the process that started it, or null if that one has ended |
 
 `cpu` and `gpu` are shares from 0 to 1, `memory` is in bytes, `disk` and `network` in bytes per second.
 A value is null if it could not be read.

@@ -32,10 +32,12 @@ pub(crate) fn run() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             let top = found.get_one::<u16>("top").map(|top| usize::from(*top));
+            let tree = found.get_flag("tree");
             ps::run(&ps::Options {
                 sort,
-                top: top.filter(|_| !found.get_flag("all")),
-                processes: found.get_flag("processes"),
+                top: top.filter(|_| !found.get_flag("all") && !tree),
+                processes: found.get_flag("processes") || tree,
+                tree,
                 json: found.get_flag("json"),
             })
         }
@@ -107,7 +109,8 @@ fn all() -> Command {
                 .about("Lists the apps that use the most now")
                 .long_about(
                     "Lists the apps that use the most now, each with all its processes, or with \
-                     --processes each process and its PID.\n\n\
+                     --processes each process and its PID. With --tree each process stands below \
+                     the one that started it.\n\n\
                      It measures for 2 to 3 seconds. It changes nothing and sends nothing.",
                 )
                 .arg(
@@ -128,6 +131,10 @@ fn all() -> Command {
                 )
                 .arg(flag("all", "All of them").conflicts_with("top"))
                 .arg(flag("processes", "Each process instead of the apps"))
+                .arg(
+                    flag("tree", "Each process below the one that started it, all of them")
+                        .conflicts_with("top"),
+                )
                 .arg(flag("json", "Print the answer as JSON, for scripts")),
         )
         .subcommand(
@@ -175,6 +182,8 @@ mod tests {
             "tl ps",
             "tl ps --all --json",
             "tl ps --processes --sort memory --top 5",
+            "tl ps --tree",
+            "tl ps --tree --sort memory --json",
             "tl doctor",
             "tl doctor --json",
         ] {
@@ -190,6 +199,7 @@ mod tests {
             "tl ps --sort name",
             "tl ps --top 0",
             "tl ps --top 5 --all",
+            "tl ps --top 5 --tree",
             "tl doctor now",
         ] {
             assert!(!understood(line), "{line}");
