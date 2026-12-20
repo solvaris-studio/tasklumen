@@ -1,11 +1,14 @@
 //! What Windows needs for the icon: a hidden window, the icon itself, its menu and the shortcut.
 
-use super::picture::{Ground, Picture, drawing};
+use super::{
+    picture::{Ground, Picture, drawing},
+    spot::{self, Spot},
+};
 use std::{
     cell::{Cell, RefCell},
     mem, ptr,
     sync::atomic::{AtomicU32, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tasklumen_ipc::win::registry::{Hive, Registry as _};
 use windows::{
@@ -17,7 +20,8 @@ use windows::{
             Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
             HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
             Input::KeyboardAndMouse::{
-                MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_ESCAPE,
+                GetDoubleClickTime, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey,
+                UnregisterHotKey, VK_ESCAPE,
             },
             Shell::{
                 NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_WARNING, NIM_ADD,
@@ -80,6 +84,20 @@ pub(super) enum Event {
     /// It is time to look at the last reading, or something about the taskbar changed.
     Look,
     Chosen(Choice),
+    /// A click on the icon, or Enter.
+    Clicked(Click),
+}
+
+/// A click on the icon.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Click {
+    pub(crate) at: Instant,
+    /// Enter or the space bar, with the focus on the icon.
+    pub(crate) by_key: bool,
+    /// Two clicks within this time are a double click.
+    pub(crate) double: Duration,
+    /// Where the small window belongs. Nothing if Windows does not know its screens.
+    pub(crate) spot: Option<Spot>,
 }
 
 /// What the icon shows.
@@ -288,8 +306,8 @@ impl Tray {
                 }
                 WM_HOTKEY => handle(self, Event::Chosen(Choice::Open)),
                 ICON_USED => {
-                    if let Some(choice) = self.used(message.wParam, message.lParam) {
-                        handle(self, Event::Chosen(choice));
+                    if let Some(event) = self.used(message.wParam, message.lParam) {
+                        handle(self, event);
                     }
                 }
                 // SAFETY: the message is passed on as it came.
@@ -299,13 +317,22 @@ impl Tray {
     }
 
     /// With version 4, the low word of `lparam` is what happened, and `wparam` is where.
-    fn used(&self, wparam: WPARAM, lparam: LPARAM) -> Option<Choice> {
+    fn used(&self, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
         match (lparam.0 & 0xFFFF) as u32 {
-            NIN_SELECT | NIN_KEYSELECT => Some(Choice::Open),
-            WM_CONTEXTMENU => self.ask(POINT {
-                x: i32::from(wparam.0 as u16 as i16),
-                y: i32::from((wparam.0 >> 16) as u16 as i16),
-            }),
+            what @ (NIN_SELECT | NIN_KEYSELECT) => Some(Event::Clicked(Click {
+                at: Instant::now(),
+                by_key: what == NIN_KEYSELECT,
+                // SAFETY: the call only returns a number.
+                double: Duration::from_millis(unsafe { GetDoubleClickTime() }.into()),
+                spot: spot::at_icon(self.window, ICON),
+            })),
+            WM_CONTEXTMENU => {
+                let choice = self.ask(POINT {
+                    x: i32::from(wparam.0 as u16 as i16),
+                    y: i32::from((wparam.0 >> 16) as u16 as i16),
+                });
+                choice.map(Event::Chosen)
+            }
             _ => None,
         }
     }

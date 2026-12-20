@@ -28,6 +28,7 @@ mod users;
 
 pub use assets::Assets;
 pub use main_view::{Gate, MainView, Page, Started};
+pub use main_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
 pub use tray::{NoTray, Shortcut, Start, TrayControl, TrayState, in_short};
 
 gpui_kit::actions!(
@@ -77,7 +78,7 @@ gpui_kit::actions!(
 /// The keys of the window (`system.md` 14). Call it once, after the library is set up.
 pub fn init(cx: &mut gpui_kit::App) {
     use gpui_kit::KeyBinding;
-    use main_view::{KEYS, MENU, QUESTION, TABLE};
+    use main_view::{KEYS, MENU, QUESTION, QUICK, TABLE};
     cx.bind_keys([
         KeyBinding::new("ctrl-f", Search, Some(KEYS)),
         KeyBinding::new("ctrl-tab", NextPage, Some(KEYS)),
@@ -104,6 +105,9 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("end", Last, Some(MENU)),
         KeyBinding::new("enter", Confirm, Some(MENU)),
         KeyBinding::new("space", Confirm, Some(MENU)),
+        KeyBinding::new("escape", Cancel, Some(QUICK)),
+        KeyBinding::new("enter", Confirm, Some(QUICK)),
+        KeyBinding::new("space", Confirm, Some(QUICK)),
     ]);
 }
 pub use tasklumen_i18n::{Texts, Value};

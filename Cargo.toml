@@ -35,6 +35,7 @@ log = "0.4.28"
 parking_lot = "0.12.5"
 postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+raw-window-handle = "0.6.2"
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 semver = "1.0.28"
 serde = "1.0.228"

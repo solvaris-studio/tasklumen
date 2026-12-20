@@ -135,6 +135,8 @@ pub(crate) const TABLE: &str = "Table";
 pub(crate) const SWITCHES: &str = "Table Switches";
 pub(crate) const QUESTION: &str = "Question";
 pub(crate) use menu::MENU;
+pub(crate) use quick_view::QUICK;
+pub use quick_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
 
 impl MainView {
     pub fn new(
@@ -465,6 +467,7 @@ mod now_page;
 mod pages;
 mod palette;
 mod performance;
+mod quick_view;
 mod services;
 mod settings;
 mod startup_apps;

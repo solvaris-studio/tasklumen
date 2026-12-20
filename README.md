@@ -24,7 +24,8 @@ for it, and what you can do. The numbers are one click away.
 - **Finds the culprit** that keeps a file or a folder open, or that uses a network port.
 - **Ctrl+K** finds an app, a page, a service or a command by a part of its name.
 - **Stays in the tray**, if you want it to: the icon shows how busy the processor is, and lights up when
-  something slows the PC down. Ctrl+Alt+Esc opens the window. It can also start with Windows.
+  something slows the PC down. A click shows what it is, without the whole window. Ctrl+Alt+Esc opens
+  that. It can also start with Windows.
 - **Asks before it ends anything.** "Ask to close" comes first; "End task" says what will be lost.
 
 Tasklumen suggests and you decide: it never ends or changes anything on its own. A value it cannot read
@@ -32,8 +33,7 @@ is shown as missing, never as zero. It installs no driver.
 
 ## What comes next
 
-- **More outside the window:** a quick view at the tray icon, a small floating widget, and a command line
-  tool, `tl`, with JSON output.
+- **More outside the window:** a small floating widget, and a command line tool, `tl`, with JSON output.
 - **Ctrl+Shift+Esc**, if you want Tasklumen there instead of Task Manager.
 - More languages, and updates that install themselves.
 

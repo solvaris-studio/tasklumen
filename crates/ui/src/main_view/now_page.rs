@@ -5,7 +5,7 @@
 use super::{MainView, lit_paragraph, on, pages::list_width, paragraph, title_bar};
 use crate::{
     now::{self, Block, Button, Chart, Said},
-    processes::{self, Measure},
+    processes::Measure,
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
@@ -16,7 +16,7 @@ use gpui_kit::{
     div, font, px,
 };
 use tasklumen_core::history::UserMark;
-use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, Refused, RowRef, Snapshot};
+use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, RowRef, Snapshot};
 use tasklumen_core::rules::{ActionId, VerdictState};
 use tasklumen_i18n::{Sentence, Span, Value};
 
@@ -51,7 +51,7 @@ pub(super) fn text(role: TypeRole) -> gpui_kit::Div {
 }
 
 /// How many lines a paragraph takes in this width.
-fn lines(window: &Window, spans: &[Span], role: TypeRole, width: f32) -> usize {
+pub(super) fn lines(window: &Window, spans: &[Span], role: TypeRole, width: f32) -> usize {
     let words: String = spans.iter().map(|span| span.text.as_str()).collect();
     let runs: Vec<TextRun> = spans
         .iter()
@@ -510,29 +510,14 @@ impl MainView {
 
     /// Asks this app to close. The page stays, and says under the button what came of it.
     fn ask_from_now(&mut self, app: Option<GroupId>) {
-        let snapshot = self.source.latest();
-        let target = |app| processes::target(snapshot.as_deref(), RowRef::App(app), &self.texts);
-        // Without the app there is nothing to ask. The next sentence is about something else.
-        let Some((app, target)) = app.and_then(|app| Some((app, target(app)?))) else {
-            return;
-        };
-        // The same limit as on Processes: not a part of Windows, and not what has no window.
-        if !target.closable {
-            self.said = Some(Said::NotAsked(app));
-            return;
+        let (source, actions) = (self.source.as_ref(), self.actions.as_ref());
+        if let Some(said) = now::ask_to_close(app, source, actions, &self.texts) {
+            self.said = Some(said);
         }
-        self.said = Some(match self.actions.ask_to_close(&target.ids) {
-            Ok(()) | Err(Refused::Ended) => Said::Asked {
-                app,
-                name: target.name,
-                ids: target.ids,
-            },
-            Err(_) => Said::NotAsked(app),
-        });
     }
 
     /// Opens a page where the finding is: sorted by what it is about, or with its app selected.
-    fn open_at(&mut self, to: PageRef, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_at(&mut self, to: PageRef, window: &mut Window, cx: &mut Context<Self>) {
         match (to.page, to.select) {
             // The map is a part of the page of the memory.
             (Page::MemoryMap, _) => {
@@ -762,7 +747,7 @@ impl MainView {
 
 /// The words of a paragraph that lead somewhere, and where: the name of the app to the app, the word
 /// for the resource to its page (`system.md` 9).
-fn clicks(
+pub(super) fn clicks(
     spans: &[Span],
     (app, resource): (Option<ActionId>, Option<ActionId>),
 ) -> (Vec<std::ops::Range<usize>>, Vec<ActionId>) {

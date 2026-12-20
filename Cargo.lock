@@ -7093,6 +7093,7 @@ dependencies = [
  "async-channel",
  "gpui-fast-d3d11",
  "parking_lot",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tasklumen-build",

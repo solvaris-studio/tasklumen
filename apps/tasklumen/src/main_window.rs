@@ -2,7 +2,8 @@ use crate::{
     app::{Args, Source},
     history, instance,
     marks::{self, Mark},
-    startup, tray,
+    startup,
+    tray::{self, Click, Spot},
 };
 use gpui_renderer_d3d11::{Rendering, rendering};
 use serde_json::json;
@@ -19,11 +20,11 @@ use tasklumen_core::{
 use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
-    MainView, NoTray, Started, Texts, TrayControl,
+    Goes, MainView, NoTray, QUICK_WIDTH, QuickStarted, QuickView, Started, Texts, TrayControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
-        GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds,
-        WindowOptions, WindowingRequest, px, size,
+        GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
+        WindowKind, WindowOptions, WindowingRequest, px, size,
     },
 };
 
@@ -94,7 +95,7 @@ pub(crate) async fn start(
     let shell = Rc::new(shell);
     let closing = shell.clone();
     cx.update(|cx| {
-        cx.on_window_closed(move |cx, _| closing.closed(cx))
+        cx.on_window_closed(move |cx, window| closing.closed(window, cx))
             .detach();
     });
     if only_tray(&args) && is_the_one {
@@ -143,7 +144,21 @@ struct Shell {
     has_icon: bool,
     settle: Rc<dyn Fn()>,
     window: RefCell<Option<(AnyWindowHandle, Entity<MainView>)>>,
+    quick: Quick,
 }
+
+/// The small window at the icon in the tray.
+#[derive(Default)]
+struct Quick {
+    window: Cell<Option<AnyWindowHandle>>,
+    closed: Cell<Option<Instant>>,
+    /// The last click on the icon.
+    clicked: Cell<Option<Instant>>,
+}
+
+/// A click on the icon takes the focus away from the small window, which closes it. So long after that
+/// the click still belongs to the window that was there.
+const CLOSED_BY_CLICK: Duration = Duration::from_millis(500);
 
 impl Shell {
     fn new(args: Args, probe: Source, is_the_one: bool) -> Self {
@@ -185,6 +200,7 @@ impl Shell {
             has_icon,
             settle: Rc::new(|| {}),
             window: RefCell::new(None),
+            quick: Quick::default(),
         }
     }
 
@@ -200,15 +216,7 @@ impl Shell {
         ready: Option<Nonce>,
         cx: &mut AsyncApp,
     ) -> anyhow::Result<()> {
-        #[cfg(feature = "fault-switches")]
-        crate::faults::before_graphics()?;
-        let attach = cx.update(|cx| match cx.graphical_environment() {
-            Some(_) => Task::ready(Ok(())),
-            None => {
-                cx.request_windowing(WindowingRequest::Windowed(GraphicalEnvironment::detect()))
-            }
-        });
-        attach.await?;
+        attach(cx).await?;
         marks::reached(Mark::Attached);
         if let Some(live) = &self.live {
             live.before_window_opens(Consumer::Window);
@@ -288,9 +296,15 @@ impl Shell {
         view
     }
 
-    /// A window closed. Without it Tasklumen goes on only in the tray.
-    fn closed(&self, cx: &mut App) {
-        if !cx.windows().is_empty() {
+    /// A window closed. Without the main one Tasklumen goes on only in the tray.
+    fn closed(&self, closed: WindowId, cx: &mut App) {
+        if (self.quick.window.get()).is_some_and(|quick| quick.window_id() == closed) {
+            self.quick.window.set(None);
+            self.quick.closed.set(Some(Instant::now()));
+            return;
+        }
+        let main = self.window().map(|(window, _)| window.window_id());
+        if main.is_some_and(|main| main != closed) {
             return;
         }
         self.window.take();
@@ -308,7 +322,20 @@ impl Shell {
         if !request.accept() {
             return;
         }
-        let (page, ready) = (request.page, request.ready);
+        if let Some(click) = request.click {
+            self.clicked(click, cx).await;
+            return;
+        }
+        self.close_quick(cx);
+        self.show_or_open(request.page, request.ready, cx).await;
+    }
+
+    async fn show_or_open(
+        self: &Rc<Self>,
+        page: Option<Page>,
+        ready: Option<Nonce>,
+        cx: &mut AsyncApp,
+    ) {
         if let Some((window, view)) = self.window()
             && cx
                 .update_window(window, |_, window, cx| show(page, ready, &view, window, cx))
@@ -328,6 +355,169 @@ impl Shell {
             instance::set_surface(Surface::Hidden);
             tray::could_not_open(&self.texts, ready.is_none());
         }
+    }
+}
+
+impl Shell {
+    /// A click on the icon opens the small window, the next one closes it, and a double click opens the
+    /// main window.
+    async fn clicked(self: &Rc<Self>, click: Click, cx: &mut AsyncApp) {
+        let before = self.quick.clicked.replace(Some(click.at));
+        let closed = self.quick.closed.take();
+        let spot = match (asks_for(&click, before, closed), click.spot) {
+            (Asks::Nothing, _) => return,
+            (Asks::Small, Some(spot)) => spot,
+            (Asks::Main, _) | (_, None) => {
+                self.quick.clicked.set(None);
+                return self.go(Goes::Open, cx).await;
+            }
+        };
+        if self.close_quick(cx) {
+            return;
+        }
+        startup::watch(startup::open_windows_task_manager);
+        if let Err(error) = self.open_quick(spot, cx).await {
+            eprintln!("The small window could not be opened: {error:#}");
+            startup::settled();
+            // The main window may still come; if not, its way ends in Windows Task Manager.
+            return self.go(Goes::Open, cx).await;
+        }
+        startup::settled();
+    }
+
+    /// Returns whether it was open.
+    fn close_quick(&self, cx: &mut AsyncApp) -> bool {
+        self.quick.window.get().is_some_and(|quick| {
+            cx.update_window(quick, |_, window, _| window.remove_window())
+                .is_ok()
+        })
+    }
+
+    async fn open_quick(self: &Rc<Self>, spot: Spot, cx: &mut AsyncApp) -> anyhow::Result<()> {
+        attach(cx).await?;
+        if let Some(live) = &self.live {
+            live.before_window_opens(Consumer::Flyout);
+        }
+        let shell = self.clone();
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(quick_options(), cx, move |window, cx| {
+                shell.quick.window.set(Some(window.window_handle()));
+                shell.quick_view(spot, window, cx)
+            })
+        });
+        opening.await?;
+        Ok(())
+    }
+
+    fn quick_view(
+        self: &Rc<Self>,
+        spot: Spot,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<QuickView> {
+        let shell = self.clone();
+        let open = move |goes, cx: &mut App| {
+            let shell = shell.clone();
+            cx.spawn(async move |cx| shell.go(goes, cx).await).detach();
+        };
+        // Windows 10 has no round corners.
+        let is_round = self.source.statics().os_build >= 22_000;
+        let was_shown = Rc::new(Cell::new(false));
+        let fit = move |height: f32, window: &mut Window, cx: &mut App| {
+            let (shown, handle) = (was_shown.clone(), window.window_handle());
+            let Some(hwnd) = tray::known_to_windows(window) else {
+                return;
+            };
+            // Windows tells the window at once, and it must not be in use then.
+            cx.spawn(async move |cx| {
+                if is_round && !shown.get() {
+                    let _ = tray::round(hwnd);
+                }
+                if let Err(error) = spot.place(hwnd, QUICK_WIDTH, height) {
+                    eprintln!("The small window is not in its place: {error}");
+                }
+                if !shown.replace(true) {
+                    let _ = cx.update_window(handle, |_, window, _| window.activate_window());
+                }
+            })
+            .detach();
+        };
+        let started = QuickStarted {
+            open: Rc::new(open),
+            fit: Rc::new(fit),
+            utc_offset,
+            is_round,
+        };
+        let (source, actions) = (self.source.clone(), self.actions.clone());
+        let (history, texts) = (self.history.clone(), self.texts.clone());
+        cx.new(|cx| QuickView::new(source, actions, history, texts, started, window, cx))
+    }
+
+    /// From the small window to the main one.
+    async fn go(self: &Rc<Self>, goes: Goes, cx: &mut AsyncApp) {
+        self.close_quick(cx);
+        self.show_or_open(None, None, cx).await;
+        if goes != Goes::Open
+            && let Some((window, view)) = self.window()
+        {
+            let _ = cx.update_window(window, |_, window, cx| {
+                view.update(cx, |view, cx| view.go(goes, window, cx));
+            });
+        }
+    }
+}
+
+/// What a click on the icon asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asks {
+    /// It was done already.
+    Nothing,
+    /// The small window opens, or closes if it is open.
+    Small,
+    Main,
+}
+
+/// `before` is the click before this one, and `closed` is when the small window closed.
+fn asks_for(click: &Click, before: Option<Instant>, closed: Option<Instant>) -> Asks {
+    let since = |time: Option<Instant>| time.map(|time| click.at.saturating_duration_since(time));
+    if since(before).is_some_and(|time| time < click.double) {
+        // Windows can report Enter twice, and a key has no double click.
+        return if click.by_key {
+            Asks::Nothing
+        } else {
+            Asks::Main
+        };
+    }
+    if since(closed).is_some_and(|time| time < CLOSED_BY_CLICK) {
+        Asks::Nothing
+    } else {
+        Asks::Small
+    }
+}
+
+/// Connects to the graphics system if that was not done yet.
+async fn attach(cx: &mut AsyncApp) -> anyhow::Result<()> {
+    #[cfg(feature = "fault-switches")]
+    crate::faults::before_graphics()?;
+    let attach = cx.update(|cx| match cx.graphical_environment() {
+        Some(_) => Task::ready(Ok(())),
+        None => cx.request_windowing(WindowingRequest::Windowed(GraphicalEnvironment::detect())),
+    });
+    attach.await
+}
+
+/// It opens hidden. It is shown once it has its size and its place.
+fn quick_options() -> WindowOptions {
+    let bounds = Bounds::new(Default::default(), size(px(QUICK_WIDTH), px(400.)));
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: None,
+        show: false,
+        kind: WindowKind::PopUp,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        ..Default::default()
     }
 }
 
@@ -465,4 +655,48 @@ async fn report(cx: &mut AsyncApp) {
             .await;
     }
     println!("{}", marks::to_json(&format!("{:?}", rendering())));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_click_is_the_small_window_and_two_are_the_main_one() {
+        let start = Instant::now();
+        let click = |ms: u64, by_key| Click {
+            at: start + Duration::from_millis(ms),
+            by_key,
+            double: Duration::from_millis(500),
+            spot: None,
+        };
+        let at = |ms: u64| Some(start + Duration::from_millis(ms));
+        assert_eq!(asks_for(&click(0, false), None, None), Asks::Small);
+        assert_eq!(asks_for(&click(900, false), at(0), None), Asks::Small);
+        assert_eq!(asks_for(&click(300, false), at(0), None), Asks::Main);
+        // The small window closed because of this click: the app heard of it before the click, or after.
+        for closed in [880, 901] {
+            let asks = asks_for(&click(900, false), at(0), at(closed));
+            assert_eq!(asks, Asks::Nothing, "{closed}");
+        }
+        assert_eq!(asks_for(&click(900, false), at(0), at(300)), Asks::Small);
+        // The second click of two, after the first one closed the small window.
+        assert_eq!(asks_for(&click(300, false), at(0), at(0)), Asks::Main);
+    }
+
+    #[test]
+    fn enter_that_is_reported_twice_counts_once() {
+        let start = Instant::now();
+        let double = Duration::from_millis(500);
+        let enter = |at| Click {
+            at,
+            by_key: true,
+            double,
+            spot: None,
+        };
+        assert_eq!(asks_for(&enter(start), None, None), Asks::Small);
+        assert_eq!(asks_for(&enter(start), Some(start), None), Asks::Nothing);
+        let later = start + double;
+        assert_eq!(asks_for(&enter(later), Some(start), None), Asks::Small);
+    }
 }

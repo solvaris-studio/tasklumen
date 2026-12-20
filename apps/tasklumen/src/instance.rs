@@ -2,7 +2,7 @@
 //! request to the running one and ends, so there is never a second window, and only one process
 //! will write the history.
 
-use crate::{app::Args, startup};
+use crate::{app::Args, startup, tray};
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::sync::{Arc, mpsc};
@@ -151,6 +151,8 @@ pub(crate) struct Show {
     pub(crate) page: Option<Page>,
     /// The event to set once the window is on the screen.
     pub(crate) ready: Option<Nonce>,
+    /// It came from the icon in the tray, so it is about the small window there.
+    pub(crate) click: Option<tray::Click>,
     accepted: mpsc::SyncSender<()>,
 }
 
@@ -161,6 +163,7 @@ impl Show {
         let request = Self {
             page,
             ready,
+            click: None,
             accepted,
         };
         (request, answer)
