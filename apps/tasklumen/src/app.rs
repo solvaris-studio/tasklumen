@@ -31,7 +31,8 @@ pub(crate) struct Args {
     /// launcher answers, and end. Setup asks this before it replaces Windows Task Manager.
     pub(crate) replacement_test: Option<Nonce>,
     /// `--demo <story>`: show a simulated PC instead of this one, for pictures and videos that
-    /// show nothing of the PC they were made on. The stories are those of the tests.
+    /// show nothing of the PC they were made on. The stories are those of the tests. Without a
+    /// story of that name it is the calm one: who asks for a demo never sees this PC.
     pub(crate) demo: Option<Story>,
     /// `--page processes`: the page that opens first. The tray and the launcher ask for one. A
     /// second start passes it on to the running Tasklumen, which otherwise stays on its page.
@@ -123,10 +124,11 @@ impl Args {
                     args.next();
                 }
             } else if word == DEMO {
-                parsed.demo = args.peek().and_then(|next| story(next.to_str()?));
-                if parsed.demo.is_some() {
+                let named = args.peek().and_then(|next| story(next.to_str()?));
+                if named.is_some() {
                     args.next();
                 }
+                parsed.demo = Some(named.unwrap_or(Story::Calm));
             } else if word == arg::REPLACEMENT_TEST {
                 parsed.replacement_test = args.peek().and_then(|next| next.to_str()?.parse().ok());
                 if parsed.replacement_test.is_some() {
@@ -247,7 +249,13 @@ mod tests {
             parse(&["--demo", "cpu-hog"]).demo,
             Some(super::Story::CpuHog)
         );
-        assert_eq!(parse(&["--demo", "nothing"]), Args::default());
+        // Never this PC with the history of its user instead.
+        for words in [&["--demo", "nothing"][..], &["--demo"]] {
+            assert_eq!(parse(words).demo, Some(super::Story::Calm));
+        }
+        let pictured = parse(&["--demo", "--page", "processes"]);
+        assert_eq!(pictured.demo, Some(super::Story::Calm));
+        assert_eq!(pictured.page, Some(super::Page::Processes));
         assert_eq!(
             parse(&["--page", "processes"]).page,
             Some(super::Page::Processes)
