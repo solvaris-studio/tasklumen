@@ -354,9 +354,13 @@ impl Widget {
         }
         self.over = Some(tube);
         self.told = self.hint();
-        let (Some(place), Some(_)) = (self.places.borrow().get(tube).copied(), &self.told) else {
+        let (Some(mut place), Some(_)) = (self.places.borrow().get(tube).copied(), &self.told)
+        else {
             return;
         };
+        // At the tube, but beside the whole widget: above the tubes is the sentence.
+        place.origin.y = px(0.);
+        place.size.height = window.viewport_size().height;
         let this = cx.weak_entity();
         let hint = TooltipRequest::new(place, move |window, cx| {
             let told = this.upgrade().and_then(|this| this.read(cx).told.clone());

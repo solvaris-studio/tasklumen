@@ -3,7 +3,7 @@
 use super::{draw, every_scenario, run_until, sim};
 use crate::{Widget, WidgetSize, WidgetStarted};
 use gpui_kit::{
-    Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size,
+    Bounds, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -256,4 +256,39 @@ fn a_tube_without_a_name_has_a_hint(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(first, None, Modifiers::default());
     assert!(!hint(cx));
     assert!(view.read_with(cx, |view, _| view.told().is_none()));
+}
+
+/// Beside the widget, never on it: the medium one has a sentence above its tubes.
+#[gpui_kit::test]
+fn a_hint_leaves_the_widget_readable(cx: &mut TestAppContext) {
+    start(cx);
+    let source = sim(Story::CpuHog);
+    run_until(&source, 40);
+    for chosen in [WidgetSize::Small, WidgetSize::Medium] {
+        // In the lower corner of the screen, where it starts, and in the upper one.
+        for is_low in [true, false] {
+            let (_, cx, _) = open(source.clone(), chosen, cx);
+            let widget = cx.update(|window, _| window.viewport_size());
+            let above = if is_low { px(900.) } else { px(8.) };
+            let screen = size(px(1600.), px(908.) + widget.height);
+            let corner = point(widget.width - px(1592.), -above);
+            cx.update(|window, _| {
+                window.simulate_popup_room(Some(Bounds::new(corner, screen)));
+            });
+            draw(cx);
+            let tube = cx.debug_bounds("widget-tube-1").unwrap().center();
+            cx.simulate_mouse_move(tube, None, Modifiers::default());
+            cx.executor().advance_clock(Duration::from_millis(600));
+            draw(cx);
+            cx.executor().advance_clock(Duration::from_millis(600));
+            draw(cx);
+            let hint = cx.debug_bounds("widget-hint").unwrap();
+            if is_low {
+                assert!(hint.bottom() <= px(0.), "{chosen:?}: {hint:?}");
+            } else {
+                assert!(hint.top() >= widget.height, "{chosen:?}: {hint:?}");
+            }
+            cx.update(|window, _| window.remove_window());
+        }
+    }
 }
