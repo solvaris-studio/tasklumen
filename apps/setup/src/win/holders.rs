@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use tasklumen_ipc::win::error::{Context, Result};
+use tasklumen_ipc::win::handle::Com;
 use tasklumen_ipc::win::wide::{Wide, from_units};
 use windows::Win32::Foundation::ERROR_MORE_DATA;
 use windows::Win32::System::RestartManager::{
@@ -35,6 +36,9 @@ impl Drop for Session {
 
 fn find(path: &Path) -> Result<Vec<String>> {
     let what = "ask who has a file open";
+    // Windows uses the shell for the answer, but does not keep COM for that. If another thread were
+    // the last one to leave COM meanwhile, the libraries that run here would be unloaded.
+    let _com = Com::new()?;
     let path = Wide::new(path)?;
     let mut number = 0;
     // Windows writes the name of the session here. Nobody else needs it.

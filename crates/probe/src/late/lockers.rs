@@ -1,7 +1,7 @@
 //! The Restart Manager, which installers ask for the programs that use a file.
 
 use super::Function;
-use crate::win::{OrWhy, RestartSession, text, wide};
+use crate::win::{Apartment, OrWhy, RestartSession, text, wide};
 use std::ptr::null;
 use tasklumen_core::model::{ProcId, Why};
 use windows::{
@@ -48,6 +48,10 @@ pub(crate) fn users_of(path: &str) -> Result<Vec<User>, Why> {
     static LIST: Function<List> = unsafe { Function::new(LIBRARY, c"RmGetList") };
     let (start, register, list) = (START.get()?, REGISTER.get()?, LIST.get()?);
 
+    // Windows uses the shell for the answer, but does not keep COM for that. If another thread were
+    // the last one to leave COM meanwhile, the libraries that run here would be unloaded. An error
+    // means that this thread has COM of another kind, which keeps them as well.
+    let _com = Apartment::enter();
     let mut session = 0;
     let mut key = [0_u16; CCH_RM_SESSION_KEY as usize + 1];
     // SAFETY: Windows writes one number, and a key for which there is room with its zero.
