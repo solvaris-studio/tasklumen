@@ -3,12 +3,13 @@
 use super::{draw, every_scenario, run_until, sim};
 use crate::{Widget, WidgetSize, WidgetStarted};
 use gpui_kit::{
-    Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size,
+    Bounds, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size,
 };
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 use tasklumen_core::{
     model::ProbeSource as _,
@@ -191,4 +192,103 @@ fn it_is_drawn_again_only_if_it_looks_different(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(drawn.get(), 1);
     assert!(source.latest().is_some());
+}
+
+/// The tubes of the small and the medium one have no names. The large one has them.
+#[gpui_kit::test]
+fn a_tube_without_a_name_has_a_hint(cx: &mut TestAppContext) {
+    const WAITS: Duration = Duration::from_millis(600);
+    start(cx);
+    let source = sim(Story::CpuHog);
+    run_until(&source, 40);
+    let hint = |cx: &mut VisualTestContext| {
+        draw(cx);
+        cx.executor().advance_clock(WAITS);
+        draw(cx);
+        cx.debug_bounds("widget-hint").is_some()
+    };
+    for chosen in [WidgetSize::Small, WidgetSize::Medium] {
+        let (view, cx, _) = open(source.clone(), chosen, cx);
+        let at = |tube: &'static str, cx: &mut VisualTestContext| {
+            let tube = cx.debug_bounds(tube).unwrap();
+            // The thin tube has room around it.
+            point(tube.left() + px(1.), tube.center().y)
+        };
+        let told = |cx: &mut VisualTestContext| {
+            view.read_with(cx, |view, _| view.told().map(str::to_owned))
+        };
+        assert!(!hint(cx));
+        let first = at("widget-tube-0", cx);
+        cx.simulate_mouse_move(first, None, Modifiers::default());
+        draw(cx);
+        assert!(cx.debug_bounds("widget-hint").is_none(), "not at once");
+        assert!(hint(cx), "{chosen:?}");
+        let words = told(cx).unwrap();
+        assert!(
+            words.starts_with("Processor ") && words.ends_with('%'),
+            "{words}"
+        );
+
+        // To the next one at once, and the numbers stay those of now.
+        let second = at("widget-tube-1", cx);
+        cx.simulate_mouse_move(second, None, Modifiers::default());
+        draw(cx);
+        assert!(cx.debug_bounds("widget-hint").is_some());
+        assert!(told(cx).unwrap().starts_with("Memory "), "{chosen:?}");
+
+        // Beside the tubes there is none. It keeps its words until it is gone.
+        cx.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::default());
+        view.update(cx, |view, cx| view.look(cx));
+        assert!(told(cx).unwrap().starts_with("Memory "));
+        assert!(!hint(cx));
+
+        // A press takes it away at once.
+        cx.simulate_mouse_move(first, None, Modifiers::default());
+        assert!(hint(cx));
+        cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::default());
+        draw(cx);
+        assert!(cx.debug_bounds("widget-hint").is_none());
+        cx.update(|window, _| window.remove_window());
+    }
+    let (view, cx, _) = open(source, WidgetSize::Large, cx);
+    let tubes = cx.debug_bounds("widget-tubes").unwrap();
+    let first = point(tubes.left() + px(3.), tubes.center().y);
+    cx.simulate_mouse_move(first, None, Modifiers::default());
+    assert!(!hint(cx));
+    assert!(view.read_with(cx, |view, _| view.told().is_none()));
+}
+
+/// Beside the widget, never on it: the medium one has a sentence above its tubes.
+#[gpui_kit::test]
+fn a_hint_leaves_the_widget_readable(cx: &mut TestAppContext) {
+    start(cx);
+    let source = sim(Story::CpuHog);
+    run_until(&source, 40);
+    for chosen in [WidgetSize::Small, WidgetSize::Medium] {
+        // In the lower corner of the screen, where it starts, and in the upper one.
+        for is_low in [true, false] {
+            let (_, cx, _) = open(source.clone(), chosen, cx);
+            let widget = cx.update(|window, _| window.viewport_size());
+            let above = if is_low { px(900.) } else { px(8.) };
+            let screen = size(px(1600.), px(908.) + widget.height);
+            let corner = point(widget.width - px(1592.), -above);
+            cx.update(|window, _| {
+                window.simulate_popup_room(Some(Bounds::new(corner, screen)));
+            });
+            draw(cx);
+            let tube = cx.debug_bounds("widget-tube-1").unwrap().center();
+            cx.simulate_mouse_move(tube, None, Modifiers::default());
+            cx.executor().advance_clock(Duration::from_millis(600));
+            draw(cx);
+            cx.executor().advance_clock(Duration::from_millis(600));
+            draw(cx);
+            let hint = cx.debug_bounds("widget-hint").unwrap();
+            if is_low {
+                assert!(hint.bottom() <= px(0.), "{chosen:?}: {hint:?}");
+            } else {
+                assert!(hint.top() >= widget.height, "{chosen:?}: {hint:?}");
+            }
+            cx.update(|window, _| window.remove_window());
+        }
+    }
 }
