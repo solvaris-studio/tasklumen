@@ -1,6 +1,7 @@
 //! The source of data for this PC.
 
 use crate::{
+    act,
     collect::{self, Entry, windows},
     device,
     facts::facts,
@@ -14,11 +15,34 @@ use std::{io, sync::Arc};
 use tasklumen_core::{
     history::UserMark,
     model::{
-        Answer, Consumer, Demand, ProbeSource, Query, RequestId, ServiceLink, Snapshot, Speed,
-        Statics, Surface,
+        Actions, Answer, Consumer, Demand, ProbeSource, ProcId, Query, Refused, RequestId,
+        ServiceLink, Snapshot, Speed, Statics, Surface,
         raw::{RawExtra, RawTick, Reading},
     },
 };
+
+/// The commands of the window on this PC. What the user did with the sentence goes to the sampler.
+impl Actions for LiveProbe {
+    fn ask_to_close(&self, ids: &[ProcId]) -> Result<(), Refused> {
+        act::ask_to_close(ids)
+    }
+
+    fn end(&self, id: ProcId) -> Result<(), Refused> {
+        act::end(id)
+    }
+
+    fn efficiency(&self, id: ProcId, on: bool) -> Result<(), Refused> {
+        act::efficiency(id, on)
+    }
+
+    fn show_file(&self, path: &str) -> Result<(), Refused> {
+        act::show_file(path)
+    }
+
+    fn user_marked(&self, what: UserMark) {
+        self.shared.mark(self.shared.clock.now(), what);
+    }
+}
 
 /// Reads this PC until it is dropped.
 #[derive(Debug)]
@@ -85,11 +109,6 @@ impl LiveProbe {
 
     pub fn set_update_speed(&self, speed: Speed) {
         self.shared.wish(|wishes| wishes.speed = speed);
-    }
-
-    /// The user did something with the sentence on the screen.
-    pub fn user_marked(&self, what: UserMark) {
-        self.shared.mark(self.shared.clock.now(), what);
     }
 
     /// What the optional service has to measure now. Ask again after each wake-up of

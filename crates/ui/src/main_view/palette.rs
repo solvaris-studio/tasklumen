@@ -174,7 +174,7 @@ impl MainView {
     }
 
     /// Opens Processes with the app selected and in view. A filter that hides it is cleared.
-    fn show_app(
+    pub(super) fn show_app(
         &mut self,
         id: tasklumen_core::model::GroupId,
         window: &mut Window,

@@ -4,17 +4,20 @@
 
 use super::{MainView, lit_paragraph, on, pages::list_width, paragraph, title_bar};
 use crate::{
-    now::{self, Block, Chart},
+    now::{self, Block, Button, Chart, Said},
+    processes::{self, Measure},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, Font, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, TextRun, Window,
+    AnyElement, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
+    ParentElement as _, ScrollStrategy, StatefulInteractiveElement as _, Styled as _, TextRun,
+    Window,
     component::{h_flex, tooltip::Tooltip, v_flex},
     div, font, px,
 };
-use tasklumen_core::model::Snapshot;
-use tasklumen_core::rules::VerdictState;
+use tasklumen_core::history::UserMark;
+use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, Refused, RowRef, Snapshot};
+use tasklumen_core::rules::{ActionId, VerdictState};
 use tasklumen_i18n::{Sentence, Span, Value};
 
 /// The margins of the page at both sides.
@@ -243,7 +246,11 @@ impl MainView {
         let calm = verdict.state == VerdictState::Calm;
         let outlined = now::outlined(&verdict);
         let sentence = now::sentence(snapshot, &self.texts);
-        let block = now::block(snapshot, &self.texts);
+        let mut block = now::block(snapshot, &self.texts);
+        if let Some(said) = &self.said {
+            said.put_into(&mut block, snapshot, &self.texts);
+        }
+        let links = now::links(snapshot);
         let space = Space::of(window);
         let line = |role: TypeRole| f32::from(role.line);
 
@@ -414,13 +421,23 @@ impl MainView {
                         .font_weight(words.weight)
                         .text_size(words.size)
                         .line_height(words.line)
-                        .children(sentence.paragraphs.iter().map(|spans| {
-                            div().w_full().child(lit_paragraph(
-                                spans,
-                                words.strong,
-                                palette.rule_strong,
-                                light,
-                            ))
+                        .children(sentence.paragraphs.iter().enumerate().map(|(at, spans)| {
+                            let (ranges, actions) = clicks(spans, links);
+                            let spans =
+                                lit_paragraph(spans, words.strong, palette.rule_strong, light);
+                            let view = cx.weak_entity();
+                            let id = format!("now-sentence-{at}");
+                            div().w_full().debug_selector(|| id).child(
+                                InteractiveText::new(("now-sentence", at), spans).on_click(
+                                    ranges,
+                                    move |which, window, cx| {
+                                        // The window can be gone, and then there is nothing to open.
+                                        let _ = view.update(cx, |this, cx| {
+                                            this.carry_out_now(actions[which], None, window, cx);
+                                        });
+                                    },
+                                ),
+                            )
                         })),
                 )
                 .child(
@@ -430,7 +447,9 @@ impl MainView {
                         .mt(px(space.gap))
                         .gap(px(space.beside()))
                         .child(
-                            self.block_of_words(&block, calm, space, beside, shape, palette, lead),
+                            self.block_of_words(
+                                &block, calm, space, beside, shape, palette, lead, cx,
+                            ),
                         )
                         .children(chart.map(|(chart, least)| {
                             let picture = picture(chart, plot, least, room, outlined, palette);
@@ -447,6 +466,76 @@ impl MainView {
                 .children(also)
                 .child(strip),
         )
+    }
+
+    /// Carries out a button, a link or a word of the page. `app` is the one that the label named.
+    pub(super) fn carry_out_now(
+        &mut self,
+        action: ActionId,
+        app: Option<GroupId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match action {
+            ActionId::AskToClose | ActionId::AskToReopen => self.ask_from_now(app),
+            ActionId::OpenPage(to) => self.open_at(to, window, cx),
+            ActionId::OpenSettings(link) => cx.open_url(link.uri()),
+            ActionId::CoolingHelp => self.said = Some(Said::CoolingTips),
+            ActionId::StillSlow => self.actions.user_marked(UserMark::StillSlow),
+            // They are not shown: `now::block`.
+            ActionId::RecordMinute | ActionId::AboutService => {}
+        }
+        cx.notify();
+    }
+
+    /// Asks this app to close. The page stays, and says under the button what came of it.
+    fn ask_from_now(&mut self, app: Option<GroupId>) {
+        let snapshot = self.source.latest();
+        let target = |app| processes::target(snapshot.as_deref(), RowRef::App(app), &self.texts);
+        // Without the app there is nothing to ask. The next sentence is about something else.
+        let Some((app, target)) = app.and_then(|app| Some((app, target(app)?))) else {
+            return;
+        };
+        // The same limit as on Processes: not a part of Windows, and not what has no window.
+        if !target.closable {
+            self.said = Some(Said::NotAsked(app));
+            return;
+        }
+        self.said = Some(match self.actions.ask_to_close(&target.ids) {
+            Ok(()) | Err(Refused::Ended) => Said::Asked {
+                app,
+                name: target.name,
+                ids: target.ids,
+            },
+            Err(_) => Said::NotAsked(app),
+        });
+    }
+
+    /// Opens a page where the finding is: sorted by what it is about, or with its app selected.
+    fn open_at(&mut self, to: PageRef, window: &mut Window, cx: &mut Context<Self>) {
+        match (to.page, to.select) {
+            // The map is a part of the page of the memory.
+            (Page::MemoryMap, _) => {
+                self.open_page(Page::Performance(PerfView::Memory), window, cx);
+            }
+            (Page::Processes, Some(RowRef::App(app))) => self.show_app(app, window, cx),
+            (Page::Details, Some(RowRef::Process(id))) => self.show_process(id, window, cx),
+            (Page::Processes, _) => {
+                if !self.table.filter.is_empty() {
+                    self.search
+                        .update(cx, |search, cx| search.clean(window, cx));
+                    self.filter(String::new(), cx);
+                }
+                let mut measures = Measure::ALL.into_iter();
+                if let Some(by) = measures.find(|one| Some(one.column()) == to.sort) {
+                    self.table.sort = Some(by);
+                }
+                self.open_page(Page::Processes, window, cx);
+                self.select(None);
+                self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            }
+            (page, _) => self.open_page(page, window, cx),
+        }
     }
 
     /// How high the block of words is in this shape. It counts what [`Self::block_of_words`] draws.
@@ -508,6 +597,7 @@ impl MainView {
         shape: Shape,
         palette: &Palette,
         lead: TypeRole,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
@@ -587,7 +677,7 @@ impl MainView {
                 );
         }
         if let Some(button) = &block.button {
-            let settings = button.settings();
+            let Button { action, app, .. } = *button;
             let face = if button.outlined {
                 div()
                     .border_1()
@@ -610,12 +700,12 @@ impl MainView {
                     .text_size(body.size)
                     .font_weight(body.strong)
                     .cursor_pointer()
-                    // The other buttons lead to pages, which come with the window around the pages.
-                    .on_click(move |_, _, cx| {
-                        if let Some(link) = settings {
-                            cx.open_url(link.uri());
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if action != ActionId::StillSlow {
+                            this.actions.user_marked(UserMark::ActionUsed);
                         }
-                    })
+                        this.carry_out_now(action, app, window, cx);
+                    }))
                     .child(div().min_w_0().truncate().child(button.label.clone())),
             );
         }
@@ -628,18 +718,48 @@ impl MainView {
             );
         }
         if let Some(second) = block.second.as_ref().filter(|_| shape.link) {
+            let Button { action, app, .. } = *second;
             words = words.child(
                 text(body)
+                    .id("now-link")
+                    .debug_selector(|| "now-link".to_owned())
+                    .cursor_pointer()
+                    .hover(|style| style.text_color(palette.ink).underline())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.carry_out_now(action, app, window, cx);
+                    }))
                     .mt(px(gaps.link))
                     .h(px(32.))
                     .flex()
                     .items_center()
                     .text_color(palette.ink_2)
-                    .child(second.clone()),
+                    .child(second.label.clone()),
             );
         }
         words
     }
+}
+
+/// The words of a paragraph that lead somewhere, and where: the name of the app to the app, the word
+/// for the resource to its page (`system.md` 9).
+fn clicks(
+    spans: &[Span],
+    (app, resource): (Option<ActionId>, Option<ActionId>),
+) -> (Vec<std::ops::Range<usize>>, Vec<ActionId>) {
+    let mut end = 0;
+    let found = spans.iter().filter_map(|span| {
+        let start = end;
+        end += span.text.len();
+        let action = if span.app {
+            app
+        } else if span.res {
+            resource
+        } else {
+            None
+        };
+        action.map(|action| (start..end, action))
+    });
+    found.unzip()
 }
 
 /// The distances above the parts of the block of words (`system.md` 7.4).
