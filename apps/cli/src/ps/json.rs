@@ -31,6 +31,7 @@ fn entry(line: &Line, is_process: bool) -> Json {
     entry.insert("name".into(), clean(&line.name).into());
     if is_process {
         entry.insert("pid".into(), json!(line.pids.first()));
+        entry.insert("parent".into(), json!(line.parent));
     } else {
         entry.insert("pids".into(), json!(line.pids));
     }

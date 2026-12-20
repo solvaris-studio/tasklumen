@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `tl ps --tree` shows each process below the one that started it, and the branch that uses the most first.
+  With `--json` each process now has the PID of its `parent`.
+
 ## [0.1.0-beta.5] - 2026-12-20
 
 The fifth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
