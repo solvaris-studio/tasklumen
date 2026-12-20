@@ -21,6 +21,9 @@ All notable changes are listed here. The format follows
 
 - On Startup apps, Users and App history the rows moved closer together when the list was longer than the
   window. Now they keep their height and the list scrolls.
+- Removing Tasklumen in Settings > Apps opened its window and waited until somebody closed it. Now it asks
+  whether your settings and the history should be deleted too, and goes on. In the versions before this
+  one, close the window that opens.
 
 ## [0.1.0-beta.3] - 2026-12-20
 

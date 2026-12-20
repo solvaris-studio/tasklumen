@@ -3,7 +3,7 @@
 # the PC, so it runs only on the throwaway machines of GitHub, as administrator.
 #
 # The per-user copy is installed and checked too. Its uninstall belongs to `tasklumen.exe
-# --uninstall`, which the app does not have yet, so this script removes that copy by hand.
+# --uninstall`, which does not remove the copy itself yet, so this script does that by hand.
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [int] $TimeoutSeconds = 180

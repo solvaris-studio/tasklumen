@@ -22,6 +22,8 @@ mod settings;
 mod startup;
 #[cfg(windows)]
 mod tray;
+#[cfg(windows)]
+mod uninstall;
 
 #[cfg(windows)]
 fn main() {

@@ -2,6 +2,7 @@ use crate::{
     history, instance, main_window,
     marks::{self, Mark},
     startup::{self, Ending},
+    uninstall,
 };
 use std::future::Ready;
 use std::sync::Arc;
@@ -43,6 +44,10 @@ pub(crate) struct Args {
     pub(crate) ready: Option<Nonce>,
     /// `--tray`: only the icon in the tray, without a window. A second start with it does nothing.
     pub(crate) tray: bool,
+    /// `--uninstall`: ask about settings and history, and end. Setup waits for it.
+    pub(crate) uninstall: bool,
+    /// `--silent`: with `--uninstall`, ask nothing and delete nothing.
+    pub(crate) silent: bool,
 }
 
 /// Where the window gets its data.
@@ -97,6 +102,10 @@ impl Args {
                 parsed.page_bench = true;
             } else if word == arg::TRAY {
                 parsed.tray = true;
+            } else if word == arg::UNINSTALL {
+                parsed.uninstall = true;
+            } else if word == arg::SILENT {
+                parsed.silent = true;
             } else if word == PAGE {
                 if let Some(page) = args.peek().and_then(|next| page(next.to_str()?)) {
                     parsed.page = Some(page);
@@ -137,6 +146,9 @@ pub(crate) fn run() {
     let args = Args::parse(std::env::args_os().skip(1));
     if args.self_check {
         return;
+    }
+    if args.uninstall {
+        startup::end_process(uninstall::run(!args.silent));
     }
     if let Some(nonce) = args.replacement_test {
         // The launcher ends its own test well within this.

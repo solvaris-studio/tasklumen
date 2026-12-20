@@ -106,4 +106,4 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("space", Confirm, Some(MENU)),
     ]);
 }
-pub use tasklumen_i18n::Texts;
+pub use tasklumen_i18n::{Texts, Value};
