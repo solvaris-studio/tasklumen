@@ -646,8 +646,6 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Option<gpui_kit::AnyElement> {
         let target = self.question.clone()?;
-        let tokens = Tokens::get();
-        let (title, body) = (tokens.role("title"), tokens.role("body"));
         let texts = &self.texts;
         let app = || tasklumen_i18n::Value::Text(target.name.clone());
         let word = |id: &str| texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
@@ -701,36 +699,54 @@ impl MainView {
         } else {
             buttons.child(cancel).child(finish)
         };
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .key_context(super::QUESTION)
-                .track_focus(&self.question_focus)
-                .on_action(cx.listener(Self::confirm))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(gpui_kit::hsla(0., 0., 0., 0.35))
-                .child(
-                    v_flex()
-                        .w(px(440.))
-                        .p(px(24.))
-                        .rounded(px(8.))
-                        .bg(palette.raise)
-                        .border_1()
-                        .border_color(palette.rule_strong)
-                        .child(text(title).child(heading))
-                        .child(
-                            text(body)
-                                .pt(px(8.))
-                                .text_color(palette.ink_2)
-                                .child(reason),
-                        )
-                        .child(buttons),
-                )
-                .into_any_element(),
-        )
+        Some(self.question_card(heading, reason, buttons, palette, cx))
+    }
+
+    /// A question is open, which has to be answered first.
+    pub(super) fn asks(&self) -> bool {
+        self.question.is_some() || self.history_ask.is_some() || self.stay_ask
+    }
+
+    /// The card of every question, over what it lies on: one sentence, one reason, its buttons.
+    pub(super) fn question_card(
+        &self,
+        title: String,
+        reason: String,
+        buttons: gpui_kit::Div,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let tokens = Tokens::get();
+        div()
+            .absolute()
+            .inset_0()
+            // What lies under it cannot be clicked.
+            .occlude()
+            .key_context(super::QUESTION)
+            .track_focus(&self.question_focus)
+            .on_action(cx.listener(Self::confirm))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui_kit::hsla(0., 0., 0., 0.35))
+            .child(
+                v_flex()
+                    .w(px(440.))
+                    .p(px(24.))
+                    .rounded(px(8.))
+                    .bg(palette.raise)
+                    .border_1()
+                    .border_color(palette.rule_strong)
+                    .child(text(tokens.role("title")).child(title))
+                    .child(
+                        text(tokens.role("body"))
+                            .pt(px(8.))
+                            .text_color(palette.ink_2)
+                            .child(reason),
+                    )
+                    .child(buttons),
+            )
+            .into_any_element()
     }
 
     pub(super) fn ask_to_close(&mut self, target: &processes::Target) {

@@ -11,6 +11,11 @@ All notable changes are listed here. The format follows
 - The switches on Startup apps work for what you added yourself: the entries of your own account and of
   your own Startup folder. A click, or the space bar on the selected row, switches one at once, and the
   next one turns it back. For the others a tooltip says where they are switched.
+- An icon in the tray. It shows how busy the processor is, and lights up when Tasklumen is sure what
+  slows the PC down; the sentence is its tooltip. The first time you close the window, Tasklumen asks
+  whether it should stay there, and Settings changes it. A click on the icon, or Ctrl+Alt+Esc on every
+  screen, opens the window again. Its menu also opens Windows Task Manager and quits, even if the window
+  hangs. While Tasklumen stays in the tray, the history goes on.
 
 ### Fixed
 

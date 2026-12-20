@@ -25,7 +25,7 @@ yet, and `apps/cli` is still nearly empty.
 | `crates/i18n` (*planned*) | translations, numbers, right-to-left text | I/O |
 | `crates/ipc` | messages between the app, the service and the helpers; the one app of a user | views |
 | `crates/update` (*planned*) | signed updates | views |
-| `apps/tasklumen` | the app: the window; tray and widget (*planned*) | |
+| `apps/tasklumen` | the app: the window and the icon in the tray; widget (*planned*) | |
 | `apps/cli` (*planned*) | the `tl` command | |
 | `apps/service`, `apps/launcher`, `apps/elevate` | the parts with administrator rights, installed only on request | |
 | `apps/setup` | installs, updates and removes | |
@@ -59,6 +59,13 @@ begins from scratch.
 **One app per user.** A second start hands its request to the running app over a pipe and ends: the
 window comes to the front with the page that was asked for. If the running app does not answer in 2 s,
 the user gets Windows Task Manager, and nothing ends the app that hangs.
+
+**The icon in the tray has a thread of its own,** with a hidden window, so that its menu works also while
+the thread of the window hangs. It reads nothing itself: every 2 s it looks at the newest snapshot. When
+the window closes and the user wants Tasklumen to stay, the window is gone with all its pages, and the
+probe reads at the slower pace for nobody watching; the next one is made from scratch, and is watched
+like a start: if it does not come, Windows Task Manager opens. A program with neither a window nor an
+icon ends after a minute.
 
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes

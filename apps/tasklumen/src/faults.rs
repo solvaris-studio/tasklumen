@@ -18,6 +18,16 @@ pub(crate) fn instance() -> Option<String> {
     std::env::var("TASKLUMEN_INSTANCE").ok()
 }
 
+/// Whether a test wants the icon in the tray, from the variable `TASKLUMEN_TRAY`.
+pub(crate) fn tray() -> bool {
+    std::env::var_os("TASKLUMEN_TRAY").is_some()
+}
+
+/// Whether the taskbar takes no icon: `TASKLUMEN_TRAY` is `refused`.
+pub(crate) fn no_icon() -> bool {
+    std::env::var_os("TASKLUMEN_TRAY").is_some_and(|value| value == "refused")
+}
+
 /// The folder for the files of the user from the variable `TASKLUMEN_DATA`, so that a test never
 /// writes into the history of the user.
 pub(crate) fn data() -> Option<std::path::PathBuf> {

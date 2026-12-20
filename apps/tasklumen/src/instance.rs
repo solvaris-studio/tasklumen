@@ -5,7 +5,6 @@
 use crate::{app::Args, startup};
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -43,6 +42,10 @@ pub(crate) fn claim_or_hand_over(args: &Args) -> Option<Instance> {
             Ok(None) => {}
             Err(error) => {
                 eprintln!("This start cannot be the one Tasklumen: {error}");
+                // Nobody asked for a window, and there may be an icon already.
+                if args.tray {
+                    startup::end_process(exit::OK);
+                }
                 return None;
             }
         }
@@ -129,17 +132,10 @@ fn serve(pending: Pending, source: Arc<dyn ProbeSource>) {
     } = pending;
     let answer = move |request| match request {
         AppRequest::Show { page, ready } => show(&window, page, ready),
-        AppRequest::Status => {
-            let surface = if VISIBLE.load(Ordering::Relaxed) {
-                Surface::Visible
-            } else {
-                Surface::Minimized
-            };
-            Some(AppReply::Status(status(
-                source.latest().as_deref(),
-                surface,
-            )))
-        }
+        AppRequest::Status => Some(AppReply::Status(status(
+            source.latest().as_deref(),
+            *SURFACE.lock(),
+        ))),
         // `tl why` is not built yet. It will get the verdict here.
         AppRequest::Why => None,
     };
@@ -159,6 +155,17 @@ pub(crate) struct Show {
 }
 
 impl Show {
+    /// A request, and where its answer comes. There is none if the thread of the window hangs.
+    pub(crate) fn new(page: Option<Page>, ready: Option<Nonce>) -> (Self, mpsc::Receiver<()>) {
+        let (accepted, answer) = mpsc::sync_channel(1);
+        let request = Self {
+            page,
+            ready,
+            accepted,
+        };
+        (request, answer)
+    }
+
     /// Answers `Shown`, before the window comes to the front. False: the asker has given up
     /// meanwhile, opened Windows Task Manager, and wants nothing more.
     pub(crate) fn accept(&self) -> bool {
@@ -171,13 +178,8 @@ fn show(
     page: Option<wire::PageRef>,
     ready: Option<Nonce>,
 ) -> Option<AppReply> {
-    let (accepted, answer) = mpsc::sync_channel(1);
-    let request = Show {
-        // The order and the row are not known yet: the page opens as it is.
-        page: page.map(|page| from_wire(page.page)),
-        ready,
-        accepted,
-    };
+    // The order and the row are not known yet: the page opens as it is.
+    let (request, answer) = Show::new(page.map(|page| from_wire(page.page)), ready);
     window.try_send(request).ok()?;
     answer.recv_timeout(ACCEPT).ok()?;
     Some(AppReply::Shown)
@@ -190,11 +192,16 @@ pub(crate) fn tell(ready: Nonce) {
     }
 }
 
-/// Whether the window is on the screen, for [`AppRequest::Status`].
-static VISIBLE: AtomicBool = AtomicBool::new(true);
+/// What there is of the window, for [`AppRequest::Status`] and for the icon in the tray.
+static SURFACE: Mutex<Surface> = Mutex::new(Surface::Visible);
 
-pub(crate) fn set_visible(visible: bool) {
-    VISIBLE.store(visible, Ordering::Relaxed);
+pub(crate) fn set_surface(surface: Surface) {
+    *SURFACE.lock() = surface;
+}
+
+/// Whether a window is open or opens, also a minimized one.
+pub(crate) fn has_window() -> bool {
+    *SURFACE.lock() != Surface::Hidden
 }
 
 /// What setup asks before it gives up the version before (`contracts.md` C50).

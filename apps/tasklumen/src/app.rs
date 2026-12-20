@@ -41,8 +41,7 @@ pub(crate) struct Args {
     /// `--ready <nonce>`: the launcher waits for this event, which is set once the start is
     /// settled.
     pub(crate) ready: Option<Nonce>,
-    /// `--tray`: only the icon in the tray. There is no icon yet, so this only keeps a second start
-    /// from showing the window of the first one.
+    /// `--tray`: only the icon in the tray, without a window. A second start with it does nothing.
     pub(crate) tray: bool,
 }
 
@@ -149,11 +148,14 @@ pub(crate) fn run() {
     // it may wait 5 seconds for the window of the first one and opens Windows Task Manager itself
     // if that does not come.
     let instance = instance::claim_or_hand_over(&args);
-    startup::watch(if args.startup_bench || args.page_bench {
-        || eprintln!("This is where Windows Task Manager would open.")
-    } else {
-        startup::open_windows_task_manager
-    });
+    // Nobody waits for a window that nobody asked for.
+    if !main_window::only_tray(&args) {
+        startup::watch(if args.startup_bench || args.page_bench {
+            || eprintln!("This is where Windows Task Manager would open.")
+        } else {
+            startup::open_windows_task_manager
+        });
+    }
     let probe = match args.demo {
         Some(story) => Source::Demo(demo(story)),
         // Its first snapshot is taken while the window opens (`contracts.md` 5.1, step 5).
@@ -176,7 +178,8 @@ pub(crate) fn run() {
     // can be handled. The default start panics.
     let app = gpui_kit::application()
         .with_assets(tasklumen_ui::Assets)
-        .with_quit_mode(QuitMode::LastWindowClosed)
+        // Tasklumen can go on in the tray: `main_window` decides when the last window closes.
+        .with_quit_mode(QuitMode::Explicit)
         .with_windowing(WindowingRequest::Headless);
     marks::reached(Mark::Platform);
     app.run(move |cx| {
@@ -187,7 +190,7 @@ pub(crate) fn run() {
         cx.on_app_quit(|_| -> Ready<()> { startup::end(exit::OK, Ending::User) })
             .detach();
         cx.spawn(async move |cx| {
-            if let Err(error) = main_window::open(args, probe, instance, cx).await {
+            if let Err(error) = main_window::start(args, probe, instance, cx).await {
                 eprintln!("The window could not be opened: {error:#}");
                 startup::fail();
             }

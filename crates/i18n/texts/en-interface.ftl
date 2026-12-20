@@ -421,6 +421,26 @@ ask-turn-off-text = { $days ->
 }
 ask-turn-off-button = Turn off
 
+## Settings, the group Tray, and the question at the first close of the window (contracts.md 12.6).
+
+settings-tray = Tray
+settings-stay = Stay in the tray when the window closes
+settings-stay-text = The icon shows how busy the processor is, and lights up when Tasklumen finds what slows the PC down.
+settings-stay-on = The icon shows how busy the processor is, and lights up when Tasklumen finds what slows the PC down. Ctrl+Alt+Esc opens the window.
+settings-stay-taken = The icon shows how busy the processor is, and lights up when Tasklumen finds what slows the PC down. Another program uses Ctrl+Alt+Esc, so only a click on the icon opens the window.
+ask-stay = Keep Tasklumen in the tray?
+ask-stay-text = Its icon shows how busy the processor is, and lights up when Tasklumen finds what slows the PC down. A click on it or Ctrl+Alt+Esc opens this window again. You can change this in Settings.
+ask-stay-text-taken = Its icon shows how busy the processor is, and lights up when Tasklumen finds what slows the PC down. A click on it opens this window again. You can change this in Settings.
+ask-stay-button = Keep in the tray
+ask-stay-quit = Quit
+
+## The menu of the icon in the tray, and what it says when no window opens.
+
+tray-open = Open Tasklumen
+tray-windows = Open Windows Task Manager
+tray-quit = Quit
+tray-no-window = The window could not be opened. Windows Task Manager opens instead.
+
 ## App history (system-pages.md 2.1): what each app used over whole days. "Approximate" is part of the label, because the time is added up from samples.
 
 history-today = Today

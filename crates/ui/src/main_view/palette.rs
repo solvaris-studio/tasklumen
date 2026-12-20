@@ -37,7 +37,7 @@ impl MainView {
         if self.close_palette(window, cx) {
             return;
         }
-        if self.question.is_some() || self.history_ask.is_some() {
+        if self.asks() {
             return;
         }
         let _ = self.close_menu(window, cx);
