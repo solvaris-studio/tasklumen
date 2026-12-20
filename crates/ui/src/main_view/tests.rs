@@ -945,4 +945,68 @@ fn ctrl_k_finds_an_app_shows_it_and_asks_before_it_ends(cx: &mut TestAppContext)
     assert!(cx.update(|_, cx| view.read(cx).palette.is_some()));
 }
 
+#[gpui_kit::test]
+fn in_a_narrow_window_the_list_of_pages_is_a_rail(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let source = sim(Story::Calm);
+    run_until(&source, 5);
+    let (view, cx, _) = open(source, cx);
+    let wide = |cx: &mut VisualTestContext, width: f32| {
+        cx.simulate_resize(gpui_kit::size(gpui_kit::px(width), gpui_kit::px(480.)));
+        draw(cx);
+        cx.debug_bounds("nav-processes").unwrap()
+    };
+    assert_eq!(wide(cx, 1000.).size.width, gpui_kit::px(168.));
+    // A click works in both, and the page has the room that the words give up.
+    let entry = wide(cx, 720.);
+    assert_eq!(
+        entry.size,
+        gpui_kit::size(gpui_kit::px(40.), gpui_kit::px(40.))
+    );
+    cx.simulate_click(entry.center(), gpui_kit::Modifiers::default());
+    draw(cx);
+    view.read_with(cx, |view, _| assert_eq!(view.page, crate::Page::Processes));
+}
+
+#[gpui_kit::test]
+fn on_now_the_button_the_picture_and_the_readings_stand_in_every_window(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let sizes = [
+        (720., 480.),
+        (720., 900.),
+        (960., 540.),
+        (1120., 600.),
+        (1120., 760.),
+        (1600., 1000.),
+    ];
+    for story in Story::ALL {
+        let source = sim(*story);
+        run_until(&source, 40);
+        let (_, cx, _) = open(source, cx);
+        for (width, height) in sizes {
+            cx.simulate_resize(gpui_kit::size(gpui_kit::px(width), gpui_kit::px(height)));
+            draw(cx);
+            let strip = cx.debug_bounds("now-strip").unwrap();
+            let at = format!("{story:?} at {width} x {height}");
+            assert!(f32::from(strip.bottom()) <= height, "the readings, {at}");
+            // A finding has its button in every window, and its picture in a window of the usual size.
+            let finding = matches!(
+                story,
+                Story::CpuHog | Story::MemoryPressure | Story::DiskStorm
+            );
+            let parts = [("now-button", true), ("now-picture", height >= 600.)];
+            for (part, always) in parts {
+                let shown = cx.debug_bounds(part).is_some();
+                assert!(shown || !(finding && always), "no {part}, {at}");
+                if let Some(bounds) = cx.debug_bounds(part) {
+                    assert!(bounds.bottom() <= strip.top(), "{part}, {at}");
+                    assert!(f32::from(bounds.right()) <= width, "{part}, {at}");
+                }
+            }
+        }
+    }
+}
+
 mod find;

@@ -165,7 +165,8 @@ impl MainView {
         let offset = (self.utc_offset)();
         let group = settings::history(&state, now, offset, &self.copying, &self.texts);
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-        let width = (f32::from(window.viewport_size().width) - 184. - M - R).clamp(240., COLUMN);
+        let list = super::pages::list_width(window);
+        let width = (f32::from(window.viewport_size().width) - list - M - R).clamp(240., COLUMN);
 
         let keep = switch(group.on, palette).on_click(cx.listener(move |this, _, window, cx| {
             if this.history.state().keep {

@@ -20,8 +20,7 @@ use gpui_kit::{
 use std::rc::Rc;
 use tasklumen_core::model::Snapshot;
 
-/// The width of the list of pages, the end margin and a row (`system.md` 5.4, 10.5).
-const PAGES: f32 = 184.;
+/// The end margin and a row (`system.md` 5.4, 10.5).
 const R: f32 = 40.;
 const ROW: f32 = 32.;
 /// Between two columns of words.
@@ -101,7 +100,8 @@ impl MainView {
             }
             List::Rows { title, count, rows } => (title, Some(count), rows),
         };
-        let width = f32::from(window.viewport_size().width) - PAGES - M - R;
+        let width =
+            f32::from(window.viewport_size().width) - super::pages::list_width(window) - M - R;
         let columns = Columns::fit(width);
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
 

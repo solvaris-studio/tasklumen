@@ -22,7 +22,6 @@ use gpui_kit::{
 };
 use tasklumen_core::{history::Deletion, model::Page};
 
-const PAGES: f32 = 184.;
 const R: f32 = 40.;
 const ROW: f32 = 32.;
 /// The columns after the name at 1120.
@@ -117,7 +116,12 @@ impl MainView {
             &self.texts,
         );
         // The network goes first, then what was read and written. The processor time never goes.
-        let room = f32::from(window.viewport_size().width) - PAGES - M - R - NAME - CPU;
+        let room = f32::from(window.viewport_size().width)
+            - super::pages::list_width(window)
+            - M
+            - R
+            - NAME
+            - CPU;
         let io = room >= IO;
         let net = room >= IO + NET;
 

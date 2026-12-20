@@ -225,7 +225,7 @@ impl MainView {
 }
 
 /// How wide a line of text is in this role.
-fn measure(window: &Window, words: &str, role: TypeRole) -> f32 {
+pub(super) fn measure(window: &Window, words: &str, role: TypeRole) -> f32 {
     let text: SharedString = words.to_owned().into();
     let run = TextRun {
         len: text.len(),

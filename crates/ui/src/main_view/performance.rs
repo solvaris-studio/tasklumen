@@ -1,7 +1,7 @@
 //! The page Performance (`system.md` 11): the devices at the start, the sentence of the open one, its
 //! charts over the last minute, and what belongs to it.
 
-use super::{MainView, pages::M, paragraph};
+use super::{MainView, pages::M, paragraph, title_bar::measure};
 use crate::{
     performance::{self, Busy, Chart, Cores, Entry, Fact, Map},
     theme::{Palette, Tokens, TypeRole},
@@ -14,8 +14,6 @@ use gpui_kit::{
 };
 use tasklumen_core::model::{Page, PerfView, Section, Snapshot};
 
-/// The width of the list of pages at the start of the window.
-const PAGES: f32 = 184.;
 /// The list of devices: its start, width, and the least gap after it (`system.md` 11.1).
 const LIST_X: f32 = M - 12.;
 const LIST: f32 = 176.;
@@ -92,7 +90,7 @@ impl MainView {
         let (title, body) = (tokens.role("title"), tokens.role("body"));
         let statics = self.source.statics();
         let texts = &self.texts;
-        let layer = f32::from(window.viewport_size().width) - PAGES;
+        let layer = f32::from(window.viewport_size().width) - super::pages::list_width(window);
         let layout = Layout::of(layer);
 
         let entries = performance::entries(snapshot, &statics, texts);
@@ -131,15 +129,13 @@ impl MainView {
             .flex_none()
             .child(self.ranges(palette));
         for (at, chart) in charts.iter().enumerate() {
-            block = block.child(
-                chart_view(chart, layout, lit, palette, &self.texts).mt(px(if at == 0 {
-                    0.
-                } else {
-                    26.
-                })),
-            );
+            block =
+                block.child(
+                    chart_view(chart, layout, lit, palette, &self.texts, window)
+                        .mt(px(if at == 0 { 0. } else { 26. })),
+                );
         }
-        block = block.child(self.below(view, snapshot, layout, palette, cx));
+        block = block.child(self.below(view, snapshot, layout, palette, window, cx));
 
         div()
             .id("performance")
@@ -251,6 +247,7 @@ impl MainView {
         snapshot: Option<&Snapshot>,
         layout: Layout,
         palette: &Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let statics = self.source.statics();
@@ -273,7 +270,7 @@ impl MainView {
                 return v_flex()
                     .mt(px(32.))
                     .gap(px(32.))
-                    .children(map.map(|map| map_view(&map, layout.width, palette)))
+                    .children(map.map(|map| map_view(&map, layout.width, palette, window)))
                     .child(facts_view(&facts, layout.width, palette, true))
                     .into_any_element();
             }
@@ -417,6 +414,7 @@ fn chart_view(
     lit: bool,
     palette: &Palette,
     texts: &tasklumen_i18n::Texts,
+    window: &Window,
 ) -> gpui_kit::Div {
     let tokens = Tokens::get();
     let (small, scale, value) = (
@@ -654,25 +652,35 @@ fn chart_view(
         )
         .unwrap_or_default();
     let now = texts.text("now-now", &[]).unwrap_or_default();
-    chart_box.child(area).child(
-        h_flex()
-            .pt(px(4.))
-            .gap(px(12.))
-            .child(words(small).text_color(palette.ink_2).child(ago))
-            .child(
-                words(small)
-                    .flex_1()
-                    .text_center()
-                    .text_color(palette.ink_2)
-                    .child(chart.stat.clone().unwrap_or_default()),
-            )
-            .child(
-                words(small)
-                    .w(px(RULER))
-                    .font_weight(small.strong)
-                    .child(now),
-            ),
-    )
+    // Lowest, average and highest stand in the middle, or on a line of their own without room there.
+    let stat = chart.stat.clone().unwrap_or_default();
+    let room = layout.width - RULER - 24. - measure(window, &ago, small);
+    let (middle, under) = if measure(window, &stat, small) <= room {
+        (stat, None)
+    } else {
+        (String::new(), Some(stat))
+    };
+    let foot = h_flex()
+        .pt(px(4.))
+        .gap(px(12.))
+        .child(words(small).text_color(palette.ink_2).child(ago))
+        .child(
+            words(small)
+                .flex_1()
+                .text_center()
+                .text_color(palette.ink_2)
+                .child(middle),
+        )
+        .child(
+            words(small)
+                .w(px(RULER))
+                .font_weight(small.strong)
+                .child(now),
+        );
+    chart_box
+        .child(area)
+        .child(foot)
+        .children(under.map(|stat| words(small).text_color(palette.ink_2).child(stat)))
 }
 
 /// The cores: one pair of columns for each core, with the highest load of the minute above each.
@@ -846,7 +854,7 @@ fn facts_view(facts: &[Fact], width: f32, palette: &Palette, two: bool) -> AnyEl
 }
 
 /// The memory map: its width is the whole memory (`system.md` 11.4).
-fn map_view(map: &Map, width: f32, palette: &Palette) -> AnyElement {
+fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyElement {
     let tokens = Tokens::get();
     let (small, value, scale) = (
         tokens.role("small"),
@@ -858,7 +866,9 @@ fn map_view(map: &Map, width: f32, palette: &Palette) -> AnyElement {
         Section::Background => palette.tile_2,
         Section::Windows => palette.tile_3,
     };
-    // The name and sum of each group over its start.
+    // The name and sum of each group over its start, or after the one before if that is longer than
+    // its group: they never lie on each other.
+    let mut from = 0.;
     let mut heads = div()
         .relative()
         .w(px(width))
@@ -867,12 +877,15 @@ fn map_view(map: &Map, width: f32, palette: &Palette) -> AnyElement {
         if group.w < 1. {
             continue;
         }
+        let left = group.x.max(from);
+        let long = measure(window, &group.name, small).max(measure(window, &group.value, value));
+        from = left + long + 12.;
         heads = heads.child(
             v_flex()
                 .absolute()
-                .left(px(group.x))
+                .left(px(left))
                 .top_0()
-                .max_w(px((group.w - 8.).max(48.)))
+                .max_w(px((width - left).max(0.)))
                 .overflow_hidden()
                 .child(
                     words(small)
@@ -883,13 +896,15 @@ fn map_view(map: &Map, width: f32, palette: &Palette) -> AnyElement {
                 .child(words(value).whitespace_nowrap().child(group.value.clone())),
         );
     }
-    heads = heads.child(
-        v_flex().absolute().right_0().top_0().items_end().child(
-            words(small)
-                .text_color(palette.ink_2)
-                .child(map.free.1.clone()),
-        ),
-    );
+    if from + measure(window, &map.free.1, small) <= width {
+        heads = heads.child(
+            v_flex().absolute().right_0().top_0().items_end().child(
+                words(small)
+                    .text_color(palette.ink_2)
+                    .child(map.free.1.clone()),
+            ),
+        );
+    }
     let mut area = div()
         .relative()
         .w(px(width))

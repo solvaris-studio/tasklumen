@@ -9,7 +9,7 @@ use gpui_kit::{
     Context, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle,
     Window, canvas,
-    component::{h_flex, v_flex},
+    component::{Icon, Sizable as _, h_flex, tooltip::Tooltip, v_flex},
     div, px, uniform_list,
 };
 use std::rc::Rc;
@@ -29,6 +29,20 @@ pub(super) const PAGES: [(Page, &str); 8] = [
     (Page::Services, "nav-services"),
 ];
 
+/// Under this width of the window the list of pages is a rail of icons, so that the page keeps its
+/// room (`system.md` 5.3 and 5.4).
+const FOLDS: f32 = 1000.;
+
+/// Whether the list of pages is a rail.
+fn rail(window: &Window) -> bool {
+    f32::from(window.viewport_size().width) < FOLDS
+}
+
+/// The width of the list of pages at the start of the window.
+pub(super) fn list_width(window: &Window) -> f32 {
+    if rail(window) { 48. } else { 184. }
+}
+
 /// Whether two pages are the same entry of the list: Performance is one, whatever device it shows.
 /// Look back stands behind Now, and Find behind Processes; these stay selected.
 pub(super) fn same(a: Page, b: Page) -> bool {
@@ -45,6 +59,8 @@ const ROW: f32 = 32.;
 /// The width of the sorted column with its bars, and of a narrow one.
 const WIDE: f32 = 256.;
 const NARROW: f32 = 80.;
+/// What the name of an app has at least. Columns leave before it gets less.
+const NAME: f32 = 226.;
 /// The box of a number in the sorted column.
 const NUMBER: f32 = 80.;
 /// The margins at the start and the end (`system.md` 5.4).
@@ -187,22 +203,30 @@ impl MainView {
         );
     }
 
-    /// The list of pages: icon space, word, and a bar in the accent colour at the open one. Settings
-    /// stands at the bottom, after the free space (`system.md` 5.3).
+    /// The list of pages: icon, word, and a bar in the accent colour at the open one. Settings stands
+    /// at the bottom, after the free space. In a rail the word is the tooltip (`system.md` 5.3).
     pub(super) fn pages(
         &self,
         palette: &Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let rail = rail(window);
         let entry = |page: Page, id: &'static str| {
             let body = Tokens::get().role("body");
             let selected = same(self.page, page);
             let word = self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-            h_flex()
-                .id(id)
-                .h(px(36.))
-                .px(px(10.))
-                .gap(px(12.))
+            let place = h_flex().id(id).debug_selector(|| id.to_owned()).relative();
+            let place = if rail {
+                let word = word.clone();
+                place
+                    .size(px(40.))
+                    .justify_center()
+                    .tooltip(move |window, cx| Tooltip::new(word.clone()).build(window, cx))
+            } else {
+                place.h(px(36.)).px(px(10.)).gap(px(12.))
+            };
+            place
                 .rounded(px(4.))
                 .cursor_pointer()
                 .font_family(body.family)
@@ -211,12 +235,22 @@ impl MainView {
                 .text_color(if selected { palette.ink } else { palette.ink_2 })
                 .when_selected(selected, palette)
                 .hover(|style| style.bg(palette.well))
-                .child(div().w(px(3.)).h(px(16.)).rounded(px(2.)).bg(if selected {
-                    palette.accent
-                } else {
-                    gpui_kit::transparent_black()
+                .children(selected.then(|| {
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top(px(if rail { 12. } else { 10. }))
+                        .w(px(3.))
+                        .h(px(16.))
+                        .rounded(px(2.))
+                        .bg(palette.accent)
                 }))
-                .child(word)
+                .child(
+                    Icon::empty()
+                        .path(format!("icons/{id}.svg"))
+                        .with_size(px(16.)),
+                )
+                .children((!rail).then_some(word))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_page(this.entry_page(page), window, cx);
                 }))
@@ -227,11 +261,12 @@ impl MainView {
             .collect();
         let settings = entry(Page::Settings, "nav-settings");
         v_flex()
-            .w(px(184.))
+            .w(px(list_width(window)))
+            .flex_none()
             .h_full()
             .pt(px(4.))
             .pb(px(8.))
-            .px(px(8.))
+            .px(px(if rail { 4. } else { 8. }))
             .gap(px(2.))
             .children(list)
             .child(div().flex_1())
@@ -244,6 +279,7 @@ impl MainView {
         snapshot: Option<&Snapshot>,
         table: Option<processes::Table>,
         palette: &Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let tokens = Tokens::get();
@@ -253,7 +289,7 @@ impl MainView {
             tokens.role("body"),
             tokens.role("value"),
         );
-        let Some(table) = table else {
+        let Some(mut table) = table else {
             return v_flex()
                 .p(px(48.))
                 .child(
@@ -263,6 +299,8 @@ impl MainView {
                 )
                 .into_any_element();
         };
+        let width = f32::from(window.viewport_size().width);
+        table.fit(width - list_width(window) - M - R - NAME, WIDE, NARROW);
         let table = Rc::new(table);
         // The selected row tells where it is drawn this time; until then nobody knows.
         self.row_bounds.set(None);
