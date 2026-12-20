@@ -13,6 +13,11 @@ All notable changes are listed here. The format follows
 - `tl record` writes down what is measured for two minutes, for a report that Tasklumen said the wrong thing.
   Your apps are called App-A, App-B and so on in it, and titles, paths, users and addresses are left out.
 
+### Fixed
+
+- Setup could stop with an error if an update had been interrupted and files of both versions were missing, for
+  example because an antivirus had removed them. Only a second start repaired it; now the first one does.
+
 ## [0.1.0-beta.5] - 2026-12-20
 
 The fifth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
