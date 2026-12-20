@@ -6,6 +6,20 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-20
+
+The third beta. If you have an earlier one, please change to this one: in both of them the main
+button on Now did nothing, unless it opened the settings of Windows. New are the command palette and
+Find, which says what keeps a file open or uses a port. The tray, other languages and updates that
+install themselves come in later versions; the
+[roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) has the order.
+
+Measured on one PC with Windows 11 x64 and the release build, while other programs used a fifth to a
+quarter of the processor: real data is on the screen 243 ms after the start (median of 10 warm
+starts), a page changes in 5 ms (median of 108 changes, at most 44 ms), and the open window, keeping
+its history, uses 0.09% of the processor (5 minutes). The release gate asks for 8 hours of memory
+without growth; that run comes before 1.0.
+
 ### Added
 
 - The command palette: Ctrl+K on every page finds an app, a page, a command of the history or a
