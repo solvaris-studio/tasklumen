@@ -109,8 +109,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x64, os: windows-2025, earlier-sha256: 991cda9eeff4a8f4ccb1b7692d7d5e4c29654da7b69080bc80e970927887a09f }
-          - { arch: arm64, os: windows-11-arm, earlier-sha256: de3eb5a6734a34bf5e073910b01a32224bbf2af304d3513963a5cbaab5cbb6c8 }
+          - { arch: x64, os: windows-2025, earlier-sha256: 861d34c60c79c76bb7e24a070149f947b58124baeca1486d909a33dc7be8e5d8 }
+          - { arch: arm64, os: windows-11-arm, earlier-sha256: c0dfb198cd41181804294cce49af973519d7add2a9e84d0b89a317bd0385e568 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     permissions:
@@ -134,7 +134,7 @@ jobs:
         shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
-          EARLIER: 0.1.0-beta.5
+          EARLIER: 0.1.0-beta.6
           SHA256: ${{ matrix.earlier-sha256 }}
         run: |
           $setup = Join-Path $env:RUNNER_TEMP "tasklumen-setup-$env:ARCH.exe"
