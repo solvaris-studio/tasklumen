@@ -22,7 +22,6 @@ use gpui_kit::{
 };
 use tasklumen_core::model::{Page, RowRef, Snapshot};
 
-const PAGES: f32 = 184.;
 const R: f32 = 40.;
 /// The list, and the room that "What was said" needs beside it; with less it goes below.
 const LIST: f32 = 344.;
@@ -229,7 +228,7 @@ impl MainView {
         let (title, body) = (tokens.role("title"), tokens.role("body"));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         let viewport = window.viewport_size();
-        let width = f32::from(viewport.width) - PAGES - M - R;
+        let width = f32::from(viewport.width) - super::pages::list_width(window) - M - R;
         let shown = self.shown_look_back().unwrap_or_default();
 
         let back = div()
@@ -701,6 +700,7 @@ impl MainView {
     pub(super) fn now_hour(
         &self,
         snapshot: &Snapshot,
+        height: f32,
         palette: &Palette,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -719,11 +719,9 @@ impl MainView {
         }
         let body = Tokens::get().role("body");
         let viewport = window.viewport_size();
-        // The page Now keeps 40 at both sides. The picture takes the lower half of the layer, above
-        // its labels, the strip of readings and the margins.
-        let width = f32::from(viewport.width) - PAGES - 80.;
-        let layer = f32::from(viewport.height) - 48.;
-        let height = (layer / 2. - 206.).clamp(HOUR_LOW, LARGE);
+        // The page Now keeps 40 at both sides.
+        let width = f32::from(viewport.width) - super::pages::list_width(window) - 80.;
+        let height = height.clamp(HOUR_LOW, LARGE);
         let heading = self.texts.text("now-hour", &[]).unwrap_or_default();
         let newest = shown.newest.clone().map(|(at, line)| {
             words(body)

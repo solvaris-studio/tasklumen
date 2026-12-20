@@ -20,7 +20,6 @@ use gpui_kit::{
 };
 use tasklumen_core::model::Snapshot;
 
-const PAGES: f32 = 184.;
 const R: f32 = 40.;
 /// A person, Windows, and an app under a person (`system-pages.md` 2.3).
 const ROW: f32 = 32.;
@@ -107,7 +106,8 @@ impl MainView {
                 )
                 .into_any_element();
         };
-        let room = f32::from(window.viewport_size().width) - PAGES - M - R;
+        let room =
+            f32::from(window.viewport_size().width) - super::pages::list_width(window) - M - R;
         let [signed_in, cpu, disk, net] = users::fit(room);
         let ruler = MEMORY - VALUE - RULER_GAP;
 

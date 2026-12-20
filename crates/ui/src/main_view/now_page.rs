@@ -1,0 +1,859 @@
+//! The page Now (`system.md` 7 to 9): the sentence, the block of words, the picture beside it and the
+//! five readings. What has no room leaves in a fixed order; the sentence, the reason and the button
+//! always stay.
+
+use super::{MainView, lit_paragraph, on, pages::list_width, paragraph, title_bar};
+use crate::{
+    now::{self, Block, Chart},
+    theme::{Palette, Tokens, TypeRole},
+};
+use gpui_kit::{
+    AnyElement, Context, Font, InteractiveElement as _, IntoElement, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, TextRun, Window,
+    component::{h_flex, tooltip::Tooltip, v_flex},
+    div, font, px,
+};
+use tasklumen_core::model::Snapshot;
+use tasklumen_core::rules::VerdictState;
+use tasklumen_i18n::{Sentence, Span, Value};
+
+/// The margins of the page at both sides.
+const SIDE: f32 = 40.;
+/// The steps of the sentence, with the thickness of the line of the light (`system.md` 7.2, 8.1).
+const SIZES: [(&str, f32); 7] = [
+    ("sentence-56", 6.),
+    ("sentence-48", 6.),
+    ("sentence-40", 5.),
+    ("sentence-36", 4.),
+    ("sentence-32", 4.),
+    ("sentence-28", 4.),
+    ("sentence-24", 4.),
+];
+/// The sentence has at most this many lines.
+const LINES: usize = 3;
+/// The least height of the columns of a picture, and of those of the last hour.
+const PLOT: f32 = 56.;
+const HOUR: f32 = 72.;
+/// What the last hour has above and under its columns: its heading, the distance and the times.
+const HOUR_AROUND: f32 = 74.;
+/// Between two columns of the last minute, at least and at most.
+const PITCH: (f32, f32) = (3., 8.);
+
+fn text(role: TypeRole) -> gpui_kit::Div {
+    div()
+        .font_family(role.family)
+        .font_weight(role.weight)
+        .text_size(role.size)
+        .line_height(role.line)
+}
+
+/// How many lines a paragraph takes in this width.
+fn lines(window: &Window, spans: &[Span], role: TypeRole, width: f32) -> usize {
+    let words: String = spans.iter().map(|span| span.text.as_str()).collect();
+    let runs: Vec<TextRun> = spans
+        .iter()
+        .map(|span| TextRun {
+            len: span.text.len(),
+            font: Font {
+                weight: if span.lit || span.res || span.app || span.strong {
+                    role.strong
+                } else {
+                    role.weight
+                },
+                ..font(role.family)
+            },
+            color: gpui_kit::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        })
+        .collect();
+    let wrapped =
+        window
+            .text_system()
+            .shape_text(words.into(), role.size, &runs, Some(px(width)), None);
+    wrapped.map_or(1, |wrapped| {
+        let lines = wrapped.iter().map(|line| line.wrap_boundaries().len() + 1);
+        lines.sum::<usize>().max(1)
+    })
+}
+
+/// How high a text of several paragraphs is.
+fn height(window: &Window, sentence: &Sentence, role: TypeRole, width: f32) -> f32 {
+    let paragraphs = sentence.paragraphs.iter();
+    let lines: usize = paragraphs
+        .map(|spans| lines(window, spans, role, width))
+        .sum();
+    lines as f32 * f32::from(role.line)
+}
+
+fn plain(words: &str) -> Sentence {
+    Sentence {
+        paragraphs: vec![vec![Span {
+            text: words.to_owned(),
+            ..Span::default()
+        }]],
+    }
+}
+
+/// The distances of the page in a layer of this size (`system.md` 5.4, 7.1 and 7.4).
+#[derive(Clone, Copy, Debug)]
+struct Space {
+    /// The width of the text, and the height of the layer.
+    width: f32,
+    height: f32,
+    narrow: bool,
+    /// Narrow or low: smaller distances, and the readings without their second line.
+    dense: bool,
+    top: f32,
+    /// Between the parts, and under the last one.
+    gap: f32,
+    bottom: f32,
+    /// The first step of the sentence that is tried.
+    first: usize,
+}
+
+impl Space {
+    fn of(window: &Window) -> Self {
+        let size = window.viewport_size();
+        let layer = f32::from(size.width) - list_width(window);
+        let height = f32::from(size.height) - title_bar::HEIGHT;
+        let (narrow, low, tiny) = (layer < 760., height < 600., height < 470.);
+        let dense = narrow || low;
+        Self {
+            width: layer - 2. * SIDE,
+            height,
+            narrow,
+            dense,
+            top: if tiny {
+                16.
+            } else if low {
+                24.
+            } else {
+                40.
+            },
+            gap: if dense { 14. } else { 24. },
+            bottom: if dense { 16. } else { 40. },
+            first: if narrow || tiny {
+                3
+            } else if low {
+                2
+            } else {
+                0
+            },
+        }
+    }
+
+    /// The width of the block of words beside a picture, or alone.
+    fn block(self, beside: bool) -> f32 {
+        if !beside {
+            return self.width.min(600.);
+        }
+        let part = if self.narrow {
+            self.width * 0.52
+        } else {
+            self.width / 2. - 16.
+        };
+        part.clamp(264., 420.).floor()
+    }
+
+    /// Between the block of words and the picture.
+    fn beside(self) -> f32 {
+        if self.narrow { 20. } else { 40. }
+    }
+}
+
+/// What of the page is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shape {
+    /// The step of the sentence, from [`SIZES`].
+    size: usize,
+    /// The quiet link, and the line "how sure".
+    link: bool,
+    sure: bool,
+    picture: bool,
+}
+
+/// The shapes in the order in which they are tried (`system.md` 7.3). `sizes` goes from the largest
+/// to the smallest and has at least one.
+fn shapes(sizes: &[usize]) -> Vec<Shape> {
+    let whole = |size| Shape {
+        size,
+        link: true,
+        sure: true,
+        picture: true,
+    };
+    let mut all: Vec<Shape> = sizes
+        .iter()
+        .flat_map(|size| {
+            let whole = whole(*size);
+            [
+                whole,
+                Shape {
+                    link: false,
+                    ..whole
+                },
+            ]
+        })
+        .collect();
+    let least = Shape {
+        link: false,
+        ..whole(sizes.last().copied().unwrap_or(SIZES.len() - 1))
+    };
+    for (sure, picture) in [(false, true), (true, false), (false, false)] {
+        all.push(Shape {
+            sure,
+            picture,
+            ..least
+        });
+    }
+    all
+}
+
+/// The steps in which a sentence with these numbers of lines can stand: at most three lines, and the
+/// largest one only if the next does not save a line. If none is left, the smallest of all.
+fn sizes(first: usize, lines: impl Fn(usize) -> usize) -> Vec<usize> {
+    let last = SIZES.len() - 1;
+    let mut sizes: Vec<usize> = (first..last).filter(|size| lines(*size) <= LINES).collect();
+    if sizes.starts_with(&[0, 1]) && lines(1) < lines(0) {
+        sizes.remove(0);
+    }
+    if sizes.is_empty() {
+        sizes.push(last);
+    }
+    sizes
+}
+
+impl MainView {
+    pub(super) fn now_page(
+        &self,
+        snapshot: Option<&Snapshot>,
+        palette: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let tokens = Tokens::get();
+        let (lead, body, small, value) = (
+            tokens.role("lead"),
+            tokens.role("body"),
+            tokens.role("small"),
+            tokens.role("value-l"),
+        );
+        let verdict = now::verdict(snapshot);
+        let calm = verdict.state == VerdictState::Calm;
+        let outlined = now::outlined(&verdict);
+        let sentence = now::sentence(snapshot, &self.texts);
+        let block = now::block(snapshot, &self.texts);
+        let space = Space::of(window);
+        let line = |role: TypeRole| f32::from(role.line);
+
+        // The other findings. Calm shows them in the place of the reason.
+        let also = !block.also.is_empty() && !calm && verdict.state != VerdictState::Checking;
+        let also_word = self.texts.text("also", &[]).unwrap_or_default();
+        let also_x = title_bar::measure(window, &also_word, body).ceil() + 12.;
+        let also_height = if also {
+            let findings = block.also.iter();
+            let heights = findings.map(|one| height(window, one, body, space.width - also_x));
+            space.gap + heights.sum::<f32>()
+        } else {
+            0.
+        };
+        let strip_top = if space.dense { 8. } else { 16. };
+        let detail = if space.dense { 0. } else { line(small) };
+        let strip_height = 1. + strip_top + line(small) + line(value) + detail;
+        // What stands under the block of words and the picture.
+        let below = also_height + space.gap + strip_height + space.bottom;
+
+        // The picture needs room beside the words; the last hour stands under them.
+        let room = space.width - space.block(true) - space.beside();
+        let chart = (!calm)
+            .then(|| fitting(snapshot, &self.texts, room, window))
+            .flatten();
+        let labels = match &chart {
+            Some((Chart::Columns(_), _)) => 6. + line(value) + 2. * line(small),
+            _ => 6. + line(value),
+        };
+        let left = |size: usize| {
+            let role = tokens.role(SIZES[size].0);
+            let words = height(window, &sentence, role, space.width);
+            space.height - space.top - words - space.gap - below
+        };
+        // How high the columns are in this shape, or nothing if it does not fit.
+        let plot = |shape: &Shape| {
+            let beside = chart.is_some() && shape.picture;
+            let words = self.block_height(&block, calm, space, beside, *shape, window);
+            let left = left(shape.size);
+            let (free, least) = if beside {
+                (left - labels, PLOT)
+            } else if calm && shape.picture {
+                (left - words - space.gap - HOUR_AROUND, HOUR)
+            } else {
+                (0., 0.)
+            };
+            (words <= left && free >= least).then_some(free.floor())
+        };
+        let steps = sizes(space.first, |size| {
+            let role = tokens.role(SIZES[size].0);
+            let paragraphs = sentence.paragraphs.iter();
+            paragraphs
+                .map(|spans| lines(window, spans, role, space.width))
+                .sum()
+        });
+        let found = shapes(&steps)
+            .into_iter()
+            .find_map(|shape| plot(&shape).map(|plot| (shape, plot)));
+        // Not even the least fits: everything but the picture is there, and the page scrolls.
+        let (shape, plot) = found.unwrap_or((
+            Shape {
+                size: steps[steps.len() - 1],
+                link: true,
+                sure: true,
+                picture: false,
+            },
+            0.,
+        ));
+
+        let (role, thick) = SIZES[shape.size];
+        let words = tokens.role(role);
+        // Early or ended, there is no light.
+        let light =
+            (!outlined && verdict.state == VerdictState::Finding).then_some((palette.lit, thick));
+        let hour = snapshot
+            .filter(|_| calm && shape.picture)
+            .and_then(|now| self.now_hour(now, plot, palette, window, cx));
+        let chart = chart.filter(|_| shape.picture);
+        let beside = chart.is_some();
+
+        let strip = h_flex()
+            .id("now-strip")
+            .debug_selector(|| "now-strip".to_owned())
+            .w_full()
+            .items_start()
+            .mt(px(space.gap))
+            .pt(px(strip_top))
+            .border_t_1()
+            .border_color(palette.rule)
+            .gap(px(16.))
+            .children(
+                now::readings(snapshot, &self.texts)
+                    .into_iter()
+                    .map(|reading| {
+                        let tube = div()
+                            .w(px(6.))
+                            .h(px(36.))
+                            .flex()
+                            .flex_col()
+                            .justify_end()
+                            .bg(palette.slot)
+                            .border_1()
+                            .border_color(palette.slot_edge)
+                            .children(reading.fill.map(|fill| {
+                                div()
+                                    .w_full()
+                                    .h(px((34. * fill.clamp(0., 1.)).max(1.)))
+                                    .bg(palette.column)
+                            }));
+                        let detail = reading.detail.filter(|_| !space.dense);
+                        h_flex()
+                            .flex_1()
+                            .items_start()
+                            .gap(px(10.))
+                            .child(tube)
+                            .child(
+                                v_flex()
+                                    .child(
+                                        text(small).text_color(palette.ink_2).child(reading.name),
+                                    )
+                                    .child(text(value).child(reading.value))
+                                    .children(detail.map(|detail| {
+                                        text(small).text_color(palette.ink_3).child(detail)
+                                    })),
+                            )
+                    }),
+            );
+        let also = also.then(|| {
+            h_flex()
+                .items_start()
+                .mt(px(space.gap))
+                .child(
+                    text(body)
+                        .flex_none()
+                        .w(px(also_x))
+                        .font_weight(body.strong)
+                        .child(also_word),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .children(block.also.iter().map(|finding| {
+                            let paragraphs = finding.paragraphs.iter();
+                            text(body).text_color(palette.ink_2).children(
+                                paragraphs.map(|spans| {
+                                    paragraph(spans, body.strong, palette.rule_strong)
+                                }),
+                            )
+                        })),
+                )
+        });
+
+        div().id("now").size_full().overflow_y_scroll().child(
+            v_flex()
+                .min_h(px(space.height - 1.))
+                .items_start()
+                .text_left()
+                .pt(px(space.top))
+                .px(px(SIDE))
+                .pb(px(space.bottom))
+                .text_color(palette.ink)
+                .child(
+                    v_flex()
+                        .w_full()
+                        .items_start()
+                        .font_family(words.family)
+                        .font_weight(words.weight)
+                        .text_size(words.size)
+                        .line_height(words.line)
+                        .children(sentence.paragraphs.iter().map(|spans| {
+                            div().w_full().child(lit_paragraph(
+                                spans,
+                                words.strong,
+                                palette.rule_strong,
+                                light,
+                            ))
+                        })),
+                )
+                .child(
+                    h_flex()
+                        .w_full()
+                        .items_start()
+                        .mt(px(space.gap))
+                        .gap(px(space.beside()))
+                        .child(
+                            self.block_of_words(&block, calm, space, beside, shape, palette, lead),
+                        )
+                        .children(chart.map(|(chart, least)| {
+                            let picture = picture(chart, plot, least, room, outlined, palette);
+                            div()
+                                .id("now-picture")
+                                .debug_selector(|| "now-picture".to_owned())
+                                .flex_1()
+                                .min_w_0()
+                                .child(picture)
+                        })),
+                )
+                .children(hour.map(|hour| div().w_full().mt(px(space.gap)).child(hour)))
+                .child(div().flex_grow(1.))
+                .children(also)
+                .child(strip),
+        )
+    }
+
+    /// How high the block of words is in this shape. It counts what [`Self::block_of_words`] draws.
+    fn block_height(
+        &self,
+        block: &Block,
+        calm: bool,
+        space: Space,
+        beside: bool,
+        shape: Shape,
+        window: &Window,
+    ) -> f32 {
+        let tokens = Tokens::get();
+        let (lead, body, small) = (
+            tokens.role("lead"),
+            tokens.role("body"),
+            tokens.role("small"),
+        );
+        let gaps = Gaps::of(space);
+        let width = space.block(beside);
+        let line = |role: TypeRole| f32::from(role.line);
+        let mut high = 0.;
+        if block.state.is_some() {
+            high += line(body) + 8.;
+        }
+        if let Some(reason) = &block.reason {
+            high += height(window, reason, if space.dense { body } else { lead }, width);
+        }
+        if calm {
+            for note in &block.also {
+                high += height(window, note, body, width) + 8.;
+            }
+        }
+        if let Some(sure) = block.sure.as_ref().filter(|_| shape.sure) {
+            high += gaps.sure + height(window, &plain(sure), body, width);
+        }
+        if block.progress.is_some() {
+            high += line(lead) + 12. + 6.;
+        }
+        if block.button.is_some() {
+            high += gaps.button + 36.;
+        }
+        if let Some(note) = &block.note {
+            high += gaps.note + height(window, &plain(note), small, width);
+        }
+        if block.second.is_some() && shape.link {
+            high += gaps.link + 32.;
+        }
+        high
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn block_of_words(
+        &self,
+        block: &Block,
+        calm: bool,
+        space: Space,
+        beside: bool,
+        shape: Shape,
+        palette: &Palette,
+        lead: TypeRole,
+    ) -> impl IntoElement + use<> {
+        let tokens = Tokens::get();
+        let (body, small) = (tokens.role("body"), tokens.role("small"));
+        let gaps = Gaps::of(space);
+        let mut words = v_flex()
+            .flex_none()
+            .items_start()
+            .w(px(space.block(beside)));
+        if let Some(state) = &block.state {
+            words = words.child(
+                text(body)
+                    .font_weight(body.strong)
+                    .mb(px(8.))
+                    .child(state.clone()),
+            );
+        }
+        if let Some(reason) = &block.reason {
+            // Without room for "how sure", it is the tooltip of the reason.
+            let sure = block.sure.clone().filter(|_| !shape.sure);
+            let reason = text(if space.dense { body } else { lead })
+                .id("now-reason")
+                .w_full()
+                .children(
+                    reason
+                        .paragraphs
+                        .iter()
+                        .map(|spans| paragraph(spans, lead.strong, palette.rule_strong)),
+                );
+            words = words.child(match sure {
+                Some(sure) => {
+                    reason.tooltip(move |window, cx| Tooltip::new(sure.clone()).build(window, cx))
+                }
+                None => reason,
+            });
+        }
+        if calm {
+            for note in &block.also {
+                words = words.child(
+                    text(body).text_color(palette.ink_2).mb(px(8.)).children(
+                        note.paragraphs
+                            .iter()
+                            .map(|spans| paragraph(spans, body.strong, palette.rule_strong)),
+                    ),
+                );
+            }
+        }
+        if let Some(sure) = block.sure.as_ref().filter(|_| shape.sure) {
+            words = words.child(
+                text(body)
+                    .mt(px(gaps.sure))
+                    .text_color(palette.ink_3)
+                    .child(sure.clone()),
+            );
+        }
+        if let Some((count, needed)) = block.progress {
+            let number = |count: u32| Value::Number(f64::from(count));
+            let args = [("count", number(count)), ("needed", number(needed))];
+            let label = self.texts.text("checking-progress", &args);
+            words = words
+                .child(text(lead).child(label.unwrap_or_default()))
+                .child(
+                    h_flex()
+                        .mt(px(12.))
+                        .gap(px(4.))
+                        .children((0..needed.min(20)).map(|step| {
+                            div()
+                                .w(px(24.))
+                                .h(px(6.))
+                                .border_1()
+                                .border_color(palette.control_edge)
+                                .bg(if step < count {
+                                    palette.ink_2
+                                } else {
+                                    palette.layer
+                                })
+                        })),
+                );
+        }
+        if let Some(button) = &block.button {
+            let settings = button.settings();
+            let face = if button.outlined {
+                div()
+                    .border_1()
+                    .border_color(palette.control_edge)
+                    .text_color(palette.ink)
+            } else {
+                div().bg(palette.accent).text_color(on(palette.accent))
+            };
+            words = words.child(
+                face.id("now-button")
+                    .debug_selector(|| "now-button".to_owned())
+                    .mt(px(gaps.button))
+                    .h(px(36.))
+                    .max_w_full()
+                    .px(px(16.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .font_family(body.family)
+                    .text_size(body.size)
+                    .font_weight(body.strong)
+                    .cursor_pointer()
+                    // The other buttons lead to pages, which come with the window around the pages.
+                    .on_click(move |_, _, cx| {
+                        if let Some(link) = settings {
+                            cx.open_url(link.uri());
+                        }
+                    })
+                    .child(div().min_w_0().truncate().child(button.label.clone())),
+            );
+        }
+        if let Some(note) = &block.note {
+            words = words.child(
+                text(small)
+                    .mt(px(gaps.note))
+                    .text_color(palette.ink_2)
+                    .child(note.clone()),
+            );
+        }
+        if let Some(second) = block.second.as_ref().filter(|_| shape.link) {
+            words = words.child(
+                text(body)
+                    .mt(px(gaps.link))
+                    .h(px(32.))
+                    .flex()
+                    .items_center()
+                    .text_color(palette.ink_2)
+                    .child(second.clone()),
+            );
+        }
+        words
+    }
+}
+
+/// The distances above the parts of the block of words (`system.md` 7.4).
+#[derive(Clone, Copy, Debug)]
+struct Gaps {
+    sure: f32,
+    button: f32,
+    note: f32,
+    link: f32,
+}
+
+impl Gaps {
+    fn of(space: Space) -> Self {
+        let (sure, button, note, link) = if space.dense {
+            (4., 12., 6., 2.)
+        } else {
+            (8., 24., 8., 8.)
+        };
+        Self {
+            sure,
+            button,
+            note,
+            link,
+        }
+    }
+}
+
+/// The picture with as many columns as have room with their words, and the width that one needs.
+/// Apps without a column of their own join the bundle, so the labels still add up (`system.md` 8.2).
+fn fitting(
+    snapshot: Option<&Snapshot>,
+    texts: &tasklumen_i18n::Texts,
+    room: f32,
+    window: &Window,
+) -> Option<(Chart, f32)> {
+    let tokens = Tokens::get();
+    let (small, value) = (tokens.role("small"), tokens.role("value-l"));
+    let strong = TypeRole {
+        weight: value.strong,
+        ..value
+    };
+    for named in (1..=now::NAMED).rev() {
+        let chart = now::chart(snapshot, texts, named)?;
+        let least = match &chart {
+            Chart::Columns(bars) => {
+                let words = bars.iter().map(|bar| {
+                    let names = bar.name.split_whitespace();
+                    let name = names
+                        .map(|word| title_bar::measure(window, word, small).min(140.))
+                        .fold(0., f32::max);
+                    name.max(title_bar::measure(window, &bar.value, strong))
+                });
+                // 12 to the next column, and room for the space after a word that fills the width.
+                let least = words.fold(0., f32::max).ceil() + 16.;
+                let least = least.max(64.);
+                (least * bars.len() as f32 <= room).then_some(least)
+            }
+            Chart::Series { values, .. } => {
+                let least = values.len() as f32 * PITCH.0 + 4.;
+                return (least <= room).then_some((chart, least));
+            }
+        };
+        if let Some(least) = least {
+            return Some((chart, least));
+        }
+    }
+    None
+}
+
+/// The columns of the apps, or one reading over the last minute, on a common ground line
+/// (`system.md` 8.2 and 8.3). `least` is what one column needs for its words.
+fn picture(
+    chart: Chart,
+    plot: f32,
+    least: f32,
+    room: f32,
+    outlined: bool,
+    palette: &Palette,
+) -> AnyElement {
+    let tokens = Tokens::get();
+    let (small, value) = (tokens.role("small"), tokens.role("value-l"));
+    let fill = |lit: bool, hollow: bool| {
+        let column = div().w(px(9.));
+        if hollow || outlined {
+            column.border_1().border_color(if lit {
+                palette.ink_2
+            } else {
+                palette.control_edge
+            })
+        } else if lit {
+            column
+                .bg(palette.lit)
+                .border_r(px(2.))
+                .border_color(palette.lit_edge)
+        } else {
+            column.bg(palette.column)
+        }
+    };
+    match chart {
+        Chart::Columns(bars) => h_flex()
+            .items_start()
+            .children(bars.into_iter().map(|bar| {
+                let height = (plot * bar.height).max(1.);
+                v_flex()
+                    .flex_1()
+                    .min_w(px(least))
+                    .max_w(px(least.max(112.)))
+                    .child(
+                        div()
+                            .h(px(plot))
+                            .flex()
+                            .flex_col()
+                            .justify_end()
+                            .border_b_1()
+                            .border_color(palette.rule_strong)
+                            .child(fill(bar.lit, bar.hollow).h(px(height))),
+                    )
+                    .child(
+                        text(value)
+                            .mt(px(6.))
+                            .font_weight(if bar.lit { value.strong } else { value.weight })
+                            .text_color(palette.ink)
+                            .whitespace_nowrap()
+                            .child(bar.value),
+                    )
+                    .child(
+                        text(small)
+                            .pr(px(12.))
+                            .line_clamp(2)
+                            .text_ellipsis()
+                            .text_color(palette.ink_2)
+                            .child(bar.name),
+                    )
+            }))
+            .into_any_element(),
+        Chart::Series { values, limit, now } => {
+            let last = values.len().saturating_sub(1);
+            let pitch = ((room - 6.) / last.max(1) as f32).floor();
+            let wide = pitch.clamp(PITCH.0, PITCH.1) - 2.;
+            let columns = h_flex()
+                .h(px(plot))
+                .items_end()
+                .gap(px(wide))
+                .border_b_1()
+                .border_color(palette.rule_strong)
+                .children(values.into_iter().enumerate().map(|(at, share)| {
+                    let newest = at == last;
+                    match share {
+                        Some(share) => fill(newest, false)
+                            .w(px(if newest { 6. } else { 2. }))
+                            .h(px((plot * share).max(1.))),
+                        None => div().w(px(2.)),
+                    }
+                }));
+            let line = limit.map(|(at, words)| {
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom(px(plot * at))
+                    .border_t_1()
+                    .border_color(palette.ink_2)
+                    .child(
+                        text(small)
+                            .absolute()
+                            .bottom(px(3.))
+                            .left_0()
+                            .px(px(4.))
+                            .bg(palette.layer)
+                            .text_color(palette.ink_2)
+                            .child(words),
+                    )
+            });
+            v_flex()
+                .items_end()
+                .child(div().relative().child(columns).children(line))
+                .child(text(value).mt(px(6.)).font_weight(value.strong).child(now))
+                .into_any_element()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Shape, shapes, sizes};
+
+    #[test]
+    fn the_largest_size_with_three_lines_is_tried_first() {
+        // Two lines in every size.
+        assert_eq!(sizes(0, |_| 2), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(sizes(3, |_| 2), [3, 4, 5]);
+        // 48 saves a line against 56; four lines are too many; the smallest is for what never fits.
+        assert_eq!(sizes(0, |size| if size == 0 { 3 } else { 2 })[0], 1);
+        assert_eq!(sizes(0, |size| if size < 3 { 4 } else { 3 }), [3, 4, 5]);
+        assert_eq!(sizes(0, |_| 4), [6]);
+    }
+
+    #[test]
+    fn the_link_leaves_first_then_how_sure_then_the_picture() {
+        let shape = |size, link, sure, picture| Shape {
+            size,
+            link,
+            sure,
+            picture,
+        };
+        let order = [
+            shape(4, true, true, true),
+            shape(4, false, true, true),
+            shape(5, true, true, true),
+            shape(5, false, true, true),
+            shape(5, false, false, true),
+            shape(5, false, true, false),
+            shape(5, false, false, false),
+        ];
+        assert_eq!(shapes(&[4, 5]), order);
+    }
+}

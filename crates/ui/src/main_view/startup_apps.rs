@@ -17,7 +17,6 @@ use gpui_kit::{
 };
 use tasklumen_core::model::{Consumer, Query};
 
-const PAGES: f32 = 184.;
 const R: f32 = 40.;
 const ROW: f32 = 32.;
 /// The columns after the name at 1120 (`system-pages.md` 2.2).
@@ -133,7 +132,12 @@ impl MainView {
             } => (title, count, groups),
         };
 
-        let room = f32::from(window.viewport_size().width) - PAGES - M - R - NAME - STARTS;
+        let room = f32::from(window.viewport_size().width)
+            - super::pages::list_width(window)
+            - M
+            - R
+            - NAME
+            - STARTS;
         // Slows the start goes first, then the publisher.
         let publisher = room >= PUBLISHER;
         let impact = room >= PUBLISHER + IMPACT;

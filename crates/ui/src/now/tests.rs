@@ -1,4 +1,4 @@
-use super::{block, readings, sentence};
+use super::{Chart, NAMED, block, chart, readings, sentence};
 use tasklumen_core::model::{Mono, ProbeSource};
 use tasklumen_core::rules::VerdictState;
 use tasklumen_core::sim::{SimProbe, Story};
@@ -91,4 +91,22 @@ fn every_reading_has_a_value_or_a_dash() {
     );
     let empty = super::readings(None, &texts);
     assert!(empty.iter().all(|reading| reading.value == super::MISSING));
+}
+
+#[test]
+fn apps_without_a_column_join_the_bundle() {
+    let texts = Texts::english();
+    let source = after(Story::MemoryPressure, 30);
+    let snapshot = source.latest();
+    let names = |named: usize| match chart(snapshot.as_deref(), &texts, named) {
+        Some(Chart::Columns(bars)) => bars.into_iter().map(|bar| bar.name).collect::<Vec<_>>(),
+        other => panic!("no columns: {other:?}"),
+    };
+    let (all, one) = (names(NAMED), names(1));
+    assert_eq!(all.len(), NAMED + 2);
+    assert_eq!(
+        one,
+        [all[0].clone(), all[NAMED].clone(), all[NAMED + 1].clone()]
+    );
+    assert_eq!(one[0], "Northwind Browser");
 }

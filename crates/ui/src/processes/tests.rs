@@ -227,3 +227,32 @@ fn the_menu_offers_what_can_be_done_and_the_tree_of_what_an_app_started() {
     }
     assert!(trees > 0, "no app of the story started another one");
 }
+
+#[test]
+fn columns_leave_from_the_end_and_the_sorted_one_stays() {
+    let texts = Texts::english();
+    let source = after(Story::Calm, 10);
+    let snapshot = source.latest();
+    let left = |sort: Option<Measure>, room: f32| {
+        let view = View {
+            sort,
+            ..View::default()
+        };
+        let mut table = table(snapshot.as_deref(), &view, &texts).unwrap();
+        table.fit(room, 256., 80.);
+        for row in table.rows.iter().filter(|row| row.kind != Kind::Section) {
+            assert_eq!(row.cells.len(), table.heads.len(), "{}", row.name);
+        }
+        let heads = table.heads.iter();
+        heads.map(|head| head.measure).collect::<Vec<_>>()
+    };
+    let all = left(None, 2000.);
+    assert!(all.len() > 3);
+    assert_eq!(left(Some(Measure::Memory), 2000.), all);
+    // Room for one more beside the sorted column: the first that is not sorted.
+    let two = [Measure::Processor, Measure::Memory];
+    assert_eq!(left(Some(Measure::Memory), 358.), two);
+    assert_eq!(left(Some(Measure::Memory), 300.), two[1..]);
+    assert_eq!(left(Some(Measure::Disk), 0.), [Measure::Disk]);
+    assert_eq!(left(None, 170.), two);
+}

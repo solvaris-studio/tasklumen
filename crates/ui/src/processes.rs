@@ -180,6 +180,31 @@ pub(crate) struct Table {
     pub(crate) show_all: Option<String>,
 }
 
+impl Table {
+    /// Leaves out the columns for which there is no room. They join in their order; the sorted one,
+    /// which is `wide`, always stays (`system.md` 10.3).
+    pub(crate) fn fit(&mut self, room: f32, wide: f32, narrow: f32) {
+        let sorted = self.heads.iter().any(|head| head.sorted);
+        let room = if sorted { room - wide } else { room };
+        let others = (room / narrow).max(0.) as usize;
+        let mut joined = 0;
+        let keep: Vec<bool> = self
+            .heads
+            .iter()
+            .map(|head| {
+                joined += usize::from(!head.sorted);
+                head.sorted || joined <= others
+            })
+            .collect();
+        let mut at = keep.iter();
+        self.heads.retain(|_| at.next() == Some(&true));
+        for row in &mut self.rows {
+            let mut at = keep.iter();
+            row.cells.retain(|_| at.next() == Some(&true));
+        }
+    }
+}
+
 pub(crate) fn table(snapshot: Option<&Snapshot>, view: &View, texts: &Texts) -> Option<Table> {
     let snapshot = snapshot?;
     let procs = snapshot.procs.data.value()?;

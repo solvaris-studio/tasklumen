@@ -15,6 +15,18 @@ All notable changes are listed here. The format follows
   from the command palette with a path or a port number, or with a file dropped on Processes. For a
   path that leads to another computer it asks before anything goes there, each time.
 
+### Changed
+
+- Now uses the room of its window. The sentence is larger in a large window and smaller in a small one,
+  and the picture reaches down to the readings.
+- The list of pages has icons. In a window less than 1000 px wide it shows only the icons, with the names
+  as tooltips, so the page keeps its room.
+
+### Fixed
+
+- In a small window the names of the apps disappeared on Processes, the button on Now could stand outside
+  the window, and words on Performance were cut or lay on each other.
+
 ## [0.1.0-beta.2] - 2026-12-19
 
 The second beta: a history of the last 30 days, kept only on this PC. App history and Look back

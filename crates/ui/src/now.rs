@@ -214,7 +214,11 @@ pub(crate) fn outlined(verdict: &Verdict) -> bool {
     verdict.early || verdict.ended
 }
 
-pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts) -> Option<Chart> {
+/// At most so many apps get a column with their name (`system.md` 8.2).
+pub(crate) const NAMED: usize = 4;
+
+/// The picture, in which the first `named` apps have a column of their own.
+pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) -> Option<Chart> {
     use tasklumen_core::rules::{BarName, Picture};
     let verdict = verdict(snapshot);
     let lights = verdict.state == VerdictState::Finding;
@@ -236,12 +240,10 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts) -> Option<Chart>
             free,
             ..
         } => {
-            // At most four apps get a column with their name (`system.md` 8.2). The others join the
-            // bundle with their values, so that the labels add up to the total.
-            const NAMED: usize = 4;
+            // The others join the bundle with their values, so that the labels add up to the total.
             let mut drawn: Vec<Bar> = bars
                 .iter()
-                .take(NAMED)
+                .take(named)
                 .map(|found| {
                     let name = match &found.name {
                         BarName::App(title) => texts.title(title),
@@ -252,7 +254,7 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts) -> Option<Chart>
                 })
                 .collect();
             // Apps without a column of their own, and memory of no app, are one bundle.
-            let unnamed = bars.iter().skip(NAMED).map(|found| &found.value);
+            let unnamed = bars.iter().skip(named).map(|found| &found.value);
             let bundle = others
                 .iter()
                 .chain(no_app)
@@ -263,7 +265,7 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts) -> Option<Chart>
                 })
                 .flatten();
             if let Some(bundle) = bundle {
-                let only_no_app = others.is_none() && bars.len() <= NAMED;
+                let only_no_app = others.is_none() && bars.len() <= named;
                 let name = if only_no_app {
                     text("now-no-app")
                 } else {

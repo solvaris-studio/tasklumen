@@ -21,7 +21,6 @@ use gpui_kit::{
 use std::rc::Rc;
 use tasklumen_core::model::{RowRef, Snapshot};
 
-const PAGES: f32 = 184.;
 const R: f32 = 40.;
 const ROW: f32 = 32.;
 
@@ -111,7 +110,8 @@ impl MainView {
                 )
                 .into_any_element();
         };
-        let room = f32::from(window.viewport_size().width) - PAGES - M - R;
+        let room =
+            f32::from(window.viewport_size().width) - super::pages::list_width(window) - M - R;
         let shown = Rc::new(details::fit(room, self.details.sort));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
 
