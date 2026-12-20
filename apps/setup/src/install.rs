@@ -135,7 +135,7 @@ pub fn run<S: System>(
 ) -> std::result::Result<Done, Failed> {
     match repair::recover(system) {
         // Then the files in this program are the remedy.
-        Err(Failed::Unfinished(Problem::Damaged(_))) => Journal::clear(system.machine())?,
+        Err(failed) if is_damaged(&failed) => Journal::clear(system.machine())?,
         result => result?,
     }
     system.undo_unfinished_replacement()?;
@@ -156,6 +156,17 @@ pub fn run<S: System>(
     }
     ask_if_older(|question| system.ask(question), &installed, own)?;
     upgrade::run(system, &change).map(|()| Done::Changed)
+}
+
+/// Whether an earlier setup can neither be finished nor undone, because a file of a version is missing
+/// or is another one.
+fn is_damaged(failed: &Failed) -> bool {
+    match failed {
+        Failed::Unfinished(problem) => matches!(problem, Problem::Damaged(_)),
+        // The new version did not go on, and then the old one did not come back.
+        Failed::Stuck(_, problem) => matches!(**problem, Problem::Damaged(_)),
+        Failed::Undone(_) => false,
+    }
 }
 
 /// Nobody gets an older version by accident.

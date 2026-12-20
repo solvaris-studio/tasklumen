@@ -209,6 +209,43 @@ fn the_same_version_again_can_be_interrupted() {
     );
 }
 
+/// The new version may not go on, and the old one may not come back.
+#[test]
+fn the_download_is_the_remedy_if_both_versions_are_damaged() {
+    use tasklumen_ipc::names::registry::{MACHINE, MAX_SEQ};
+    // It may be the one of the newer version.
+    let without_order = |pc: &FakePc| {
+        pc.machine.delete(MACHINE, MAX_SEQ).unwrap();
+        pc.snapshot()
+    };
+    let wanted = [OLD, NEW].map(|text| (text, without_order(&just_installed(text))));
+    let damaged = || {
+        let pc = just_installed(OLD);
+        pc.files.delete(&pc.path(&version(OLD), file::LAUNCHER));
+        pc.after_crash()
+    };
+    for lost in [file::APP, file::LAUNCHER, file::SERVICE] {
+        at_every_change(
+            damaged,
+            |pc| _ = install(pc, NEW),
+            |changes, pc| {
+                for pc in after(pc) {
+                    pc.files.delete(&pc.path(&version(NEW), lost));
+                    for (text, wanted) in &wanted {
+                        let pc = pc.after_crash();
+                        // Yes, the older version.
+                        pc.manners.borrow_mut().answer = true;
+                        let result = install(&pc, text);
+                        assert!(result.is_ok(), "{lost}, after {changes}: {result:?}");
+                        without_order(&pc);
+                        one_of(&pc, &[wanted], changes);
+                    }
+                }
+            },
+        );
+    }
+}
+
 /// Lets one change after the other fail, until there are no more.
 fn at_every_error<T>(
     pc: impl Fn() -> FakePc,
