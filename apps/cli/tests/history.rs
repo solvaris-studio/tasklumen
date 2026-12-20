@@ -31,10 +31,12 @@ fn it_reads_what_the_app_beside_it_has_written() {
     for words in [
         "Something slowed your PC down once in the last hour.",
         "Processor busy: Lanternfish Video",
-        "Recorded since: Today ",
     ] {
         assert!(text.contains(words), "{words}: {text}");
     }
+    // The history begins six minutes ago: in the first minutes after midnight, that was yesterday.
+    let since = ["Recorded since: Today ", "Recorded since: Yesterday "];
+    assert!(since.iter().any(|words| text.contains(words)), "{text}");
 
     let found = ask(
         &program,
