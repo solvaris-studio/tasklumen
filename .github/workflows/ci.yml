@@ -101,15 +101,16 @@ jobs:
         run: cargo test --profile quick -p tasklumen --features fault-switches --locked -- --include-ignored
 
   # Setup as people download it: install, again, replace Windows Task Manager and back, uninstall,
-  # then the per-user copy. It changes the PC, so it runs only here, never on a PC of ours.
+  # update a published beta, then the per-user copy. It changes the PC, so it runs only here, never on
+  # a PC of ours.
   lifecycle:
     name: Install and uninstall (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: x64, os: windows-2025 }
-          - { arch: arm64, os: windows-11-arm }
+          - { arch: x64, os: windows-2025, earlier-sha256: 8c59e6669f91b944227eb7177b62c180aafec8126823b72d5c04ccbbeb6d434b }
+          - { arch: arm64, os: windows-11-arm, earlier-sha256: d144ed5b0f10e061d80459cc68db0972702e2cd492c5c08a0e257cd2f6c5964c }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     permissions:
@@ -129,11 +130,21 @@ jobs:
         run: |
           Remove-Item -Recurse -Force -ErrorAction Ignore "target/package/$env:ARCH"
           cargo xtask package --quick --arch "$env:ARCH"
-      - name: Install, check and uninstall
+      - name: Download the setup of an earlier beta
         shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
-        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe"
+          EARLIER: 0.1.0-beta.3
+          SHA256: ${{ matrix.earlier-sha256 }}
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP "tasklumen-setup-$env:ARCH.exe"
+          Invoke-WebRequest "https://github.com/solvaris-studio/tasklumen/releases/download/v$env:EARLIER/tasklumen-setup-$env:ARCH.exe" -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:SHA256) { throw "the earlier setup: wrong SHA-256" }
+      - name: Install, check, update and uninstall
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe" -Earlier "$env:RUNNER_TEMP/tasklumen-setup-$env:ARCH.exe"
   vendor:
     name: Patched crates match their patches
     runs-on: ubuntu-24.04

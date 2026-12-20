@@ -22,6 +22,8 @@ roadmap: there is no separate project board.
   settings
 - [x] **Third beta**, 0.1.0-beta.3: the command palette, the search for who uses a file, a folder or
   a port, buttons on Now that work, and pages that fit a window of any size
+- [x] **Fourth beta**, 0.1.0-beta.4: the icon in the tray with its quick view, the keyboard in the whole
+  window, and the command line with `tl why`, `tl history` and `tl ps`
 
 ## Next
 
