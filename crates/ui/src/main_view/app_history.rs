@@ -243,6 +243,7 @@ impl MainView {
                     .w_full()
                     .flex_1()
                     .overflow_y_scroll()
+                    .track_scroll(&self.page_scroll)
                     .children(rows)
                     .child(foot),
             );

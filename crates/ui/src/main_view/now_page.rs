@@ -7,7 +7,9 @@ use super::{
     evidence::{self, Line, Place, Table},
     lit_paragraph, on,
     pages::list_width,
-    paragraph, title_bar,
+    paragraph,
+    stops::{self, Stop as _},
+    title_bar,
 };
 use crate::{
     now::{self, Block, Button, Chart, Said},
@@ -15,7 +17,7 @@ use crate::{
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
+    AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
     ParentElement as _, ScrollStrategy, StatefulInteractiveElement as _, Styled as _, TextRun,
     Window,
     component::{h_flex, tooltip::Tooltip, v_flex},
@@ -433,67 +435,91 @@ impl MainView {
                 .mt(px(space.gap))
                 .child(Self::first_run_block(news, palette, cx))
         });
-        let page = div().id("now").size_full().overflow_y_scroll().child(
-            v_flex()
-                .min_h(px(space.height - 1.))
-                .items_start()
-                .text_left()
-                .pt(px(space.top))
-                .px(px(SIDE))
-                .pb(px(space.bottom))
-                .text_color(palette.ink)
-                .child(
-                    v_flex()
-                        .w_full()
-                        .items_start()
-                        .font_family(words.family)
-                        .font_weight(words.weight)
-                        .text_size(words.size)
-                        .line_height(words.line)
-                        .children(sentence.paragraphs.iter().enumerate().map(|(at, spans)| {
-                            let (ranges, actions) = clicks(spans, links);
-                            let spans =
-                                lit_paragraph(spans, words.strong, palette.rule_strong, light);
-                            let view = cx.weak_entity();
-                            let id = format!("now-sentence-{at}");
-                            div().w_full().debug_selector(|| id).child(
-                                InteractiveText::new(("now-sentence", at), spans).on_click(
-                                    ranges,
-                                    move |which, window, cx| {
+        // The words of the sentence that lead somewhere, counted over its paragraphs.
+        let mut stop = 0;
+        let page = div()
+            .id("now")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.page_scroll)
+            .child(
+                v_flex()
+                    .min_h(px(space.height - 1.))
+                    .items_start()
+                    .text_left()
+                    .pt(px(space.top))
+                    .px(px(SIDE))
+                    .pb(px(space.bottom))
+                    .text_color(palette.ink)
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .items_start()
+                            .font_family(words.family)
+                            .font_weight(words.weight)
+                            .text_size(words.size)
+                            .line_height(words.line)
+                            .children(sentence.paragraphs.iter().enumerate().map(|(at, spans)| {
+                                let (ranges, actions) = clicks(spans, links);
+                                let spans =
+                                    lit_paragraph(spans, words.strong, palette.rule_strong, light);
+                                let stops = ranges.iter().zip(&actions).map(|(range, action)| {
+                                    let (action, place) = (*action, stop);
+                                    stop += 1;
+                                    let press =
+                                        cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                            this.carry_out_now(action, None, window, cx);
+                                        });
+                                    let focus = self.word_focus.get(place)?;
+                                    let layout = spans.layout().clone();
+                                    Some(stops::word(
+                                        place,
+                                        focus,
+                                        layout,
+                                        range.clone(),
+                                        palette,
+                                        press,
+                                    ))
+                                });
+                                let stops: Vec<_> = stops.flatten().collect();
+                                let view = cx.weak_entity();
+                                let id = format!("now-sentence-{at}");
+                                let words = InteractiveText::new(("now-sentence", at), spans)
+                                    .on_click(ranges, move |which, window, cx| {
                                         // The window can be gone, and then there is nothing to open.
                                         let _ = view.update(cx, |this, cx| {
                                             this.carry_out_now(actions[which], None, window, cx);
                                         });
-                                    },
-                                ),
-                            )
-                        })),
-                )
-                .child(
-                    h_flex()
-                        .w_full()
-                        .items_start()
-                        .mt(px(space.gap))
-                        .gap(px(space.beside()))
-                        .child(self.block_of_words(
-                            &block, calm, space, beside, shape, table, palette, lead, cx,
-                        ))
-                        .children(chart.map(|(chart, least)| {
-                            let picture = picture(chart, plot, least, room, outlined, palette);
-                            div()
-                                .id("now-picture")
-                                .debug_selector(|| "now-picture".to_owned())
-                                .flex_1()
-                                .min_w_0()
-                                .child(picture)
-                        })),
-                )
-                .children(hour.map(|hour| div().w_full().mt(px(space.gap)).child(hour)))
-                .child(div().flex_grow(1.))
-                .children(also)
-                .children(news)
-                .child(strip),
-        );
+                                    });
+                                let paragraph = div().relative().w_full().debug_selector(|| id);
+                                paragraph.child(words).children(stops)
+                            })),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_start()
+                            .mt(px(space.gap))
+                            .gap(px(space.beside()))
+                            .child(self.block_of_words(
+                                &block, calm, space, beside, shape, table, palette, lead, cx,
+                            ))
+                            .children(chart.map(|(chart, least)| {
+                                let picture = picture(chart, plot, least, room, outlined, palette);
+                                div()
+                                    .id("now-picture")
+                                    .debug_selector(|| "now-picture".to_owned())
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(picture)
+                            })),
+                    )
+                    .children(hour.map(|hour| div().w_full().mt(px(space.gap)).child(hour)))
+                    .child(div().flex_grow(1.))
+                    .children(also)
+                    .children(news)
+                    .child(strip),
+            );
         div()
             .relative()
             .size_full()
@@ -772,6 +798,7 @@ impl MainView {
                     .text_size(body.size)
                     .font_weight(body.strong)
                     .cursor_pointer()
+                    .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if action != ActionId::StillSlow {
                             this.actions.user_marked(UserMark::ActionUsed);
@@ -797,6 +824,7 @@ impl MainView {
                     .debug_selector(|| "now-link".to_owned())
                     .cursor_pointer()
                     .hover(|style| style.text_color(palette.ink).underline())
+                    .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.carry_out_now(action, app, window, cx);
                     }))

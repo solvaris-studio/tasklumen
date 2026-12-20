@@ -4,6 +4,7 @@
 use super::{
     MainView,
     pages::{M, button},
+    stops::{Stop as _, frame},
 };
 use crate::{
     details::{self, Cell, Sort, Table},
@@ -171,6 +172,7 @@ impl MainView {
                         .font_weight(value.strong)
                         .child(total.unwrap_or_default()),
                 )
+                .stop_inside(palette)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.details.sort = column;
                     this.demand();
@@ -211,6 +213,7 @@ impl MainView {
         let columns = shown.clone();
         let view = cx.entity().downgrade();
         let colours = palette.clone();
+        let focus = self.table_focus.clone();
         let list = uniform_list("details", rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -231,6 +234,7 @@ impl MainView {
                         .h(px(ROW))
                         .pl(px(M))
                         .pr(px(R))
+                        .relative()
                         .when(row.selected, |line| line.bg(palette.raise))
                         .hover(|style| style.bg(palette.hover))
                         .child(
@@ -252,6 +256,7 @@ impl MainView {
                                 cx.notify();
                             });
                         })
+                        .children(row.selected.then(|| frame(&focus, palette)))
                 })
                 .collect()
         })

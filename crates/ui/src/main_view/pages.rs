@@ -1,7 +1,11 @@
 //! The list of pages at the start of the window, and the page Processes (`system.md` 5.3 and 10).
 
-use super::MainView;
+use super::{
+    MainView,
+    stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
+};
 use crate::{
+    Down, First, Last, Up,
     processes::{self, Kind, Measure},
     theme::{Palette, Tokens, TypeRole},
 };
@@ -96,6 +100,9 @@ impl MainView {
             self.told = super::first_run::Told::Before;
         }
         self.evidence = None;
+        if std::mem::discriminant(&self.page) != std::mem::discriminant(&page) {
+            self.page_scroll.set_offset(gpui_kit::Point::default());
+        }
         self.page = page;
         if let Page::Performance(view) = page {
             self.last_perf = view;
@@ -118,22 +125,7 @@ impl MainView {
         self.ask_look(super::look_back::Look::Back, cx);
         self.ask_look(super::look_back::Look::Hour, cx);
         let _ = self.close_menu(window, cx);
-        window.focus(
-            if matches!(
-                page,
-                Page::Processes
-                    | Page::Startup
-                    | Page::Users
-                    | Page::Details
-                    | Page::Services
-                    | Page::LookBack
-            ) {
-                &self.table_focus
-            } else {
-                &self.focus
-            },
-            cx,
-        );
+        window.focus(self.rest(), cx);
         if page == Page::Ports {
             self.enter_find(window, cx);
         }
@@ -255,6 +247,7 @@ impl MainView {
                         .with_size(px(16.)),
                 )
                 .children((!rail).then_some(word))
+                .children(selected.then(|| frame(&self.pages_focus, palette)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_page(this.entry_page(page), window, cx);
                 }))
@@ -272,6 +265,12 @@ impl MainView {
             .pb(px(8.))
             .px(px(if rail { 4. } else { 8. }))
             .gap(px(2.))
+            .key_context(super::PAGES)
+            .track_focus(&self.pages_focus)
+            .on_action(cx.listener(|this, _: &Up, window, cx| this.page_by(PREVIOUS, window, cx)))
+            .on_action(cx.listener(|this, _: &Down, window, cx| this.page_by(NEXT, window, cx)))
+            .on_action(cx.listener(|this, _: &First, window, cx| this.page_by(FIRST, window, cx)))
+            .on_action(cx.listener(|this, _: &Last, window, cx| this.page_by(LAST, window, cx)))
             .children(list)
             .child(div().flex_1())
             .child(settings)
@@ -330,6 +329,7 @@ impl MainView {
                             .child(table.name.clone()),
                     )
                     .child(text(value).child(table.count.clone()))
+                    .stop_inside(palette)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.table.sort = None;
                         cx.notify();
@@ -372,6 +372,7 @@ impl MainView {
                             .when_sorted(head.sorted)
                             .child(head.total.clone()),
                     )
+                    .stop_inside(palette)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.table.sort = Some(measure);
                         cx.notify();
@@ -381,6 +382,7 @@ impl MainView {
         let view = cx.entity().downgrade();
         let rows_table = table.clone();
         let colours = palette.clone();
+        let focus = self.table_focus.clone();
         let rows = uniform_list("processes", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -497,6 +499,7 @@ impl MainView {
                                 }
                             });
                         })
+                        .children(row.selected.then(|| frame(&focus, palette)))
                 })
                 .collect()
         })
@@ -522,6 +525,7 @@ impl MainView {
                 .text_color(palette.accent)
                 .hover(|style| style.underline())
                 .child(label)
+                .stop(palette)
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.search
                         .update(cx, |search, cx| search.clean(window, cx));
@@ -888,12 +892,14 @@ pub(super) fn button_face(
         face.bg(palette.accent)
             .text_color(super::on(palette.accent))
             .cursor_pointer()
+            .stop(palette)
     } else {
         face.border_1()
             .border_color(palette.control_edge)
             .text_color(palette.ink)
             .cursor_pointer()
             .hover(|style| style.bg(palette.well))
+            .stop(palette)
     }
 }
 

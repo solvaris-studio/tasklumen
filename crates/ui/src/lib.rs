@@ -72,13 +72,17 @@ gpui_kit::actions!(
         TogglePalette,
         /// Space: the switch of the selected row.
         Switch,
+        /// Tab: the next thing that can be pressed.
+        NextStop,
+        /// Shift+Tab: the one before.
+        PreviousStop,
     ]
 );
 
 /// The keys of the window (`system.md` 14). Call it once, after the library is set up.
 pub fn init(cx: &mut gpui_kit::App) {
     use gpui_kit::KeyBinding;
-    use main_view::{KEYS, MENU, QUESTION, QUICK, TABLE};
+    use main_view::{KEYS, MENU, PAGES, QUESTION, QUICK, TABLE};
     cx.bind_keys([
         KeyBinding::new("ctrl-f", Search, Some(KEYS)),
         KeyBinding::new("ctrl-tab", NextPage, Some(KEYS)),
@@ -86,6 +90,14 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("escape", Cancel, Some(KEYS)),
         KeyBinding::new("alt-left", Back, Some(KEYS)),
         KeyBinding::new("ctrl-k", TogglePalette, Some(KEYS)),
+        KeyBinding::new("tab", NextStop, Some(KEYS)),
+        KeyBinding::new("shift-tab", PreviousStop, Some(KEYS)),
+        KeyBinding::new("pageup", PageUp, Some(KEYS)),
+        KeyBinding::new("pagedown", PageDown, Some(KEYS)),
+        KeyBinding::new("up", Up, Some(PAGES)),
+        KeyBinding::new("down", Down, Some(PAGES)),
+        KeyBinding::new("home", First, Some(PAGES)),
+        KeyBinding::new("end", Last, Some(PAGES)),
         KeyBinding::new("up", Up, Some(TABLE)),
         KeyBinding::new("down", Down, Some(TABLE)),
         KeyBinding::new("home", First, Some(TABLE)),

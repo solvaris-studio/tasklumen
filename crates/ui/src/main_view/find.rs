@@ -5,6 +5,7 @@ use super::{
     MainView,
     pages::{M, button},
     paragraph,
+    stops::{Stop as _, frame},
 };
 use crate::{
     find::{self, Asked, Cell, Column, Meaning, Search, Shown, Table, What},
@@ -344,6 +345,7 @@ impl MainView {
                     .size(px(16.))
                     .text_color(palette.ink),
             )
+            .stop(palette)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.leave_find(window, cx);
             }));
@@ -811,6 +813,7 @@ impl MainView {
         let drawn = table.clone();
         let view = cx.entity().downgrade();
         let colours = palette.clone();
+        let focus = self.table_focus.clone();
         let list = uniform_list("find", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -844,6 +847,7 @@ impl MainView {
                         .h(px(ROW))
                         .pl(px(M))
                         .pr(px(R))
+                        .relative()
                         .when(row.selected, |line| line.bg(palette.raise))
                         .hover(|style| style.bg(palette.hover))
                         .child(
@@ -878,6 +882,7 @@ impl MainView {
                                 cx.notify();
                             });
                         })
+                        .children(row.selected.then(|| frame(&focus, palette)))
                 })
                 .collect()
         })

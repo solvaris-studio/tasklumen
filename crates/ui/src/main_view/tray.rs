@@ -30,7 +30,7 @@ impl MainView {
             self.tray.set_stay(stay);
             window.remove_window();
         } else {
-            window.focus(&self.focus, cx);
+            window.focus(self.rest(), cx);
             cx.notify();
         }
     }

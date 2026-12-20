@@ -159,7 +159,10 @@ impl MainView {
     /// Enter in the question: its main button, the one that loses nothing. Before a deletion that
     /// is "Cancel".
     pub(super) fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
-        if self.stay_ask {
+        if !self.question_focus.is_focused(window) {
+            // The Tab key went to one of the buttons: Enter is for that one.
+            cx.propagate();
+        } else if self.stay_ask {
             self.answer_stay(Some(true), window, cx);
         } else if self.history_ask.is_some() {
             self.answer_about_history(false, window, cx);

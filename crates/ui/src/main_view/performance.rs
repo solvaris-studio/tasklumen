@@ -1,8 +1,15 @@
 //! The page Performance (`system.md` 11): the devices at the start, the sentence of the open one, its
 //! charts over the last minute, and what belongs to it.
 
-use super::{MainView, pages::M, paragraph, title_bar::measure};
+use super::{
+    MainView,
+    pages::M,
+    paragraph,
+    stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
+    title_bar::measure,
+};
 use crate::{
+    Down, First, Last, Up,
     performance::{self, Busy, Chart, Cores, Entry, Fact, Map},
     theme::{Palette, Tokens, TypeRole},
 };
@@ -116,11 +123,21 @@ impl MainView {
                     .map(|spans| div().child(paragraph(spans, title.strong, palette.ink_3))),
             );
 
-        let list = v_flex().w(px(LIST)).flex_none().gap(px(4.)).children(
-            entries
-                .iter()
-                .map(|entry| self.entry(entry, entry.view == view, palette, body, cx)),
-        );
+        let list = v_flex()
+            .w(px(LIST))
+            .flex_none()
+            .gap(px(4.))
+            .key_context(super::PAGES)
+            .track_focus(&self.devices_focus)
+            .on_action(cx.listener(|this, _: &Up, window, cx| this.device_by(PREVIOUS, window, cx)))
+            .on_action(cx.listener(|this, _: &Down, window, cx| this.device_by(NEXT, window, cx)))
+            .on_action(cx.listener(|this, _: &First, window, cx| this.device_by(FIRST, window, cx)))
+            .on_action(cx.listener(|this, _: &Last, window, cx| this.device_by(LAST, window, cx)))
+            .children(
+                entries
+                    .iter()
+                    .map(|entry| self.entry(entry, entry.view == view, palette, body, cx)),
+            );
 
         let charts = performance::charts(view, snapshot, &self.recent, texts);
         let lit = entries.iter().any(|entry| entry.view == view && entry.lit);
@@ -141,6 +158,7 @@ impl MainView {
             .id("performance")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.page_scroll)
             .child(
                 v_flex().w_full().pb(px(32.)).child(sentence).child(
                     h_flex()
@@ -195,9 +213,8 @@ impl MainView {
                             .child(line.to_owned())
                     })),
             )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_page(Page::Performance(view), window, cx);
-            }))
+            .children(open.then(|| frame(&self.devices_focus, palette)))
+            .on_click(cx.listener(move |this, _, window, cx| this.open_device(view, window, cx)))
             .into_any_element()
     }
 
@@ -327,6 +344,7 @@ impl MainView {
                     .cursor_pointer()
                     .hover(|style| style.underline())
                     .child(link)
+                    .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.table.sort = Some(measure);
                         this.open_page(Page::Processes, window, cx);

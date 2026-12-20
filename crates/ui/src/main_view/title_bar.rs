@@ -3,7 +3,7 @@
 //! move the window and which are its buttons. A part that moves the window is never the parent
 //! of something that can be clicked: Windows would take the click.
 
-use super::MainView;
+use super::{MainView, stops::Stop as _};
 use crate::{
     now,
     theme::{Palette, Tokens, TypeRole},
@@ -97,8 +97,11 @@ impl MainView {
                     .text_color(palette.ink_2)
                     .hover(|style| style.bg(palette.well))
                     .child(words)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.show(Page::Now);
+                    .stop(palette)
+                    // After the page, with the search field.
+                    .tab_index(1)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_page(Page::Now, window, cx);
                         cx.notify();
                     }))
             });
@@ -133,6 +136,8 @@ impl MainView {
                     .child(
                         div()
                             .id("search-clear")
+                            // For the tests. A release build leaves it out.
+                            .debug_selector(|| "search-clear".into())
                             .flex()
                             .items_center()
                             .justify_center()
@@ -142,9 +147,13 @@ impl MainView {
                             .text_color(palette.ink_2)
                             .hover(|style| style.bg(palette.well))
                             .child(Icon::new(IconName::Close).small())
+                            .stop(palette)
+                            .tab_index(1)
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.search
-                                    .update(cx, |search, cx| search.clean(window, cx));
+                                this.search.update(cx, |search, cx| {
+                                    search.clean(window, cx);
+                                    search.focus(window, cx);
+                                });
                             })),
                     )
                     .into_any_element(),
@@ -173,6 +182,8 @@ impl MainView {
                 div().flex_1().min_w_0().child(
                     Input::new(&self.search)
                         .appearance(false)
+                        // The Tab key comes here after the page.
+                        .tab_index(1)
                         .aria_label(label("search")),
                 ),
             )

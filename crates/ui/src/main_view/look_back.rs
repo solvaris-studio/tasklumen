@@ -7,6 +7,7 @@ use super::{
     pages::M,
     paragraph,
     settings::{segment, segments},
+    stops::{Stop as _, frame},
 };
 use crate::{
     Down, Open, Shut, Up,
@@ -248,6 +249,7 @@ impl MainView {
                     .size(px(16.))
                     .text_color(palette.ink),
             )
+            .stop(palette)
             .on_click(cx.listener(|this, _, window, cx| this.leave_look_back(window, cx)));
         let heading = words(title).w_full().pt(px(24.)).children(
             shown
@@ -273,6 +275,7 @@ impl MainView {
                     .cursor_pointer()
                     .hover(|style| style.underline())
                     .child(word("look-open-settings"))
+                    .stop(palette)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_page(Page::Settings, window, cx);
                     })),
@@ -337,6 +340,7 @@ impl MainView {
             .relative()
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.page_scroll)
             .key_context(super::TABLE)
             .track_focus(&self.table_focus)
             .on_action(cx.listener(Self::look_earlier))
@@ -584,6 +588,7 @@ impl MainView {
                     .gap(px(12.))
                     .rounded(px(4.))
                     .cursor_pointer()
+                    .relative()
                     .when_chosen(*chosen, palette)
                     .hover(|style| style.bg(palette.hover))
                     .child(words(value).w(px(44.)).flex_none().child(time.clone()))
@@ -603,6 +608,7 @@ impl MainView {
                             .child(length.clone()),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| this.choose_finding(start, cx)))
+                    .children(chosen.then(|| frame(&self.table_focus, palette)))
                     .into_any_element()
             }
             Row::Gap {
@@ -652,6 +658,7 @@ impl MainView {
                     .cursor_pointer()
                     .hover(|style| style.underline())
                     .child(link.clone())
+                    .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_page(Page::Processes, window, cx);
                         this.select(Some(RowRef::App(group)));
@@ -734,6 +741,7 @@ impl MainView {
                 .cursor_pointer()
                 .hover(|style| style.underline())
                 .child(line)
+                .stop(palette)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_look_back(1, Some(at), window, cx);
                 }))
@@ -754,6 +762,7 @@ impl MainView {
                         .id("now-hour")
                         .cursor_pointer()
                         .child(picture)
+                        .stop(palette)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_look_back(0, None, window, cx);
                         })),
