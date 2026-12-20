@@ -124,6 +124,8 @@ pub struct MainView {
 /// The names under which the keys of the window, of a table and of a question are bound.
 pub(crate) const KEYS: &str = "Tasklumen";
 pub(crate) const TABLE: &str = "Table";
+/// A table whose rows have a switch. Only there the space bar is not a letter for a search.
+pub(crate) const SWITCHES: &str = "Table Switches";
 pub(crate) const QUESTION: &str = "Question";
 pub(crate) use menu::MENU;
 

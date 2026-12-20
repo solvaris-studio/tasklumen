@@ -373,6 +373,7 @@ impl MainView {
         h_flex()
             .id(("user", at))
             .w_full()
+            .flex_none()
             .h(px(ROW))
             .pl(px(M - 24.))
             .pr(px(R))

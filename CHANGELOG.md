@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The switches on Startup apps work for what you added yourself: the entries of your own account and of
+  your own Startup folder. A click, or the space bar on the selected row, switches one at once, and the
+  next one turns it back. For the others a tooltip says where they are switched.
+
+### Fixed
+
+- On Startup apps, Users and App history the rows moved closer together when the list was longer than the
+  window. Now they keep their height and the list scrolls.
+
 ## [0.1.0-beta.3] - 2026-12-20
 
 The third beta. If you have an earlier one, please change to this one: in both of them the main

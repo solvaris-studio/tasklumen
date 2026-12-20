@@ -7,7 +7,7 @@ use crate::{
         own_process,
         pictures::app_name,
         session_of,
-        startup::{known_folder, package_folder, shortcut, sign_in_tasks},
+        startup::{APPROVED, RUN, known_folder, package_folder, shortcut, sign_in_tasks},
         system_folder,
     },
 };
@@ -180,11 +180,10 @@ pub(super) fn items(shared: &Shared) -> Result<Found, Refused> {
         running: running(shared),
     };
     let mut items = Vec::new();
-    let run = r"Software\Microsoft\Windows\CurrentVersion\Run";
     let run_32 = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
     for (root, path, approved, source) in [
-        (CURRENT_USER, run, "Run", StartupSource::UserRun),
-        (LOCAL_MACHINE, run, "Run", StartupSource::MachineRun),
+        (CURRENT_USER, RUN, "Run", StartupSource::UserRun),
+        (LOCAL_MACHINE, RUN, "Run", StartupSource::MachineRun),
         (LOCAL_MACHINE, run_32, "Run32", StartupSource::MachineRun32),
     ] {
         items.extend(finder.in_registry(root, path, approved, source));
@@ -229,6 +228,7 @@ impl Finder<'_> {
         let path = program.as_ref().map(LocalPath::as_str);
         StartupItem {
             name: name.into(),
+            entry: name.into(),
             publisher: match image {
                 Some(Ok(image)) => Sig::from_option(image.company, Why::NotSupported),
                 Some(Err(why)) => Sig::Unavailable(why),
@@ -303,6 +303,7 @@ impl Finder<'_> {
                 command_of(path, "")
             };
             let mut item = self.item(stem, &command, source);
+            item.entry = name.as_str().into();
             apply(&mut item, switches.get(&name));
             Some(item)
         };
@@ -386,9 +387,7 @@ fn app_of(family: &str, folder: &str) -> (String, String) {
 
 /// What the user has switched off, by the name of the entry. Microsoft does not document it.
 fn switches(root: &Key, kind: &str) -> HashMap<String, Vec<u8>> {
-    let path =
-        format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\{kind}");
-    let Ok(key) = root.open(path) else {
+    let Ok(key) = root.open(format!(r"{APPROVED}\{kind}")) else {
         return HashMap::new();
     };
     let values = key.values().into_iter().flatten();

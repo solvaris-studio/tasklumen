@@ -144,6 +144,9 @@ pub struct ServiceDetails {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StartupItem {
     pub name: Arc<str>,
+    /// How Windows calls it where it keeps the switches: the name of the value in the registry, or
+    /// of the file with its ending.
+    pub entry: Arc<str>,
     pub publisher: Sig<Arc<str>>,
     pub command: Arc<str>,
     pub source: StartupSource,
@@ -167,6 +170,13 @@ pub enum StartupSource {
     CommonFolder,
     ScheduledTask,
     Package,
+}
+
+impl StartupSource {
+    /// The user can switch it without the rights of an administrator, in a way that we know.
+    pub fn is_of_the_user(self) -> bool {
+        matches!(self, Self::UserRun | Self::UserFolder)
+    }
 }
 
 /// How much a program delays the start. The limits are those that Windows uses.

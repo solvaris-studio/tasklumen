@@ -6,13 +6,10 @@
 use super::failure;
 use crate::os::Failure;
 use std::ffi::OsStr;
+use tasklumen_core::model::switched;
 use tasklumen_ipc::msg::{Refusal, StartupSource};
 use tasklumen_ipc::win::registry::{Lasting, Registry, Value};
 
-/// A flag in the first byte.
-const DISABLED: u8 = 1;
-/// The first bytes of a new value. Windows writes the same.
-const NEW: [u8; 4] = [2, 0, 0, 0];
 /// From 1601, where the clock of Windows begins, to 1970.
 const SECONDS_TO_1970: i64 = 11_644_473_600;
 
@@ -42,32 +39,20 @@ pub(super) fn set(
     let unknown = Failure::Refused(Refusal::CheckFailed);
     let name = name.to_str().ok_or(unknown)?;
     let key = key(source);
-    let (head, is_new) = match machine.read(key, name).map_err(failure)? {
-        // Something that we do not understand is not changed.
-        Some(value) => {
-            let bytes = value.as_bytes().ok_or(unknown)?;
-            let bytes: [u8; 12] = bytes.try_into().map_err(|_| unknown)?;
-            let [head @ .., _, _, _, _, _, _, _, _] = bytes;
-            (head, false)
-        }
-        None => (NEW, true),
+    let value = machine.read(key, name).map_err(failure)?;
+    // Something that we do not understand is not changed.
+    let old = match &value {
+        Some(value) => Some(value.as_bytes().ok_or(unknown)?),
+        None => None,
     };
-    let [flags, rest @ ..] = head;
-    if enabled == (flags & DISABLED == 0) {
+    let seconds = unix_now.saturating_add(SECONDS_TO_1970);
+    let now = u64::try_from(seconds)
+        .unwrap_or(0)
+        .saturating_mul(10_000_000);
+    let Some(bytes) = switched(old, enabled, now).map_err(|_| unknown)? else {
         return Ok(());
-    }
-    let since = if enabled {
-        0
-    } else {
-        let seconds = unix_now.saturating_add(SECONDS_TO_1970);
-        u64::try_from(seconds)
-            .unwrap_or(0)
-            .saturating_mul(10_000_000)
     };
-    let mut bytes = vec![flags ^ DISABLED];
-    bytes.extend(rest);
-    bytes.extend(since.to_le_bytes());
-    if is_new {
+    if value.is_none() {
         machine.create_key(key, Lasting::Always).map_err(failure)?;
     }
     machine

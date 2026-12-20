@@ -250,7 +250,12 @@ fn startup(world: &World) -> Vec<StartupItem> {
             continue;
         };
         let number = hash(app.name);
-        let off = number.is_multiple_of(5);
+        let chosen = world
+            .switched
+            .iter()
+            .rev()
+            .find(|(name, _)| **name == *app.name);
+        let off = chosen.map_or(number.is_multiple_of(5), |(_, on)| !on);
         let source = match app.home {
             Home::Package(_) => StartupSource::Package,
             Home::User(_) if number.is_multiple_of(3) => StartupSource::UserFolder,
@@ -260,6 +265,7 @@ fn startup(world: &World) -> Vec<StartupItem> {
         };
         items.push(StartupItem {
             name: app.name.into(),
+            entry: app.name.into(),
             publisher: Sig::Value(app.publisher.into()),
             command: first.card.command_line.clone(),
             source,
@@ -275,6 +281,19 @@ fn startup(world: &World) -> Vec<StartupItem> {
     }
     items.retain(|item| *item.name != *TASKLUMEN);
     items
+}
+
+pub(super) fn switch_startup(
+    world: &mut World,
+    source: StartupSource,
+    entry: &str,
+    on: bool,
+) -> Result<(), Refused> {
+    let mut items = startup(world).into_iter();
+    let item = items.find(|item| item.source == source && *item.entry == *entry);
+    let item = item.ok_or(Refused::NotFound)?;
+    world.switched.push((item.entry, on));
+    Ok(())
 }
 
 fn icon_of(world: &World, of: &IconOf, size: u16) -> crate::model::Icon {

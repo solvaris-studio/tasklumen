@@ -5,6 +5,7 @@ use tasklumen_core::sim::{SimProbe, Story};
 fn item(name: &str, enabled: Sig<bool>, impact: Sig<Impact>, source: StartupSource) -> StartupItem {
     StartupItem {
         name: name.into(),
+        entry: name.into(),
         publisher: Sig::Unavailable(Why::NotSupported),
         command: format!("C:\\{name}.exe").into(),
         source,
@@ -77,6 +78,87 @@ fn the_apps_that_start_come_first_and_the_heaviest_lead_each_group() {
     assert_eq!(unmeasured.text, crate::now::MISSING);
     assert!(unmeasured.why.is_some());
     assert!(groups[0].rows[0].publisher.why.is_some());
+}
+
+#[test]
+fn a_switched_row_stays_in_its_group_until_the_page_opens_again() {
+    let texts = Texts::english();
+    let low = || Sig::Value(Impact::Low);
+    let mut asked = answered(vec![
+        item(
+            "Harbor Sync",
+            Sig::Value(true),
+            low(),
+            StartupSource::UserRun,
+        ),
+        item(
+            "Linden Mail",
+            Sig::Value(false),
+            low(),
+            StartupSource::UserFolder,
+        ),
+    ]);
+    let table = |asked: &Asked| {
+        let Page::Table { title, groups, .. } = page(asked, &texts) else {
+            panic!("a table");
+        };
+        let rows = |group: &Group| -> Vec<(String, Option<bool>)> {
+            let rows = group.rows.iter();
+            rows.map(|row| (row.name.clone(), row.on)).collect()
+        };
+        (title, groups.iter().map(rows).collect::<Vec<_>>())
+    };
+    let harbor = keys(&asked, &texts)[0].clone();
+    let (item, on) = asked.turn(&harbor).unwrap();
+    assert_eq!((&*item.entry, on), ("Harbor Sync", false));
+    asked.has_switched(harbor.clone(), false);
+    let mail = ("Linden Mail".to_owned(), Some(false));
+    let (title, groups) = table(&asked);
+    assert_eq!(title, "No app starts with Windows.");
+    assert_eq!(groups[0], [("Harbor Sync".to_owned(), Some(false))]);
+    assert_eq!(groups[1], std::slice::from_ref(&mail));
+    // The next click turns it back, and its group is still the one that it had.
+    assert!(asked.turn(&harbor).unwrap().1);
+    asked.has_switched(harbor.clone(), true);
+    assert_eq!(table(&asked).0, "One app starts with Windows.");
+    asked.has_switched(harbor, false);
+    assert_eq!(table(&asked).1.len(), 2);
+    // Opened again, it is with those that do not start, before Windows has answered.
+    asked.settle();
+    let (_, groups) = table(&asked);
+    assert_eq!(groups, [[("Harbor Sync".to_owned(), Some(false)), mail]]);
+}
+
+#[test]
+fn a_switch_that_cannot_be_used_says_why() {
+    let texts = Texts::english();
+    let on = || Sig::Value(true);
+    let low = || Sig::Value(Impact::Low);
+    let mut elevated = item("Elevated", on(), low(), StartupSource::UserRun);
+    elevated.needs_admin = true;
+    let unknown = Sig::Unavailable(Why::SourceFailed);
+    let items = vec![
+        item("Of the user", on(), low(), StartupSource::UserFolder),
+        item("Of the PC", on(), low(), StartupSource::MachineRun),
+        item("Task", on(), low(), StartupSource::ScheduledTask),
+        item("Store", on(), low(), StartupSource::Package),
+        item("Unknown", unknown, low(), StartupSource::UserRun),
+        elevated,
+    ];
+    let asked = answered(items.clone());
+    let why = |name: &str| {
+        let item = items.iter().find(|item| *item.name == *name).unwrap();
+        let locked = row(&asked, item, &texts).locked;
+        // What says why it cannot be used is never switched.
+        assert_eq!(locked.is_some(), asked.turn(&key(item)).is_none(), "{name}");
+        locked.unwrap_or_default()
+    };
+    assert_eq!(why("Of the user"), "");
+    assert!(why("Of the PC").starts_with("Only an administrator"));
+    assert!(why("Elevated").starts_with("Only an administrator"));
+    assert!(why("Task").contains("Task Scheduler"));
+    assert!(why("Store").contains("Windows Settings"));
+    assert!(why("Unknown").starts_with("Windows did not say"));
 }
 
 #[test]

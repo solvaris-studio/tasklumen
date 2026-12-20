@@ -241,6 +241,8 @@ pub(super) struct World {
     /// In degrees Celsius.
     pub(super) heat: f64,
     pub(super) charge: f64,
+    /// The startup apps that the user has switched, by name.
+    pub(super) switched: Vec<(Arc<str>, bool)>,
 }
 
 impl World {
@@ -272,6 +274,7 @@ impl World {
             graphics_memory_of: None,
             heat: 48.0,
             charge: pc.battery.unwrap_or_default(),
+            switched: Vec::new(),
             pc,
         };
         world.start_windows();

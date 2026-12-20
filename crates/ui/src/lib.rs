@@ -67,6 +67,8 @@ gpui_kit::actions!(
         Back,
         /// Ctrl+K: the command palette (`system-pages.md` 2.7).
         TogglePalette,
+        /// Space: the switch of the selected row.
+        Switch,
     ]
 );
 
@@ -93,6 +95,7 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("ctrl-c", Copy, Some(TABLE)),
         KeyBinding::new("enter", Confirm, Some(QUESTION)),
         KeyBinding::new("shift-f10", ShowMenu, Some(TABLE)),
+        KeyBinding::new("space", Switch, Some("Switches")),
         KeyBinding::new("up", Up, Some(MENU)),
         KeyBinding::new("down", Down, Some(MENU)),
         KeyBinding::new("home", First, Some(MENU)),
