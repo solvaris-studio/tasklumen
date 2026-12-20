@@ -17,7 +17,8 @@ pub(in crate::win) struct TestServer {
 
 impl TestServer {
     /// `answer` gets the path of each request and writes whatever it wants. Then the connection
-    /// is closed.
+    /// is closed. The answer has to say so (`Connection: close`): otherwise Windows can send the next
+    /// request over the same connection, and whether that fails depends on who is faster.
     pub(in crate::win) fn new(
         answer: impl Fn(&str, &mut TcpStream) + Send + Sync + 'static,
     ) -> Self {
@@ -189,18 +190,19 @@ fn a_file_over_the_limit_is_refused() {
     let server = TestServer::new(|path, stream| match path {
         // Ten bytes, without saying so before.
         "/parts" => {
-            let text = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\
+            let text = "HTTP/1.1 200 OK\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n\
                         5\r\n01234\r\n5\r\n56789\r\n0\r\n\r\n";
             stream.write_all(text.as_bytes()).unwrap();
         }
         // It only says that much. Nobody waits for it.
         "/claim" => {
-            let text = "HTTP/1.1 200 OK\r\nContent-Length: 4000000000\r\n\r\n";
+            let text = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 4000000000\r\n\r\n";
             stream.write_all(text.as_bytes()).unwrap();
             thread::sleep(TIME);
         }
         "/nonsense" => {
-            let text = "HTTP/1.1 200 OK\r\nContent-Length: 99999999999999\r\n\r\n";
+            let text =
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 99999999999999\r\n\r\n";
             stream.write_all(text.as_bytes()).unwrap();
         }
         _ => reply(stream, "200 OK", b"0123456789"),
@@ -225,7 +227,7 @@ fn half_a_file_is_no_file() {
             "/length" => "Content-Length: 10\r\n\r\n01234",
             _ => "Transfer-Encoding: chunked\r\n\r\n5\r\n01234\r\n5\r\n567",
         };
-        let text = format!("HTTP/1.1 200 OK\r\n{head}");
+        let text = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n{head}");
         stream.write_all(text.as_bytes()).unwrap();
     });
     assert!(server.get("length", 100).is_err());
@@ -236,7 +238,7 @@ fn half_a_file_is_no_file() {
 fn a_silent_server_does_not_keep_us() {
     let server = TestServer::new(|path, stream| {
         if path == "/half" {
-            let text = "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n01234";
+            let text = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 10\r\n\r\n01234";
             stream.write_all(text.as_bytes()).unwrap();
         }
         thread::sleep(TIME);
