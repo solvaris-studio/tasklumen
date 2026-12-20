@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2026-12-20
+
+The fourth beta. If you have an earlier one, start the new setup: it puts this version in its place. If you
+remove an earlier one instead, close the Tasklumen window that opens, because removing it waits for that. New
+are the icon in the tray with its quick view, the start with Windows, the keyboard in the whole window, and
+the command line with `tl why`, `tl history` and `tl ps`. Other languages and updates that install themselves
+come in later versions; the
+[roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) has the order.
+
+Measured on one PC with Windows 11 x64 and the release build, while other programs used a fifth to a half of
+the processor: real data is on the screen 248 ms after the start (median of 10 warm starts), and a page
+changes in 5.5 ms (median of 108 changes, at most 45 ms). The open window, keeping its history, uses 0.13% of
+the processor, and the icon in the tray alone 0.03% (5 minutes each). The release gate asks for 8 hours of
+memory without growth; that run comes before 1.0.
+
 ### Added
 
 - The switches on Startup apps work for what you added yourself: the entries of your own account and of
@@ -35,7 +50,7 @@ All notable changes are listed here. The format follows
   what was measured, and `--json` is for scripts.
 - `tl history` shows in a terminal what slowed the PC down in the last hour, the last 24 hours, 7 days or 30
   days, and which apps used the most. `--metric` shows one reading over time, such as the processor, and
-  `--json` is for scripts. See [the command line](docs/COMMAND_LINE.md).
+  `--json` is for scripts. See [the command line](https://github.com/solvaris-studio/tasklumen/blob/main/docs/COMMAND_LINE.md).
 - `tl ps` lists in a terminal the apps that use the most now, or with `--processes` each process and its PID.
 
 ### Fixed

@@ -2,10 +2,13 @@
 # that `cargo xtask package` has made. Then it compares Windows with how it was before. It changes
 # the PC, so it runs only on the throwaway machines of GitHub, as administrator.
 #
+# With -Earlier, the setup of an earlier version, it also updates that one while its window is open.
+#
 # The per-user copy is installed and checked too. Its uninstall belongs to `tasklumen.exe
 # --uninstall`, which does not remove the copy itself yet, so this script does that by hand.
 param(
     [Parameter(Mandatory)] [string] $Setup,
+    [string] $Earlier,
     [int] $TimeoutSeconds = 180
 )
 $ErrorActionPreference = 'Stop'
@@ -65,6 +68,28 @@ function Get-Traces {
             -ErrorAction SilentlyContinue).Count
         Running = @(Get-Process | Where-Object { $_.Path -and $_.Path -like '*\Tasklumen\*' }).Count
     } | ConvertTo-Json -Compress
+}
+
+# Removes the copy for everybody as Windows does, and checks what is left.
+function Uninstall-Machine {
+    # As the app writes it when the user turns on the start with Windows.
+    $run = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+    if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+    Set-ItemProperty $run -Name Tasklumen -Value "`"$machine\tasklumen-launcher.exe`" --tray"
+    $line = Get-Value $keys.MachineEntry 'QuietUninstallString'
+    Check ($line -and (Invoke-Line $line) -eq 0) 'QuietUninstallString ends with 0'
+    Check ($null -eq (Get-Value $run 'Tasklumen')) 'nothing starts with Windows any more'
+    # Setup cannot remove its own running file: Windows removes what is left at the next start.
+    $atRestart = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' `
+        -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations |
+        Where-Object { $_ } | ForEach-Object { $_ -replace '^(\*\d+)?\\\?\?\\', '' })
+    $left = @(if (Test-Path $machine) { Get-ChildItem $machine -Recurse -Force | ForEach-Object FullName })
+    $notPlanned = @($left | Where-Object { $_ -notin $atRestart })
+    Write-Host "Left until the next start: $($left.Count), of which not planned: $($notPlanned -join ', ')"
+    if ($notPlanned) { Write-Host "Planned: $($atRestart -join ', ')" }
+    Check ($notPlanned.Count -eq 0) 'what is left goes at the next start'
+    # There is no next start here.
+    Remove-Item $machine -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 function Show-Diagnostics {
@@ -129,24 +154,34 @@ Check ((Invoke-Program $installedSetup 'replace', '--off', '--silent') -eq 0) 'r
 Check ("$(Get-Value $keys.TaskManager 'Debugger')" -eq $debuggerBefore) 'Debugger as before'
 
 Write-Host "`n== Uninstall"
-# As the app writes it when the user turns on the start with Windows.
-$run = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
-if (-not (Test-Path $run)) { New-Item $run | Out-Null }
-Set-ItemProperty $run -Name Tasklumen -Value "`"$machine\tasklumen-launcher.exe`" --tray"
-$line = Get-Value $keys.MachineEntry 'QuietUninstallString'
-Check ($line -and (Invoke-Line $line) -eq 0) 'QuietUninstallString ends with 0'
-Check ($null -eq (Get-Value $run 'Tasklumen')) 'nothing starts with Windows any more'
-# Setup cannot remove its own running file: Windows removes what is left at the next start.
-$atRestart = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' `
-    -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations |
-    Where-Object { $_ } | ForEach-Object { $_ -replace '^(\*\d+)?\\\?\?\\', '' })
-$left = @(if (Test-Path $machine) { Get-ChildItem $machine -Recurse -Force | ForEach-Object FullName })
-$notPlanned = @($left | Where-Object { $_ -notin $atRestart })
-Write-Host "Left until the next start: $($left.Count), of which not planned: $($notPlanned -join ', ')"
-if ($notPlanned) { Write-Host "Planned: $($atRestart -join ', ')" }
-Check ($notPlanned.Count -eq 0) 'what is left goes at the next start'
-# There is no next start here.
-Remove-Item $machine -Recurse -Force -ErrorAction SilentlyContinue
+Uninstall-Machine
+
+if ($Earlier) {
+    $Earlier = (Resolve-Path $Earlier).Path
+    $earlierVersion = (Get-Item $Earlier).VersionInfo.ProductVersion
+    Write-Host "`n== Update from $earlierVersion while its window is open"
+    Check ((Invoke-Program $Earlier '--silent', '--machine', '--no-update-check') -eq 0) 'the earlier setup ends with 0'
+    Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $earlierVersion) 'the earlier version is installed'
+    $old = Start-Process (Join-Path $machine "app-$earlierVersion\tasklumen.exe") -PassThru
+    $null = $old.Handle
+    $until = (Get-Date).AddSeconds(60)
+    while (-not $old.HasExited -and $old.MainWindowHandle -eq 0 -and (Get-Date) -lt $until) {
+        Start-Sleep -Milliseconds 200
+        $old.Refresh()
+    }
+    Check (-not $old.HasExited -and $old.MainWindowHandle -ne 0) 'its window is open'
+    Check ((Invoke-Program $Setup '--silent', '--machine', '--no-update-check') -eq 0) 'setup ends with 0'
+    Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $version) 'CurrentVersion'
+    Check ((Get-Value $keys.MachineEntry 'DisplayVersion') -eq $version) 'entry: DisplayVersion'
+    $service = Get-CimInstance Win32_Service -Filter "Name='TasklumenSvc'"
+    Check ($service -and $service.PathName -like "*app-$version\tasklumen-service.exe*") 'service runs the new file'
+    Check ($old.HasExited) 'the earlier app has ended'
+    $new = @(Get-Process tasklumen -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq (Join-Path $app 'tasklumen.exe') })
+    Check ($new.Count -eq 1) 'the new app is open instead'
+    Check (-not (Test-Path (Join-Path $machine "app-$earlierVersion"))) 'the earlier files are gone'
+    Uninstall-Machine
+}
 
 Write-Host "`n== Install for this user only"
 Check ((Invoke-Program $Setup '--silent', '--user', '--no-update-check') -eq 0) 'setup ends with 0'
