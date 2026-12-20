@@ -5,12 +5,10 @@
 
 use tasklumen_core::{
     history::{Bucket, Erasing, GapKind, LookBack, StoredVerdict, TimeRange},
-    model::{GroupId, Snapshot, Title},
-    rules::{Arg, ArgName, Args, RuleId, Thresholds, VariantId},
+    model::{GroupId, Snapshot},
+    rules::{Args, RuleId, Thresholds},
 };
-use tasklumen_i18n::{Sentence, Texts, Value};
-
-use crate::app_history::day_and_month;
+use tasklumen_i18n::{Sentence, Texts, Value, clock};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
@@ -210,105 +208,6 @@ fn number(value: i64) -> Value {
     Value::Number(value as f64)
 }
 
-/// "14:05", in the time of this PC.
-pub(crate) fn clock(unix_s: i64, utc_offset_s: i64) -> String {
-    let second = (unix_s + utc_offset_s).rem_euclid(DAY);
-    format!("{}:{:02}", second / HOUR, second / MINUTE % 60)
-}
-
-/// How long it lasted, short, for the list: "45 s", "3 min", "8 h 34 min".
-fn short_length(seconds: i64, texts: &Texts) -> String {
-    let seconds = seconds.max(0);
-    if seconds < MINUTE {
-        return text(texts, "look-seconds", &[("seconds", number(seconds))]);
-    }
-    let minutes = (seconds + 30) / MINUTE;
-    if minutes < 60 {
-        return text(texts, "look-minutes", &[("minutes", number(minutes))]);
-    }
-    let args = [
-        ("hours", number(minutes / 60)),
-        ("minutes", number(minutes % 60)),
-    ];
-    text(texts, "look-hours", &args)
-}
-
-/// How long it lasted, in words, in the steps of `proof.md` 4: "3 minutes".
-fn long_length(seconds: i64, texts: &Texts) -> String {
-    let seconds = seconds.max(0);
-    let (id, count) = match seconds {
-        0..120 => ("span-seconds", seconds),
-        120..7200 => ("span-minutes", (seconds + 30) / MINUTE),
-        _ => ("span-hours", (seconds + HOUR / 2) / HOUR),
-    };
-    text(texts, id, &[("count", number(count))])
-}
-
-/// The day of a time of this PC, for the list and the ends of the picture: "Today", "Yesterday",
-/// "17 December".
-fn day_name(unix_s: i64, now: i64, utc_offset_s: i64, texts: &Texts) -> String {
-    let day = |time: i64| (time + utc_offset_s).div_euclid(DAY);
-    match day(now) - day(unix_s) {
-        0 => text(texts, "history-today", &[]),
-        1 => text(texts, "look-yesterday", &[]),
-        _ => date(unix_s, utc_offset_s, texts),
-    }
-}
-
-fn date(unix_s: i64, utc_offset_s: i64, texts: &Texts) -> String {
-    let (day, month) = day_and_month(unix_s, utc_offset_s);
-    let args = [
-        ("day", Value::Text(day.to_string())),
-        ("month", number(month)),
-    ];
-    text(texts, "look-date", &args)
-}
-
-/// The end of a finding: stored, or the end of its run, or up to when there is data.
-pub(crate) fn end_of(verdict: &StoredVerdict, answer: &LookBack) -> i64 {
-    if let Some(end) = verdict.t_end {
-        return end.max(verdict.t_start);
-    }
-    let next_gap = answer.gaps.iter().map(|gap| gap.range.start);
-    let next_gap = next_gap.filter(|start| *start >= verdict.t_start).min();
-    let until = answer.until.unwrap_or(verdict.t_start);
-    next_gap.unwrap_or(until).max(verdict.t_start)
-}
-
-/// The short title of a finding with its app (`proof.md` 8).
-pub(crate) fn short_title(verdict: &StoredVerdict, texts: &Texts) -> String {
-    let what = texts
-        .marked(verdict.variant.short().name(), &verdict.args)
-        .plain();
-    let Some((_, app)) = &verdict.app else {
-        return what;
-    };
-    let id = if verdict.variant == VariantId::DiskBusyLikely {
-        "short-with-app-likely"
-    } else {
-        "short-with-app"
-    };
-    let args = [
-        ("what", Value::Text(what.clone())),
-        ("app", Value::Text(app.to_string())),
-    ];
-    texts.text(id, &args).unwrap_or(what)
-}
-
-/// The values of the sentence, with its app again.
-pub(crate) fn args_of(verdict: &StoredVerdict) -> Args {
-    let app = verdict.app.as_ref().map(|(key, name)| {
-        let app = Arg::App {
-            group: GroupId(0),
-            key: key.clone(),
-            title: Title::Name(name.clone()),
-        };
-        (ArgName::App, app)
-    });
-    let stored = verdict.args.iter().map(|(name, arg)| (name, arg.clone()));
-    stored.chain(app).collect()
-}
-
 /// Whether stored findings about memory, processor, disk or heat cover more than half of a bucket.
 /// Then it counts as at least at the line (`proof.md` 7).
 fn found(bucket: &Bucket, step_s: i64, answer: &LookBack) -> bool {
@@ -320,7 +219,7 @@ fn found(bucket: &Bucket, step_s: i64, answer: &LookBack) -> bool {
         .filter(|verdict| verdict.rule.is_some_and(|rule| rules.contains(&rule)))
         .map(|verdict| {
             let from = verdict.t_start.max(bucket.t);
-            let to = end_of(verdict, answer).min(end);
+            let to = answer.end_of(verdict).min(end);
             (to - from).max(0)
         })
         .sum();
@@ -338,18 +237,7 @@ fn hole_words(time: TimeRange, answer: &LookBack, texts: &Texts) -> String {
     }
     let length = time.end - time.start;
     let why = best.filter(|(covered, _)| covered * 2 >= length);
-    gap_words(why.map(|(_, why)| why), texts)
-}
-
-fn gap_words(why: Option<GapKind>, texts: &Texts) -> String {
-    let id = match why {
-        Some(GapKind::PcOff) => "look-gap-off",
-        Some(GapKind::Asleep) => "look-gap-asleep",
-        Some(GapKind::Paused) => "look-gap-paused",
-        Some(GapKind::NotRunning) => "look-gap-not-running",
-        Some(GapKind::ClockSet) | None => "look-gap-unknown",
-    };
-    text(texts, id, &[])
+    texts.gap(why.map(|(_, why)| why))
 }
 
 /// Everything the page shows. The snapshot gives the time, how much memory there is, and which apps
@@ -391,13 +279,13 @@ pub(crate) fn page(
     let day = |unix_s: i64| (unix_s + utc_offset_s).div_euclid(DAY);
     let at = clock(time.start, utc_offset_s);
     shown.from = if (time.start + utc_offset_s).rem_euclid(DAY) == 0 {
-        date(time.start, utc_offset_s, texts)
+        texts.day_and_month(time.start, utc_offset_s)
     } else if day(time.start) == day(now) {
         at
     } else if day(time.start) + 1 == day(now) {
         text(texts, "look-at-yesterday", &[("time", Value::Text(at))])
     } else {
-        date(time.start, utc_offset_s, texts)
+        texts.day_and_month(time.start, utc_offset_s)
     };
     shown.to = text(texts, "now-now", &[]);
     let columns = range.columns();
@@ -406,7 +294,7 @@ pub(crate) fn page(
     tick += range.tick_s - utc_offset_s;
     while tick < time.end {
         let words = if range.tick_s >= DAY {
-            date(tick, utc_offset_s, texts)
+            texts.day_and_month(tick, utc_offset_s)
         } else {
             clock(tick, utc_offset_s)
         };
@@ -506,11 +394,11 @@ pub(crate) fn page(
         .iter()
         .max_by_key(|verdict| verdict.t_start)
         .map(|verdict| {
-            let length = end_of(verdict, answer) - verdict.t_start;
+            let length = answer.end_of(verdict) - verdict.t_start;
             let args = [
                 ("time", Value::Text(clock(verdict.t_start, utc_offset_s))),
-                ("title", Value::Text(short_title(verdict, texts))),
-                ("length", Value::Text(long_length(length, texts))),
+                ("title", Value::Text(texts.short_title(verdict))),
+                ("length", Value::Text(texts.long_length(length))),
             ];
             (verdict.t_start, text(texts, "now-hour-event", &args))
         });
@@ -539,27 +427,20 @@ pub(crate) fn page(
             last_day = Some(day);
             shown
                 .rows
-                .push(Row::Day(day_name(at, now, utc_offset_s, texts)));
+                .push(Row::Day(texts.day_name(at, now, utc_offset_s)));
         }
         shown.rows.push(match entry {
             Entry::Finding(verdict) => Row::Finding {
                 at,
                 time: clock(at, utc_offset_s),
-                title: short_title(verdict, texts),
-                length: short_length(end_of(verdict, answer) - at, texts),
+                title: texts.short_title(verdict),
+                length: texts.short_length(answer.end_of(verdict) - at),
                 chosen: chosen.is_some_and(|chosen| std::ptr::eq(chosen, verdict)),
             },
             Entry::Gap(gap, why) => Row::Gap {
-                times: text(
-                    texts,
-                    "look-gap-times",
-                    &[
-                        ("from", Value::Text(clock(gap.start, utc_offset_s))),
-                        ("to", Value::Text(clock(gap.end, utc_offset_s))),
-                    ],
-                ),
-                words: gap_words(Some(why), texts),
-                length: short_length(gap.end - gap.start, texts),
+                times: texts.from_to(gap.start, gap.end, utc_offset_s),
+                words: texts.gap(Some(why)),
+                length: texts.short_length(gap.end - gap.start),
             },
         });
     }
@@ -570,13 +451,13 @@ pub(crate) fn page(
         let place = (verdict.t_start - time.start).div_euclid(range.column_s);
         shown.chosen_column = usize::try_from(place).ok().filter(|at| *at < columns);
         let start = clock(verdict.t_start, utc_offset_s);
-        let end = end_of(verdict, answer);
+        let end = answer.end_of(verdict);
         let when = [
             ("from", Value::Text(start.clone())),
             ("to", Value::Text(clock(end, utc_offset_s))),
             (
                 "length",
-                Value::Text(long_length(end - verdict.t_start, texts)),
+                Value::Text(texts.long_length(end - verdict.t_start)),
             ),
         ];
         let app = verdict.app.as_ref().map(|(key, name)| {
@@ -591,7 +472,7 @@ pub(crate) fn page(
         });
         shown.said = Some(Said {
             heading: text(texts, "look-said", &[("time", Value::Text(start))]),
-            sentence: texts.sentence(verdict.variant, &args_of(verdict)),
+            sentence: texts.sentence(verdict.variant, &verdict.args_with_app()),
             when: text(texts, "look-when", &when),
             app,
         });

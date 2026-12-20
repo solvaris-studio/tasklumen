@@ -7120,9 +7120,11 @@ dependencies = [
  "serde_json",
  "tasklumen-build",
  "tasklumen-core",
+ "tasklumen-history",
  "tasklumen-i18n",
  "tasklumen-ipc",
  "tasklumen-probe",
+ "tempfile",
  "unicode-width",
  "windows 0.101.0",
 ]

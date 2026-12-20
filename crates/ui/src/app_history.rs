@@ -7,7 +7,7 @@ use tasklumen_core::{
     history::{AppHistory, Erasing, TimeRange},
     model::AppKind,
 };
-use tasklumen_i18n::{Texts, Value};
+use tasklumen_i18n::{Texts, Value, date};
 
 use crate::details::Cell;
 
@@ -101,31 +101,6 @@ pub(crate) fn hours(cpu_ms: u64) -> String {
     format!("{}:{:02}", minutes / 60, minutes % 60)
 }
 
-/// The day of the month and the month, 1 to 12, of a time of this PC.
-pub(crate) fn day_and_month(unix_s: i64, utc_offset_s: i64) -> (i64, i64) {
-    let (_, month, day) = date(unix_s, utc_offset_s);
-    (day, month)
-}
-
-/// The date there: year, month and day.
-pub(crate) fn date(unix_s: i64, utc_offset_s: i64) -> (i64, i64, i64) {
-    // The calendar of Howard Hinnant: days since 1970 to a date.
-    let days = (unix_s + utc_offset_s).div_euclid(DAY) + 719_468;
-    let era = days.div_euclid(146_097);
-    let of_era = days - era * 146_097;
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * shifted + 2) / 5 + 1;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
-
 /// Totals of a part of the apps.
 #[derive(Default)]
 struct Sum {
@@ -174,7 +149,7 @@ pub(crate) fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) 
         return shown;
     };
     shown.since = answer.since.map(|since| {
-        let (day, month) = day_and_month(since, utc_offset_s);
+        let (_, month, day) = date(since, utc_offset_s);
         text(
             texts,
             "history-since",

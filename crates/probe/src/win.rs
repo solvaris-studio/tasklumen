@@ -56,7 +56,7 @@ pub(crate) mod trace;
 #[cfg(test)]
 pub(crate) use {clock::TestClock, thread::process_cycles};
 
-pub(crate) use clock::{Clock, calendar, ticks};
+pub(crate) use clock::{Clock, calendar, ticks, utc_offset};
 pub(crate) use com::Apartment;
 pub(crate) use error::{OrWhy, refused, take_error_number, why};
 pub(crate) use files::Look;

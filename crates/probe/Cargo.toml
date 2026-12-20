@@ -18,7 +18,7 @@ default = ["engine"]
 # is made of.
 engine = ["dep:async-channel", "dep:parking_lot", "dep:smallvec"]
 # What only the optional service needs: network traffic for each process.
-service = ["windows/Win32_System_Diagnostics_Etw", "windows/Win32_System_Time"]
+service = ["windows/Win32_System_Diagnostics_Etw"]
 
 # On other systems the crate is empty, so that `cargo check --workspace` still works there.
 [target.'cfg(windows)'.dependencies]
@@ -73,6 +73,7 @@ windows = { workspace = true, features = [
   "Win32_System_SystemServices",
   "Win32_System_TaskScheduler",
   "Win32_System_Threading",
+  "Win32_System_Time",
   "Win32_System_UpdateAgent",
   "Win32_System_Variant",
   "Win32_System_WindowsProgramming",

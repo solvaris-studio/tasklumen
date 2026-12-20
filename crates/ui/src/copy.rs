@@ -5,16 +5,12 @@
 //!
 //! Everything here only reads and writes text. The file is written by the app.
 
-use crate::{
-    app_history::date,
-    look_back::{args_of, clock, end_of, short_title},
-};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fmt::Write as _, path::Path};
 use tasklumen_core::history::{
     AppHistory, Bucket, Gap, HistoryControl, LookBack, Metric, StoredVerdict, TimeRange,
 };
-use tasklumen_i18n::Texts;
+use tasklumen_i18n::{Texts, clock, date};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
@@ -58,7 +54,7 @@ impl Kept {
         for part in &self.parts {
             for verdict in &part.verdicts {
                 let key = (verdict.t_start, verdict.variant.short().name());
-                let end = end_of(verdict, part);
+                let end = part.end_of(verdict);
                 seen.entry(key)
                     .and_modify(|(_, known): &mut (&StoredVerdict, i64)| *known = (*known).max(end))
                     .or_insert((verdict, end));
@@ -137,23 +133,6 @@ fn iso_date(unix_s: i64, utc_offset_s: i64) -> String {
     format!("{year}-{month:02}-{day:02}")
 }
 
-/// Shares are from 0 to 1, sizes in bytes, rates in bytes per second.
-fn unit(metric: Metric) -> &'static str {
-    match metric {
-        Metric::MemAvailable | Metric::Commit | Metric::GpuMemory => "bytes",
-        Metric::DiskRead | Metric::DiskWrite | Metric::NetReceive | Metric::NetSend => "bytes/s",
-        Metric::DiskLatency => "ms",
-        Metric::DiskStrain => "1 is the limit",
-        Metric::Cpu
-        | Metric::CpuLow
-        | Metric::CpuLimit
-        | Metric::Paging
-        | Metric::DiskBusy
-        | Metric::Gpu
-        | Metric::Resent => "share",
-    }
-}
-
 /// A field of text. A table program must not take it for a formula: the name of an app comes from
 /// the program itself.
 fn field(text: &str) -> String {
@@ -175,7 +154,7 @@ pub(crate) fn table(kept: &Kept, utc_offset_s: i64, texts: &Texts) -> String {
     let findings = kept.findings();
     let mut out = String::from("time,seconds since 1970 (UTC),length (s),measured (s)");
     for metric in Metric::ALL {
-        let _ = write!(out, ",{} ({})", metric.name(), unit(*metric));
+        let _ = write!(out, ",{} ({})", metric.name(), metric.unit());
     }
     out.push_str(",found\r\n");
     for part in &kept.parts {
@@ -199,7 +178,7 @@ pub(crate) fn table(kept: &Kept, utc_offset_s: i64, texts: &Texts) -> String {
             let found: Vec<String> = findings
                 .iter()
                 .filter(|(verdict, end)| verdict.t_start < bucket.t + step && *end > bucket.t)
-                .map(|(verdict, _)| short_title(verdict, texts))
+                .map(|(verdict, _)| texts.short_title(verdict))
                 .collect();
             let _ = write!(out, ",{}\r\n", field(&found.join("; ")));
         }
@@ -221,7 +200,7 @@ fn readings(bucket: &Bucket) -> Json {
 pub(crate) fn program(kept: &Kept, now: i64, utc_offset_s: i64, texts: &Texts) -> String {
     let units: serde_json::Map<String, Json> = Metric::ALL
         .iter()
-        .map(|metric| (metric.name().to_owned(), unit(*metric).into()))
+        .map(|metric| (metric.name().to_owned(), metric.unit().into()))
         .collect();
     let readings: Vec<Json> = kept
         .parts
@@ -245,8 +224,8 @@ pub(crate) fn program(kept: &Kept, now: i64, utc_offset_s: i64, texts: &Texts) -
                 "app": verdict.app.as_ref().map(|(_, name)| name.as_ref()),
                 "score": verdict.score,
                 "user": verdict.user,
-                "title": short_title(verdict, texts),
-                "said": texts.sentence(verdict.variant, &args_of(verdict)).plain(),
+                "title": texts.short_title(verdict),
+                "said": texts.sentence(verdict.variant, &verdict.args_with_app()).plain(),
             })
         })
         .collect();

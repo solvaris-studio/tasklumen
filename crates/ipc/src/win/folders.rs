@@ -4,7 +4,8 @@
 use super::error::{Context, Result, WinError};
 use super::handle::CoMem;
 use super::wide::{from_pwstr, from_units};
-use std::path::PathBuf;
+use crate::names::file;
+use std::path::{Path, PathBuf};
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{
     FOLDERID_CommonPrograms, FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_Programs,
@@ -44,6 +45,14 @@ pub fn start_menu() -> Result<PathBuf> {
 /// The start menu that all users of the PC have in common.
 pub fn common_start_menu() -> Result<PathBuf> {
     known(&FOLDERID_CommonPrograms)
+}
+
+/// The folder of this program if it is a portable copy, which keeps the files of its user beside
+/// itself.
+pub fn portable(program: &Path) -> Option<PathBuf> {
+    let folder = program.parent()?;
+    let is_portable = folder.join(file::PORTABLE).is_file();
+    is_portable.then(|| folder.to_owned())
 }
 
 fn known(folder: &GUID) -> Result<PathBuf> {

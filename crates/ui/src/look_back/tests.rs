@@ -2,6 +2,7 @@ use super::*;
 use tasklumen_core::{
     history::{Gap, Metric},
     model::{AppKey, Mono, ProbeSource},
+    rules::{Arg, ArgName, VariantId},
     sim::{SimProbe, Story},
 };
 
@@ -296,20 +297,4 @@ fn another_finding_can_be_chosen_and_the_history_can_be_off() {
     let off = page(&question, false, 30, 0, &snapshot, &texts);
     assert!(off.off && off.columns.is_empty() && off.rows.is_empty());
     assert_eq!(off.title.plain(), "Look back needs the history.");
-}
-
-#[test]
-fn lengths_are_short_in_the_list_and_words_in_the_sentence() {
-    let texts = Texts::english();
-    let short = |seconds| short_length(seconds, &texts);
-    assert_eq!(short(45), "45 s");
-    assert_eq!(short(3 * MINUTE), "3 min");
-    assert_eq!(short(8 * HOUR + 34 * MINUTE), "8 h 34 min");
-    assert_eq!(short(2 * HOUR), "2 h");
-    let long = |seconds| long_length(seconds, &texts);
-    assert_eq!(long(45), "45 seconds");
-    assert_eq!(long(3 * MINUTE), "3 minutes");
-    assert_eq!(long(5 * HOUR), "5 hours");
-    assert_eq!(clock(1_766_000_000, 2 * HOUR), "21:33");
-    assert_eq!(clock(1_766_000_000 - 19 * HOUR, 0), "0:33");
 }

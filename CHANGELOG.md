@@ -33,6 +33,9 @@ All notable changes are listed here. The format follows
 - `tl why` says in a terminal what is slowing the PC down, in the words of the page Now. While Tasklumen is
   running, the answer comes at once; otherwise the command measures for 10 to 20 seconds. `--details` adds
   what was measured, and `--json` is for scripts.
+- `tl history` shows in a terminal what slowed the PC down in the last hour, the last 24 hours, 7 days or 30
+  days, and which apps used the most. `--metric` shows one reading over time, such as the processor, and
+  `--json` is for scripts. See [the command line](docs/COMMAND_LINE.md).
 
 ### Fixed
 

@@ -31,6 +31,8 @@ pub mod file {
     pub const LOCK: &str = "setup.lock";
     /// Beside the app of a portable copy.
     pub const PORTABLE: &str = "tasklumen.portable";
+    /// The history, in the folder for the files of the user.
+    pub const HISTORY: &str = "history.db";
     /// Windows' own Task Manager, in System32.
     pub const TASK_MANAGER: &str = "Taskmgr.exe";
 }

@@ -215,7 +215,7 @@ pub(crate) fn history(
                 "settings-paused",
                 &[(
                     "time",
-                    Value::Text(crate::look_back::clock(until, utc_offset_s)),
+                    Value::Text(tasklumen_i18n::clock(until, utc_offset_s)),
                 )],
             )
             .unwrap_or_default(),
