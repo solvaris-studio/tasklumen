@@ -1,7 +1,7 @@
 # The command line
 
-`tl` is the command line of Tasklumen. Today it has four commands: [`tl why`](#tl-why),
-[`tl history`](#tl-history), [`tl ps`](#tl-ps) and [`tl doctor`](#tl-doctor).
+`tl` is the command line of Tasklumen. Today it has five commands: [`tl why`](#tl-why),
+[`tl history`](#tl-history), [`tl ps`](#tl-ps), [`tl record`](#tl-record) and [`tl doctor`](#tl-doctor).
 
 Setup puts it at a path that stays the same after an update; in the portable copy it lies beside
 `tasklumen.exe`. It is not in the `PATH`, so type the whole path:
@@ -173,8 +173,33 @@ $now.processes | Where-Object memory -gt 1GB
 `cpu` and `gpu` are shares from 0 to 1, `memory` is in bytes, `disk` and `network` in bytes per second.
 A value is null if it could not be read.
 
-## `tl doctor`
+## `tl record`
 
+Records what is measured for two minutes, for somebody who wants to find out why Tasklumen said something
+else than you expected:
+
+```powershell
+& "C:\Program Files\Tasklumen\tl.exe" record > recording.jsonl
+```
+
+Use the PC meanwhile as you did when it was slow. `--seconds` sets another length, up to 300.
+
+Nothing is sent. The text goes to the file that you name, and what happens to it is up to you. Have a look
+before you give it to somebody:
+
+- Apps are called App-A, App-B and so on, users and computers User-A and PC-A. Only the parts of Windows and
+  Tasklumen itself keep their names.
+- Titles of windows, paths, command lines, publishers, network addresses and ports are left out, and nobody
+  can see at what time it was made.
+- What stays are the numbers: how much of the processor, the memory, the disks, the network and the graphics
+  card each app used, the size of the memory, the letters and sizes of the drives, and the version of Windows.
+
+The file is large: about 12 MB for 15 seconds on a PC with more than a thousand processes, and a tenth of
+that as a ZIP. Each line is JSON. The first has facts about the PC, and each other is one reading of
+everything. The fields can change with every version; `format` in the first line gets a new number when older
+recordings can no longer be read. If you stop the command early, what is in the file can still be used.
+
+## `tl doctor`
 Says what Tasklumen can read on this PC, and what not and why. It is meant for a report about a problem:
 
 ```

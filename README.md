@@ -33,8 +33,8 @@ for it, and what you can do. The numbers are one click away.
   wherever you drag it.
 - **Answers in a terminal too:** `tl why` prints the same sentence, `tl history` what slowed the PC down
   before, `tl ps` what uses the most now, and `--json` gives each to a script. `tl doctor` says what can
-  be read on this PC, for a report about a problem. See
-  [the command line](docs/COMMAND_LINE.md).
+  be read on this PC, for a report about a problem, and `tl record` writes down two minutes without the names
+  of your apps. See [the command line](docs/COMMAND_LINE.md).
 - **Asks before it ends anything.** "Ask to close" comes first; "End task" says what will be lost.
 
 Tasklumen suggests and you decide: it never ends or changes anything on its own. A value it cannot read
@@ -66,7 +66,8 @@ cargo run --profile quick -p tasklumen
 
 ## Documentation
 
-- [The command line](docs/COMMAND_LINE.md): `tl why`, `tl history`, `tl ps` and `tl doctor`, also for scripts
+- [The command line](docs/COMMAND_LINE.md): `tl why`, `tl history`, `tl ps`, `tl record` and
+  `tl doctor`, also for scripts
 - [Architecture](docs/ARCHITECTURE.md): the parts and the rules between them
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md) and [privacy](PRIVACY.md)

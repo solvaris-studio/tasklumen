@@ -1,11 +1,11 @@
 //! Where the answer comes from: the running Tasklumen, or a measurement of its own.
 
 use super::{Answer, By};
-use crate::measure::{start, tell};
+use crate::measure::{start, tell, what_the_rules_need};
 use std::thread;
 use std::time::{Duration, Instant};
-use tasklumen_core::model::{Demand, ProbeSource, SignalSet};
-use tasklumen_core::rules::{RuleId, Verdict, VerdictState, needs};
+use tasklumen_core::model::ProbeSource;
+use tasklumen_core::rules::{Verdict, VerdictState};
 use tasklumen_ipc::instance::{AppReply, AppRequest};
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::instance::{Found, find_at};
@@ -53,11 +53,7 @@ pub(super) fn ask_the_app(name: &str) -> Option<Answer> {
 /// Measures in this process, with the same rules. It writes nothing.
 pub(super) fn here() -> std::io::Result<Answer> {
     tell("Tasklumen is not running, so this takes 10 to 20 seconds.");
-    let rules = RuleId::ALL.iter().map(|rule| needs(*rule));
-    let probe = start(Demand {
-        signals: rules.fold(SignalSet::EMPTY, SignalSet::union),
-        ..Demand::none()
-    })?;
+    let probe = start(what_the_rules_need())?;
     let begin = Instant::now();
     loop {
         thread::sleep(PAUSE);

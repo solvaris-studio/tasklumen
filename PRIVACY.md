@@ -11,7 +11,8 @@ that the app told you about the history, where you put the widget on each screen
 apps that you chose not to record: those apps are kept in the history only in the sum of all others. In Settings you can turn the history off,
 which deletes its file, keep it for 1, 7 or 30 days, pause it, or delete the last hour, the last day or
 all of it. "Save a copy" writes the history to a file you choose, and nowhere else. `tl history` shows it in
-your terminal when you ask for it. Version 0.1.0-beta.1 stored nothing but what setup installs. The settings for the update check and crash reports come in later versions.
+your terminal when you ask for it. `tl record` prints what it measures, without the names of your apps,
+files and users, for a file of yours; it sends nothing either. Version 0.1.0-beta.1 stored nothing but what setup installs. The settings for the update check and crash reports come in later versions.
 
 These rules apply to every release:
 
