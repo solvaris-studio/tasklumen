@@ -118,7 +118,10 @@ fn it_says_who_has_a_file_open() {
     let path = r"C:\Users\robin\Documents\Plan.PDF";
     assert_eq!(who(lockers(world, path, false, false)), ["Foldaway PDF"]);
     assert!(who(lockers(world, r"C:\Windows\notes.txt", false, false)).is_empty());
+    let file = lockers(world, path, false, true).expect("it is a path");
+    assert!(file.folder.is_none() && file.found.iter().all(|locker| !locker.likely));
     let folder = lockers(world, r"C:\Users\robin\Documents", false, true);
+    assert!(folder.as_ref().is_ok_and(|found| found.folder.is_some()));
     assert!(who(folder).contains(&"Harbor Sync"));
 }
 

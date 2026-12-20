@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows
 - The command palette: Ctrl+K on every page finds an app, a page, a command of the history or a
   service by a part of its name. An app comes first with what can be done to it; "End …" opens the
   same question as the menu of its row, and the palette itself ends nothing.
+- Find: which app keeps a file or a folder open, and which app uses a port. It opens from Processes,
+  from the command palette with a path or a port number, or with a file dropped on Processes. For a
+  path that leads to another computer it asks before anything goes there, each time.
 
 ## [0.1.0-beta.2] - 2026-12-19
 

@@ -180,7 +180,7 @@ fn missing(texts: &Texts, head: &str, why: Why) -> Cell {
     ))
 }
 
-fn user(texts: &Texts, row: &ProcRow) -> Cell {
+pub(crate) fn user(texts: &Texts, row: &ProcRow) -> Cell {
     // Parts of Windows itself run as SYSTEM and have no program to ask.
     if row.class != ProcClass::Program {
         return Cell::value("SYSTEM".to_owned(), false);

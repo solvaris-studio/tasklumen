@@ -554,14 +554,17 @@ title-shared-host = Service host ({ $count } services)
 title-virtual-machines = Virtual machines
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
-palette-field = Type the name of an app, a page or a command
+palette-field = App, page, command, file or port
 palette-esc = Esc
+palette-find = Find
 palette-apps = Apps and processes
 palette-commands = Commands
 palette-pages = Pages
 palette-history = History
 palette-services = Services
 palette-last = Last used
+palette-find-path = Which app is using this file or folder?
+palette-find-port = Which app is using port { $port }?
 palette-ask-close = Ask { $app } to close
 palette-end = End { $app }…
 palette-file = Open the file location of { $app }
@@ -571,4 +574,96 @@ palette-pause-tomorrow = Pause the history until tomorrow
 palette-save-copy = Save a copy of the history
 # { $text } is what was typed.
 palette-nothing = Nothing here is called “{ $text }”.
-palette-what = Type the name of an app, a page, a command or a service.
+palette-what = Type the name of an app, a page, a command or a service, a file path or a port number.
+
+## Find (system-pages.md 2.6): which app uses a file, a folder or a port. { $app } is the name of an app, { $server } the name of another computer. <b>...</b> is what the title stresses.
+nav-find = Find who is using a file, folder or port
+find-open = Find a file or port
+find-back = Back to Processes
+find-title = Which app is using it?
+find-field = A file, a folder or a port number
+find-choose-file = Choose file
+find-choose-folder = Choose folder
+find-wrong = This is not a path or a port number.
+find-hint-file = A file or folder
+find-hint-file-what = Why a file cannot be deleted, moved or renamed. You can also drag it here.
+find-hint-port = A port number
+find-hint-port-what = Which app answers on this PC, for example 5173.
+find-not-kept = Tasklumen does not keep what you look for.
+find-looking = Looking for apps that use it…
+find-looking-file = Looking for apps that use this file…
+find-looking-folder = Looking for apps that use this folder…
+find-looking-port = Looking for the app that uses port { $port }…
+find-stop = Stop looking
+find-seconds = This takes 3 seconds at most.
+find-file = { $app } has this file open.
+find-file-many = { $count ->
+    [one] <b>{ $count } app</b> has this file open.
+   *[other] <b>{ $count } apps</b> have this file open.
+}
+find-folder = { $app } is using something in this folder.
+find-folder-many = { $count ->
+    [one] <b>{ $count } app</b> is using something in this folder.
+   *[other] <b>{ $count } apps</b> are using something in this folder.
+}
+find-port = { $app } is using port { $port }.
+find-port-many = { $count ->
+    [one] <b>{ $count } app</b> is using port { $port }.
+   *[other] <b>{ $count } apps</b> are using port { $port }.
+}
+find-nobody-file = <b>No app</b> has this file open.
+find-nobody-folder = <b>No app</b> is using this folder.
+# Some processes could not be checked, so nothing is said about all apps.
+find-nobody-partial = <b>No app</b> was found.
+find-nobody-port = <b>No app</b> is using port { $port }.
+find-nobody-port-why = This page keeps looking, so an app that starts using it appears here.
+find-port-left = An app closed a connection on it. Windows keeps the port reserved for a few minutes after that.
+find-permissions-file = If Windows still refuses to delete or move it, the reason may be the permissions of the file.
+find-permissions-folder = If Windows still refuses to delete or move it, the reason may be the permissions of the folder.
+find-partial = The list may not be complete.
+find-partial-file = Some processes belong to Windows or to another user and could not be checked.
+find-partial-folder = Some processes belong to Windows or to another user and could not be checked, and a large folder can need more than 3 seconds.
+find-partial-stopped = The search was stopped before its end.
+find-only-this-pc = Only the apps on this PC can be seen, not those on the other computer.
+find-likely-means = Likely means that Windows lists the file for this app, but the app did not confirm that it needs it.
+find-again = Check again
+find-location = Open file location
+find-location-failed = This place could not be shown.
+find-nothing-there = There is nothing at this path.
+find-nothing-there-why = It may have been moved, renamed or deleted.
+find-denied = Windows does not let Tasklumen look at it.
+find-denied-why = It may belong to Windows or to another user.
+find-failed = Tasklumen could not look at it.
+find-failed-why = Windows reported error { $code }.
+find-ports-failed = The ports could not be read.
+find-server = This path leads to another computer, <b>{ $server }</b>.
+find-server-why = To look there, Windows signs in to { $server } with your name. A server you do not trust could misuse that.
+find-server-not-yet = Tasklumen has not contacted it. It also sees only the apps on this PC, not those on { $server }.
+find-server-no = Do not look
+find-server-yes = Look on { $server }
+find-app = App
+find-uses = Uses
+find-sure = How sure
+find-protocol = Protocol
+find-here = On this PC
+find-there = Other side
+find-certain = Certain
+find-likely = Likely
+find-folder-itself = The folder itself
+# { $file } is the first one, { $count } how many more there are.
+find-uses-more = { $file } and { $count } more
+find-more = and { $count } more
+find-so-far = { $count } so far
+find-entries = { $count ->
+    [one] { $count } entry
+   *[other] { $count } entries
+}
+find-state-waiting = Waiting for connections
+find-state-connected = Connected
+find-state-connecting = Connecting
+find-state-closing = Closing
+# UDP, which has no connections.
+find-state-open = Open
+find-no-app = The app cannot be read. It ended before Tasklumen could ask, or it has only just started.
+find-no-other-side = There is no other side yet. The app is waiting for a connection.
+find-no-other-side-udp = UDP works without a fixed other side.

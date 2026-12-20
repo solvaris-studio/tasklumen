@@ -12,6 +12,7 @@ mod app_history;
 mod assets;
 mod copy;
 mod details;
+mod find;
 mod look_back;
 mod main_view;
 mod now;

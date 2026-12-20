@@ -38,6 +38,15 @@ fn delete_all_begins_anew() {
     assert_eq!(bench.store.minutes(bench.last(DAY)).len(), 10);
 }
 
+/// How long to wait for the answer. If it has to come, a slow machine gets its time.
+fn patience(is_reading: bool) -> Duration {
+    if is_reading {
+        Duration::from_millis(1500)
+    } else {
+        LONG
+    }
+}
+
 #[test]
 fn delete_all_also_works_while_somebody_has_the_file_open() {
     for is_reading in [false, true] {
@@ -50,10 +59,14 @@ fn delete_all_also_works_while_somebody_has_the_file_open() {
         if is_reading {
             assert!(count().unwrap() > 200);
         }
-        let is_gone = bench.store.delete_all(Duration::from_millis(1500));
+        let is_gone = bench.store.delete_all(patience(is_reading));
         bench.model.forget_all();
         // While somebody reads the old state, it is there. Nobody may say that it is gone.
         assert_eq!(is_gone, !is_reading);
+        if is_reading {
+            // The thread of the store may not have tried once yet when this wait ends.
+            bench.wait_until(|status| status.is_deleting);
+        }
         assert_eq!(bench.files_with(SECRET).is_empty(), !is_reading);
         assert_eq!(bench.store.status().is_deleting, is_reading);
         assert!(bench.store.minutes(bench.last(DAY)).is_empty());
@@ -171,9 +184,12 @@ fn off_leaves_no_file_behind() {
         }
         let file = bench.file();
         assert_eq!(
-            bench.store.turn_off(&file, Duration::from_millis(1500)),
+            bench.store.turn_off(&file, patience(is_reading)),
             !is_reading
         );
+        if is_reading {
+            bench.wait_until(|status| status.is_deleting);
+        }
         assert_eq!(bench.files_with(SECRET).is_empty(), !is_reading);
         assert_eq!(bench.store.status().is_deleting, is_reading);
         drop(reading);

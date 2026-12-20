@@ -1,7 +1,10 @@
 //! The command palette (`system-pages.md` 2.7): what Ctrl+K offers for what was typed. It ends
 //! nothing itself: "End …" opens the same question as the menu of a row.
 
-use crate::processes::{self, Measure};
+use crate::{
+    find::{Meaning, last_part, meaning},
+    processes::{self, Measure},
+};
 use std::{ops::Range, sync::Arc};
 use tasklumen_core::model::{GroupId, Page, PerfView, RowRef, Section, Sig, Snapshot};
 use tasklumen_i18n::{Texts, Value};
@@ -9,6 +12,8 @@ use tasklumen_i18n::{Texts, Value};
 /// What an entry does when it is carried out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Does {
+    /// Looks for who uses this path or this port, as it was typed.
+    Find(String),
     /// Shows the app on Processes, selected.
     Show(GroupId),
     /// Asks the app to close its windows.
@@ -47,11 +52,13 @@ const COMMANDS: [(Command, &str); 3] = [
     (Command::SaveCopy, "palette-save-copy"),
 ];
 
-/// The pages, in the order of the list, with Look back behind Now and Settings last.
-const PAGES: [(Page, &str); 10] = [
+/// The pages, in the order of the list, with Look back behind Now, Find behind Processes and
+/// Settings last.
+const PAGES: [(Page, &str); 11] = [
     (Page::Now, "nav-now"),
     (Page::LookBack, "look-open"),
     (Page::Processes, "nav-processes"),
+    (Page::Ports, "nav-find"),
     (Page::Performance(PerfView::Cpu), "nav-performance"),
     (Page::AppHistory, "nav-history"),
     (Page::Startup, "nav-startup"),
@@ -64,6 +71,7 @@ const PAGES: [(Page, &str); 10] = [
 /// What kind of thing an entry is, for its icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
+    Find,
     App,
     Ask,
     End,
@@ -76,6 +84,7 @@ pub(crate) enum Kind {
 /// The headings of the list, over the first entry of each part (`pages/html/palette.js`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Heading {
+    Find,
     Apps,
     /// What can be done to the first app.
     Commands,
@@ -90,6 +99,7 @@ pub(crate) enum Heading {
 impl Heading {
     pub(crate) fn key(self) -> &'static str {
         match self {
+            Self::Find => "palette-find",
             Self::Apps => "palette-apps",
             Self::Commands => "palette-commands",
             Self::Pages => "palette-pages",
@@ -147,8 +157,8 @@ impl Open {
 }
 
 /// The list for what was typed (`system-pages.md` 2.7). Nothing typed: the last commands, then the
-/// pages. Something typed: apps, the commands of the first, then pages, the commands of the history
-/// and services. The first entry never ends anything.
+/// pages. Something typed: Find for a path or a number, then apps, the commands of the first, then
+/// pages, the commands of the history and services. The first entry never ends anything.
 pub(crate) fn entries(
     open: &Open,
     snapshot: Option<&Snapshot>,
@@ -170,11 +180,33 @@ pub(crate) fn entries(
         }
         return list;
     }
-    let mut list = still(&open.apps, snapshot, texts);
+    let mut list: Vec<Entry> = find(query, texts).into_iter().collect();
+    list.extend(still(&open.apps, snapshot, texts));
     list.extend(pages(query, texts));
     list.extend(commands(query, history, texts));
     list.extend(services(query, snapshot, texts));
     list
+}
+
+/// Who uses the path or the port that was typed.
+fn find(query: &str, texts: &Texts) -> Option<Entry> {
+    let (key, port, fact) = match meaning(query) {
+        Meaning::Port(port) => ("palette-find-port", port.to_string(), None),
+        Meaning::Path(path) => {
+            let fact = last_part(&path).to_owned();
+            ("palette-find-path", String::new(), Some(fact))
+        }
+        Meaning::Nothing | Meaning::Neither => return None,
+    };
+    Some(Entry {
+        does: Does::Find(query.to_owned()),
+        kind: Kind::Find,
+        heading: Heading::Find,
+        words: texts.text(key, &[("port", Value::Text(port))])?,
+        typed: None,
+        fact,
+        on: true,
+    })
 }
 
 /// The apps whose names hold what was typed: those whose names start with it first, then the apps
@@ -416,9 +448,9 @@ fn again(does: &Does, snapshot: Option<&Snapshot>, history: bool, texts: &Texts)
 }
 
 /// Whether a carried out entry is offered again when nothing is typed: never one that ends
-/// something, because the first entry must not.
+/// something, because the first entry must not, and never what somebody looked for.
 pub(crate) fn remembered(does: &Does) -> bool {
-    !matches!(does, Does::End(_))
+    !matches!(does, Does::End(_) | Does::Find(_))
 }
 
 /// The entry after `from` that can be carried out, `by` steps on, without going around.

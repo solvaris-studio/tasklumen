@@ -30,11 +30,12 @@ pub(super) const PAGES: [(Page, &str); 8] = [
 ];
 
 /// Whether two pages are the same entry of the list: Performance is one, whatever device it shows.
-/// Look back stands behind Now, which stays selected.
+/// Look back stands behind Now, and Find behind Processes; these stay selected.
 pub(super) fn same(a: Page, b: Page) -> bool {
     match (a, b) {
         (Page::Performance(_), Page::Performance(_)) => true,
         (Page::LookBack, Page::Now) | (Page::Now, Page::LookBack) => true,
+        (Page::Ports, Page::Processes) | (Page::Processes, Page::Ports) => true,
         _ => a == b,
     }
 }
@@ -71,6 +72,9 @@ impl MainView {
         }
         if page == Page::LookBack && self.page != Page::LookBack {
             self.look_back.wanted = true;
+        }
+        if self.page == Page::Ports {
+            self.forget_find();
         }
         self.page = page;
         if let Page::Performance(view) = page {
@@ -110,6 +114,9 @@ impl MainView {
             },
             cx,
         );
+        if page == Page::Ports {
+            self.enter_find(window, cx);
+        }
         cx.notify();
     }
 
@@ -142,6 +149,7 @@ impl MainView {
                 Column::CpuTime,
                 Column::Memory,
             ]),
+            Page::Ports => ColumnSet::of(&[Column::Name, Column::User]),
             _ => ColumnSet::EMPTY,
         };
         let rows = match self.page {
@@ -157,13 +165,21 @@ impl MainView {
             )
             .into_iter()
             .collect(),
+            Page::Ports => self.find.processes().into_iter().collect(),
             _ => Default::default(),
+        };
+        let page = match (self.page, &self.find.what) {
+            // The ports are read only while one is looked for. For a file, Find needs what Details
+            // does: the processes, and which of them have a window.
+            (Page::Ports, crate::find::What::Port(_)) => Page::Ports,
+            (Page::Ports, _) => Page::Details,
+            (page, _) => page,
         };
         self.source.set_demand(
             Consumer::Window,
             Demand {
                 surface: Surface::Visible,
-                page: self.page,
+                page,
                 columns,
                 rows,
                 signals: SignalSet::EMPTY,
@@ -490,6 +506,12 @@ impl MainView {
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::menu_from_keys))
             .on_key_down(cx.listener(Self::type_into_filter))
+            // Find says which app has the dropped file open.
+            .on_drop(
+                cx.listener(|this, paths: &gpui_kit::ExternalPaths, window, cx| {
+                    this.drop_paths(paths, window, cx);
+                }),
+            )
             .child(
                 text(title)
                     .w_full()
@@ -507,7 +529,8 @@ impl MainView {
             .into_any_element()
     }
 
-    /// "Ask to close" and "End task" for what is selected, and what came of the last action.
+    /// "Ask to close" and "End task" for what is selected, what came of the last action, and the
+    /// way to Find.
     fn commands(
         &self,
         snapshot: Option<&Snapshot>,
@@ -562,10 +585,19 @@ impl MainView {
                     }))
                     .into_any_element()
             })
-            .children(
-                self.note
-                    .clone()
-                    .map(|note| text(small).text_color(palette.ink_2).child(note)),
+            .child(
+                text(small)
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(palette.ink_2)
+                    .children(self.note.clone()),
+            )
+            .child(
+                button("find", word("find-open"), true, false, palette)
+                    .flex_none()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_page(Page::Ports, window, cx);
+                    })),
             )
     }
 
@@ -780,6 +812,8 @@ pub(super) fn button_face(
     let body = Tokens::get().role("body");
     let face = div()
         .id(id)
+        // For the tests. A release build leaves it out.
+        .debug_selector(|| id.to_owned())
         .h(px(32.))
         .px(px(12.))
         .flex()

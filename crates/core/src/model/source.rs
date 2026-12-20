@@ -125,6 +125,7 @@ pub enum Page {
     Details,
     Services,
     MemoryMap,
+    /// Find: which app uses a file, a folder or a port.
     Ports,
     /// What was found earlier. It comes from the history and needs no readings.
     LookBack,

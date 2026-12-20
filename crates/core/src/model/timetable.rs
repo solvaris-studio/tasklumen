@@ -439,7 +439,8 @@ fn page_needs(page: Page, row: Row) -> bool {
         }
         Page::Users => matches!(row, Row::Sweep | Row::Sessions),
         Page::MemoryMap => row == Row::Sweep,
-        Page::Ports => matches!(row, Row::Ports | Row::Sweep),
+        // An app with a window can be asked to close from there.
+        Page::Ports => matches!(row, Row::Ports | Row::Sweep | Row::Windows),
         Page::Services => row == Row::Minute,
         Page::Now | Page::AppHistory | Page::Startup | Page::LookBack | Page::Settings => false,
     }

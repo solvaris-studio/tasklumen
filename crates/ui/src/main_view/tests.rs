@@ -944,3 +944,5 @@ fn ctrl_k_finds_an_app_shows_it_and_asks_before_it_ends(cx: &mut TestAppContext)
     draw(cx);
     assert!(cx.update(|_, cx| view.read(cx).palette.is_some()));
 }
+
+mod find;
