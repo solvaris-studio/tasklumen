@@ -278,19 +278,27 @@ mod tests {
             }
             Err(why) => panic!("{why:?}"),
         };
-        // An address for documentation. UDP needs no answer, so the bytes leave anyway.
+        // An address for documentation. UDP needs no answer, so the bytes leave anyway. Windows turns
+        // the provider on after `start` has returned, so what is sent at once may not be counted.
         let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
-        for _ in 0..20 {
-            let _ = socket.send_to(&[0xA5; 500], "192.0.2.1:9");
+        let (mut left, mut refused) = (0, None);
+        let mut others = Vec::new();
+        for _ in 0..30 {
+            for _ in 0..4 {
+                match socket.send_to(&[0xA5; 500], "192.0.2.1:9") {
+                    Ok(_) => left += 1,
+                    Err(error) => refused = Some(error),
+                }
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            let taken = net.take();
+            let mine = taken.bytes.get(&std::process::id());
+            if mine.is_some_and(|[_, sent]| *sent >= 500) {
+                eprintln!("counted after {left} packets");
+                return;
+            }
+            others.push(taken);
         }
-        std::thread::sleep(Duration::from_secs(3));
-        let taken = net.take();
-        eprintln!("{} events, {} lost", taken.events, taken.lost);
-        let [_, sent] = taken
-            .bytes
-            .get(&std::process::id())
-            .copied()
-            .unwrap_or_default();
-        assert!(sent >= 500, "{taken:?}");
+        panic!("{left} packets left, the last error was {refused:?}: {others:?}");
     }
 }
