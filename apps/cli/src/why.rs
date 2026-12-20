@@ -2,11 +2,12 @@
 
 mod json;
 mod measure;
+mod play;
 mod text;
 
 use crate::output;
 use anyhow::{Context, bail};
-use std::process::ExitCode;
+use std::{path::PathBuf, process::ExitCode};
 use tasklumen_core::rules::{Verdict, VerdictState};
 use tasklumen_i18n::Texts;
 use tasklumen_ipc::names::object;
@@ -15,6 +16,8 @@ pub(crate) struct Options {
     pub(crate) json: bool,
     /// Also the table of what was measured.
     pub(crate) details: bool,
+    /// A recording of `tl record` instead of this PC.
+    pub(crate) from: Option<PathBuf>,
 }
 
 /// What the rules say, and who measured it.
@@ -30,14 +33,26 @@ enum By {
     App,
     /// This command, for so many seconds. Nobody goes on after it.
     Here { seconds: u32 },
+    /// The rules of this command, about a PC that is not here.
+    Recording,
 }
 
 pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
+    let texts = Texts::english();
+    if let Some(file) = &options.from {
+        let played = play::read(file)?;
+        let words = if options.json {
+            json::of_recording(&played, &texts)?
+        } else {
+            play::text(&played, &texts, output::width())
+        };
+        output::print(&words).context("The answer could not be written")?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let answer = match measure::ask_the_app(object::INSTANCE) {
         Some(answer) => answer,
         None => measure::here().context("This PC could not be measured")?,
     };
-    let texts = Texts::english();
     let is_open = answer.verdict.state == VerdictState::Checking;
     let words = if options.json {
         json::of(&answer, &texts)?

@@ -31,6 +31,7 @@ nothing, writes no files and sends nothing.
 |---|---|
 | `--details` | adds a table of what was measured, with the limits |
 | `--json` | prints the answer as JSON |
+| `--from` | plays a recording instead of measuring, see [`tl record`](#playing-a-recording) |
 
 | Exit code | Meaning |
 |---|---|
@@ -49,7 +50,7 @@ if ($why.state -eq 'finding') { $why.sentence.text }
 |---|---|
 | `format` | 1. It gets a new number when a field changes its meaning or goes. New fields can come at any time |
 | `version` | the version of Tasklumen |
-| `measured_by` | `app`, or `command` if no Tasklumen of this version was running |
+| `measured_by` | `app`, or `command` if no Tasklumen of this version was running. `recording` with `--from` |
 | `state` | `calm`, `finding`, `unsure` or `checking` (no answer yet) |
 | `unsure` | only with `unsure`: `missing` (too little could be read), `busy` (no single reason stands out) or `normal` |
 | `early` | true: the finding has not been there for long enough to be sure |
@@ -199,6 +200,27 @@ that as a ZIP. Each line is JSON. The first has facts about the PC, and each oth
 everything. The fields can change with every version; `format` in the first line gets a new number when older
 recordings can no longer be read. If you stop the command early, what is in the file can still be used.
 
+### Playing a recording
+
+`tl why --from recording.jsonl` asks the rules of this version about a recording, of this PC or of another one.
+It prints each moment at which the answer changed, with the seconds since the beginning:
+
+```
+60 seconds on a PC with Windows build 26200, 8 logical processors and 16.0 GB of
+memory.
+
+   0 s  Checking what your PC is doing…
+
+  19 s  Your PC is low on memory: 540 MB of 16.0 GB is free.
+        App-AL is using the most, 8.5 GB.
+        Very sure, measured for 14 seconds.
+```
+
+If the Tasklumen that made the recording said something else, the first such moment stands below. It had other
+rules then, or it had measured for longer. Nothing on the PC is measured.
+
+With `--json` there are `recording` (its `seconds`, `os_build`, `processors` and `memory`), `moments`, each with
+`at_s` and the fields of `tl why`, and `then`: the first other answer of the Tasklumen that made it, or null.
 ## `tl doctor`
 Says what Tasklumen can read on this PC, and what not and why. It is meant for a report about a problem:
 

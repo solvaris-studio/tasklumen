@@ -1,7 +1,11 @@
 //! The answer for scripts. A new version may add fields. It never changes one without a new number
 //! in `format`.
 
-use super::{Answer, By, text};
+use super::{
+    Answer, By,
+    play::{Moment, Played},
+    text,
+};
 use crate::output::clean;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -13,7 +17,35 @@ use tasklumen_i18n::Texts;
 const FORMAT: u32 = 1;
 
 pub(super) fn of(answer: &Answer, texts: &Texts) -> serde_json::Result<String> {
-    let mut json = serde_json::to_string_pretty(&Whole::new(answer, texts))?;
+    print(&Whole {
+        format: FORMAT,
+        version: env!("CARGO_PKG_VERSION"),
+        said: Said::new(answer, texts),
+    })
+}
+
+pub(super) fn of_recording(played: &Played, texts: &Texts) -> serde_json::Result<String> {
+    let timed = |moment: &Moment| Timed {
+        at_s: moment.at,
+        said: Said::new(&moment.answer, texts),
+    };
+    let header = &played.header;
+    print(&Play {
+        format: FORMAT,
+        version: env!("CARGO_PKG_VERSION"),
+        recording: Pc {
+            seconds: played.seconds,
+            os_build: header.os_build,
+            processors: header.logical,
+            memory: header.ram.value().copied(),
+        },
+        moments: played.moments.iter().map(timed).collect(),
+        then: played.then.as_ref().map(timed),
+    })
+}
+
+fn print(whole: &impl Serialize) -> serde_json::Result<String> {
+    let mut json = serde_json::to_string_pretty(whole)?;
     json.push('\n');
     Ok(json)
 }
@@ -23,7 +55,43 @@ struct Whole {
     format: u32,
     /// The version of Tasklumen.
     version: &'static str,
-    /// `app` or `command`.
+    #[serde(flatten)]
+    said: Said,
+}
+
+/// A recording that was played.
+#[derive(Serialize)]
+struct Play {
+    format: u32,
+    /// The version of Tasklumen whose rules these are.
+    version: &'static str,
+    recording: Pc,
+    /// Each time when something else was said.
+    moments: Vec<Timed>,
+    /// The first time when Tasklumen said something else while it was recorded.
+    then: Option<Timed>,
+}
+
+/// The PC that was recorded.
+#[derive(Serialize)]
+struct Pc {
+    seconds: u64,
+    os_build: u32,
+    processors: u32,
+    /// Bytes.
+    memory: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct Timed {
+    at_s: u64,
+    #[serde(flatten)]
+    said: Said,
+}
+
+#[derive(Serialize)]
+struct Said {
+    /// `app`, `command` or `recording`.
     measured_by: &'static str,
     /// `calm`, `finding`, `unsure` or `checking`.
     state: &'static str,
@@ -111,7 +179,7 @@ enum Row {
     },
 }
 
-impl Whole {
+impl Said {
     fn new(answer: &Answer, texts: &Texts) -> Self {
         let verdict = &answer.verdict;
         let variant = verdict.variant();
@@ -125,11 +193,10 @@ impl Whole {
             VerdictState::NotSure(Unsure::Normal) => ("unsure", Some("normal")),
         };
         Self {
-            format: FORMAT,
-            version: env!("CARGO_PKG_VERSION"),
             measured_by: match answer.by {
                 By::App => "app",
                 By::Here { .. } => "command",
+                By::Recording => "recording",
             },
             state,
             unsure,

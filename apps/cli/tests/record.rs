@@ -24,4 +24,15 @@ fn it_records_this_pc_without_names() {
     assert!(!procs.rows.iter().any(|row| is_me(&row.name)));
     let text = String::from_utf8(found.stdout).unwrap();
     assert!(!text.contains("CARGO") && !text.contains(r":\\"), "a path");
+
+    // The same program can play it.
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("recording.jsonl");
+    std::fs::write(&file, text).unwrap();
+    let ask = ["why", "--json", "--from", file.to_str().unwrap()];
+    let found = Command::new(program).args(ask).output().unwrap();
+    assert!(found.status.success(), "{found:?}");
+    let json: serde_json::Value = serde_json::from_slice(&found.stdout).unwrap();
+    assert_eq!(json["moments"][0]["at_s"], 0);
+    assert!(json["then"].is_null(), "{json}");
 }

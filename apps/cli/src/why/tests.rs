@@ -2,7 +2,8 @@ use super::*;
 use std::collections::BTreeSet;
 use std::thread;
 use std::time::Duration;
-use tasklumen_core::model::{Mono, ProbeSource};
+use tasklumen_core::model::{Mono, ProbeSource, Recording};
+use tasklumen_core::replay::Recorder;
 use tasklumen_core::rules::{Basis, Evidence};
 use tasklumen_core::sim::{Scenario, SimProbe, Story, scenarios};
 use tasklumen_ipc::instance::{AppReply, AppRequest, Packed};
@@ -233,4 +234,90 @@ fn another_version_is_not_asked() {
         .unwrap();
     app.serve(|_| panic!("nobody asks")).unwrap();
     assert_eq!(measure::ask_the_app(&name), None);
+}
+
+/// A recording of a story of the demo.
+fn recorded(story: Story, seconds: u64) -> Recording {
+    let probe = SimProbe::new(story, 7, 1_766_000_000);
+    let begins = probe.begins().0;
+    let mut recorder = Recorder::default();
+    let snapshots: Vec<_> = (0..=seconds)
+        .map(|second| {
+            probe.pump(Mono(begins + second * 1000));
+            recorder.anonymous(&probe.latest().unwrap())
+        })
+        .collect();
+    Recording {
+        header: Recorder::header(&probe.statics(), &snapshots[0]),
+        snapshots,
+    }
+}
+
+#[test]
+fn a_recording_says_the_same_as_the_pc_did() {
+    let texts = Texts::english();
+    for story in [Story::Calm, Story::CpuHog, Story::MemoryPressure] {
+        let played = play::play(recorded(story, 60)).unwrap();
+        assert_eq!(played.seconds, 60);
+        assert!(played.then.is_none(), "{story:?}: {:?}", played.then);
+        let first = &played.moments[0];
+        assert_eq!(first.at, 0);
+        assert_eq!(first.answer.verdict.state, VerdictState::Checking);
+        assert!(played.moments.is_sorted_by(|a, b| a.at < b.at), "{story:?}");
+        let last = played.moments.last().unwrap();
+        assert_eq!(
+            last.answer.verdict.variant(),
+            told(story, 60).variant(),
+            "{story:?}"
+        );
+        let text = play::text(&played, &texts, 80);
+        println!("{text}");
+        assert!(text.starts_with("60 seconds on a PC with Windows build "));
+        assert!(text.contains("\n   0 s  Checking"), "{text}");
+        assert!(text.lines().all(|line| line.len() == line.trim_end().len()));
+        assert!(!text.contains("\n\n\n") && text.ends_with('\n') && !text.ends_with("\n\n"));
+
+        let json = json::of_recording(&played, &texts).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(json["recording"]["seconds"], 60);
+        let moments = json["moments"].as_array().unwrap();
+        assert_eq!(moments.len(), played.moments.len());
+        assert_eq!(moments[0]["state"], "checking");
+        assert_eq!(moments[0]["measured_by"], "recording");
+        assert!(json["then"].is_null());
+    }
+}
+
+#[test]
+fn it_shows_where_other_rules_said_something_else() {
+    let mut recording = recorded(Story::MemoryPressure, 60);
+    // The Tasklumen that recorded this PC saw nothing wrong until half a minute had gone.
+    let calm = told(Story::Calm, 60);
+    for snapshot in &mut recording.snapshots[..30] {
+        snapshot.verdict = Some(calm.clone().into());
+    }
+    let played = play::play(recording).unwrap();
+    let then = played.then.as_ref().unwrap();
+    // While the rules of today are still checking, nothing can be compared.
+    assert!(then.at > 0 && then.at < 30, "{then:?}");
+    assert_eq!(then.answer.verdict, calm);
+    let text = play::text(&played, &Texts::english(), 200);
+    let expected = format!(
+        "\nWhile it was recorded, Tasklumen said something else at {} s: Your PC is running normally.",
+        then.at
+    );
+    assert!(text.contains(&expected), "{text}");
+}
+
+#[test]
+fn a_file_that_is_no_recording_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("recording.jsonl");
+    let why = || format!("{:#}", play::read(&file).unwrap_err());
+    assert!(why().starts_with("The recording could not be opened"));
+    std::fs::write(&file, "Hello\n").unwrap();
+    assert!(why().starts_with("This is no recording of Tasklumen: line 1"));
+    let header = recorded(Story::Calm, 1).header.to_line().unwrap();
+    std::fs::write(&file, header + "\n").unwrap();
+    assert_eq!(why(), "Nothing was measured in this recording");
 }
