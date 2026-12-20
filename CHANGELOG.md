@@ -23,16 +23,21 @@ All notable changes are listed here. The format follows
   off. If you had a version before this one, you see it once too.
 - A click on how sure Tasklumen is, below the sentence on Now, shows what was measured: each reading with its
   limit and how long it lasted, and the apps that use the most.
+- More on Now leads somewhere: a click on one of the five readings opens its device on Performance, a click on
+  a column of the picture opens its app, and the words in the other findings lead to the same places as those
+  in the sentence.
 - Everything in the window works with the keyboard. Tab and Shift+Tab go through the page from top to bottom,
-  Enter or the space bar presses what has the frame, and the arrows move in the list of pages, in the tables
-  and in the list of devices. Page Up and Page Down scroll. The frame is there only while you use the
-  keyboard.
+  Enter or the space bar presses what has the frame, and the arrows move in the list of pages, in the tables,
+  in the list of devices and in the picture on Now. Page Up and Page Down scroll. The frame is there only
+  while you use the keyboard.
 - `tl why` says in a terminal what is slowing the PC down, in the words of the page Now. While Tasklumen is
   running, the answer comes at once; otherwise the command measures for 10 to 20 seconds. `--details` adds
   what was measured, and `--json` is for scripts.
 
 ### Fixed
 
+- While Windows installed an update or Windows Security scanned files, words like "processor" in the sentence
+  had the line of a link, but a click did nothing. Now each of them opens its page.
 - On Startup apps, Users and App history the rows moved closer together when the list was longer than the
   window. Now they keep their height and the list scrolls.
 - Removing Tasklumen in Settings > Apps opened its window and waited until somebody closed it. Now it asks

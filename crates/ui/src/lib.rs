@@ -82,7 +82,7 @@ gpui_kit::actions!(
 /// The keys of the window (`system.md` 14). Call it once, after the library is set up.
 pub fn init(cx: &mut gpui_kit::App) {
     use gpui_kit::KeyBinding;
-    use main_view::{KEYS, MENU, PAGES, QUESTION, QUICK, TABLE};
+    use main_view::{COLUMNS, KEYS, MENU, PAGES, QUESTION, QUICK, TABLE};
     cx.bind_keys([
         KeyBinding::new("ctrl-f", Search, Some(KEYS)),
         KeyBinding::new("ctrl-tab", NextPage, Some(KEYS)),
@@ -98,6 +98,12 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("down", Down, Some(PAGES)),
         KeyBinding::new("home", First, Some(PAGES)),
         KeyBinding::new("end", Last, Some(PAGES)),
+        KeyBinding::new("left", Up, Some(COLUMNS)),
+        KeyBinding::new("up", Up, Some(COLUMNS)),
+        KeyBinding::new("right", Down, Some(COLUMNS)),
+        KeyBinding::new("down", Down, Some(COLUMNS)),
+        KeyBinding::new("home", First, Some(COLUMNS)),
+        KeyBinding::new("end", Last, Some(COLUMNS)),
         KeyBinding::new("up", Up, Some(TABLE)),
         KeyBinding::new("down", Down, Some(TABLE)),
         KeyBinding::new("home", First, Some(TABLE)),

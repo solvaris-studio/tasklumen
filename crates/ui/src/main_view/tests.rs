@@ -7,7 +7,7 @@ use gpui_kit::{
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 use tasklumen_core::history::{Deletion, Erasing, MemStore, NoFile};
 use tasklumen_core::model::{Mono, PerfView, ProbeSource, RowRef};
-use tasklumen_core::sim::{SimProbe, Story};
+use tasklumen_core::sim::{Scenario, SimProbe, Story, scenarios};
 use tasklumen_i18n::Texts;
 
 fn sim(story: Story) -> Arc<SimProbe> {
@@ -63,6 +63,27 @@ fn draw(cx: &mut VisualTestContext) {
         window.simulate_next_frame(cx);
     });
     cx.run_until_parked();
+}
+
+/// Every scenario at its end, with its name. Each takes minutes of simulated time, so they run next
+/// to each other.
+fn every_scenario() -> Vec<(&'static str, Arc<SimProbe>)> {
+    let played = std::thread::scope(|scope| {
+        let play = |scenario: Scenario| {
+            move || {
+                let (name, length) = (scenario.name(), scenario.length_s());
+                let source = Arc::new(SimProbe::play(scenario, 7, 1_766_000_000));
+                run_until(&source, length);
+                (name, source)
+            }
+        };
+        let threads = scenarios().into_iter().map(|one| scope.spawn(play(one)));
+        let threads: Vec<_> = threads.collect();
+        let played = threads.into_iter().map(|thread| thread.join().unwrap());
+        played.collect::<Vec<_>>()
+    });
+    assert!(played.len() > 30, "{} scenarios", played.len());
+    played
 }
 
 /// Lets the simulated PC run until this many seconds after its start.

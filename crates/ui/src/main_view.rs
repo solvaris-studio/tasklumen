@@ -72,6 +72,9 @@ pub struct MainView {
     pages_focus: FocusHandle,
     devices_focus: FocusHandle,
     word_focus: [FocusHandle; stops::WORDS],
+    /// The picture on Now, and the column that the arrows chose in it.
+    picture_focus: FocusHandle,
+    picture_at: usize,
     /// How far the page is scrolled, and whether the next frame brings the focus into view.
     page_scroll: gpui_kit::ScrollHandle,
     reveal: std::rc::Rc<stops::Reveal>,
@@ -147,6 +150,8 @@ pub(crate) const SWITCHES: &str = "Table Switches";
 pub(crate) const QUESTION: &str = "Question";
 /// The list of pages, where the arrows open the page above or below.
 pub(crate) const PAGES: &str = "Pages";
+/// The columns of the picture on Now.
+pub(crate) const COLUMNS: &str = "Columns";
 pub(crate) use menu::MENU;
 pub(crate) use quick_view::QUICK;
 pub use quick_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
@@ -206,6 +211,7 @@ impl MainView {
         let focus = cx.focus_handle();
         let stop = || cx.focus_handle().tab_index(0).tab_stop(true);
         let (table_focus, pages_focus, devices_focus) = (stop(), stop(), stop());
+        let picture_focus = stop();
         let word_focus = std::array::from_fn(|_| stop());
         // The content of the first page has the keyboard: on Processes the table.
         window.focus(
@@ -243,6 +249,8 @@ impl MainView {
             pages_focus,
             devices_focus,
             word_focus,
+            picture_focus,
+            picture_at: 0,
             page_scroll: gpui_kit::ScrollHandle::new(),
             reveal: std::rc::Rc::default(),
             _focus_lost: cx.on_focus_lost(window, Self::focus_lost),
