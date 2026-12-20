@@ -122,6 +122,19 @@ impl App {
         found
     }
 
+    /// The app says that the window is closed a moment before Windows takes it off the screen.
+    #[track_caller]
+    fn has_no_window(&self) {
+        let start = Instant::now();
+        while !self.windows().is_empty() {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "a window stays; {}",
+                self.state()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
     /// What the X of the window does.
     fn close_the_window(&self) {
         let windows = self.windows();
@@ -222,7 +235,7 @@ fn the_window_closes_into_the_tray_and_comes_back() {
     }
     let app = App::start("stays", r#"{ "tray": { "stay": true } }"#, &["--tray"]);
     app.comes_to(Surface::Hidden);
-    assert!(app.windows().is_empty());
+    app.has_no_window();
     // The history is kept also without a window.
     let start = Instant::now();
     while !app.files.path().join("history.db").exists() {
@@ -235,7 +248,7 @@ fn the_window_closes_into_the_tray_and_comes_back() {
         app.comes_to(Surface::Visible);
         app.close_the_window();
         app.comes_to(Surface::Hidden);
-        assert!(app.windows().is_empty());
+        app.has_no_window();
     }
     // Setup and the end of the session close it without a window.
     let running = app.running().unwrap();
