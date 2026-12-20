@@ -37,6 +37,12 @@ body:
       placeholder: Windows 11 25H2, build 26200.1234, x64
     validations:
       required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What `tl doctor` says
+      description: "If your version has this command: it lies beside Tasklumen, for example `& \"C:\\Program Files\\Tasklumen\\tl.exe\" doctor`. The answer names no app, no file and no user."
+      render: text
   - type: input
     id: hardware
     attributes:

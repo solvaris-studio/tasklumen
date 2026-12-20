@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `tl doctor` says in a terminal what Tasklumen can read on this PC, and what not and why. It names no app, no
+  file and no user, so the answer can go into a report about a problem.
+
 ## [0.1.0-beta.4] - 2026-12-20
 
 The fourth beta. If you have an earlier one, start the new setup: it puts this version in its place. If you

@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod commands;
 #[cfg(windows)]
+mod doctor;
+#[cfg(windows)]
 mod history;
 #[cfg(windows)]
 mod measure;
