@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.5] - 2026-12-20
+
+The fifth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
+Tasklumen is open or in the tray. If you remove beta 3 or an older one instead, close the Tasklumen window that
+opens, because removing it waits for that. New are the floating widget, the update speed of the window with F5
+to measure at once, and `tl doctor`. Other languages and updates that install themselves come in later
+versions; the [roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) has the order.
+
+Measured on one PC with Windows 11 x64 and the release build, while other programs used a fifth to a half of
+the processor: real data is on the screen 254 ms after the start (median of 10 warm starts), and a page
+changes in 6 ms (median of 72 changes, at most 36 ms). The open window, keeping its history, uses 0.09% of
+the processor (5 minutes), and the icon in the tray alone 0.04% (2 minutes). The widget adds 0.03% to 0.05% of
+the processor and about 60 MB of memory (1 minute, in a test build). The release gate asks for 8 hours of
+memory without growth; that run comes before 1.0.
+
 ### Added
 
 - A widget, if you turn it on in Settings: a small window that stays on top of the others. Small has five
