@@ -6,6 +6,25 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.8] - 2026-12-21
+
+The eighth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
+Tasklumen is open or in the tray. If you remove beta 3 or an older one instead, close the Tasklumen window that
+opens, because removing it waits for that. New: when the display language of Windows is Hebrew, Tasklumen speaks
+Hebrew, and its windows read from right to left. The Hebrew was written with the help of AI, so corrections in an
+issue are welcome. Settings has a new group, Updates: a check once a day after a yes, and Install for a newer
+version. This beta does not have the keys to check a new version with yet, so it asks nothing and says so; until a
+version has them, the setup of the next one installs it, as before. Other languages, the screen reader and high
+contrast come in later versions; the [roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md)
+has the order.
+
+Measured on one PC with Windows 11 x64 in Hebrew, so Tasklumen spoke Hebrew, and a release build of this version, as a
+portable copy. Other programs used 15% to 29% of the processor. Real data is on the screen 249 ms after the start
+(median of 10 warm starts), and a page changes in 5 ms (median of 54 changes, at most 40 ms). The open window,
+keeping its history, uses 0.11% of the processor (5 minutes), and the icon in the tray alone 0.03% to 0.04%
+(2 minutes, and three turns of 30 seconds beside beta 7, which used 0.03% to 0.06%). The release gate asks for
+8 hours of memory without growth; that run comes before 1.0.
+
 ### Added
 
 - Settings has a group Updates: a switch for the check once a day, a button that checks at once, and the page of
