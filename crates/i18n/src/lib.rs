@@ -3,9 +3,10 @@
 //! The rest of the program knows a message only by its id. The text is made here, at the moment
 //! when somebody reads it.
 //!
-//! English, Hebrew, German, Spanish, French, Portuguese and Russian so far. Hebrew reads from right to
-//! left, and Unicode isolates have no effect in the text engine of the window, so there every paragraph begins with U+200F and every value stands
-//! between two U+200E: a name in Latin letters or a number with its unit keeps its own direction.
+//! English, Hebrew, German, Spanish, French, Portuguese, Russian, Chinese and Japanese. Hebrew reads
+//! from right to left, and Unicode isolates have no effect in the text engine of the window, so there
+//! every paragraph begins with U+200F and every value stands between two U+200E: a name in Latin
+//! letters or a number with its unit keeps its own direction.
 //! These marks are for the screen only. Whatever leaves the window, such as copied text, goes through
 //! [`unmarked`]; the command line and its JSON use English, which has none.
 
@@ -39,6 +40,10 @@ const PT_VERDICTS: &str = include_str!("../texts/pt-verdicts.ftl");
 const PT_INTERFACE: &str = include_str!("../texts/pt-interface.ftl");
 const RU_VERDICTS: &str = include_str!("../texts/ru-verdicts.ftl");
 const RU_INTERFACE: &str = include_str!("../texts/ru-interface.ftl");
+const ZH_VERDICTS: &str = include_str!("../texts/zh-verdicts.ftl");
+const ZH_INTERFACE: &str = include_str!("../texts/zh-interface.ftl");
+const JA_VERDICTS: &str = include_str!("../texts/ja-verdicts.ftl");
+const JA_INTERFACE: &str = include_str!("../texts/ja-interface.ftl");
 
 /// A language of Tasklumen: its texts over the English ones, and how it writes numbers.
 #[derive(Clone, Copy)]
@@ -95,9 +100,30 @@ const RUSSIAN: Language = Language {
     files: &[RU_VERDICTS, RU_INTERFACE],
     units: Units::CommaSpace,
 };
-const LANGUAGES: [Language; 7] = [
-    ENGLISH, HEBREW, GERMAN, SPANISH, FRENCH, PORTUGUESE, RUSSIAN,
+/// Simplified Chinese, as written in China and Singapore.
+const CHINESE: Language = Language {
+    code: "zh",
+    tag: "zh-CN",
+    files: &[ZH_VERDICTS, ZH_INTERFACE],
+    units: Units::Point,
+};
+const JAPANESE: Language = Language {
+    code: "ja",
+    tag: "ja-JP",
+    files: &[JA_VERDICTS, JA_INTERFACE],
+    units: Units::Point,
+};
+const LANGUAGES: [Language; 9] = [
+    ENGLISH, HEBREW, GERMAN, SPANISH, FRENCH, PORTUGUESE, RUSSIAN, CHINESE, JAPANESE,
 ];
+
+/// Chinese in its traditional letters, as in Taiwan, Hong Kong and Macau. Tasklumen has only the
+/// simplified ones, which these readers do not take for their own: the next language of the list
+/// is better.
+fn is_traditional_chinese(tag: &str) -> bool {
+    let mut parts = tag.split(['-', '_']);
+    parts.next() == Some("zh") && parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo"))
+}
 
 /// Around a value while a text is made, until the marks for the screen take their place.
 const VALUE_BEGIN: char = '\u{E003}';
@@ -155,6 +181,9 @@ impl Texts {
     pub fn for_languages<S: AsRef<str>>(preferred: &[S]) -> Self {
         for tag in preferred {
             let tag = tag.as_ref().to_ascii_lowercase();
+            if is_traditional_chinese(&tag) {
+                continue;
+            }
             let code = match tag.split(['-', '_']).next() {
                 // "iw" is the old name of Hebrew, still found in some lists.
                 Some("iw") => "he",

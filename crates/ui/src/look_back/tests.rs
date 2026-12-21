@@ -184,7 +184,8 @@ fn the_list_is_the_newest_first_by_day_and_says_what_was_said() {
         .filter(|span| span.strong)
         .map(|span| span.text.as_str())
         .collect();
-    assert_eq!(stressed, "2 times");
+    // On the screen the number keeps its word on one line.
+    assert_eq!(stressed, "2\u{A0}times");
     let finding = |time: &str, title: &str, length: &str, chosen: bool| Row::Finding {
         at: 0,
         time: time.into(),
