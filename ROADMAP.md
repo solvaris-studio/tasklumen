@@ -45,7 +45,8 @@ roadmap: there is no separate project board.
 4. **The optional service** for data that needs administrator rights, and the replacement of
    Ctrl+Shift+Esc. Both are off until you turn them on. Done: the switch for Ctrl+Shift+Esc in Settings.
 5. **Updates** that install themselves, signed with our own key. Done: the check once a day and its switch
-   in Settings; it starts with the first version that has the keys.
+   in Settings, and Install for the copy that setup installed for all users. Both start with the first version
+   that has the keys. Next: Install for a copy for one user and a portable copy.
 6. **Languages and accessibility.** Nine languages, keyboard, screen reader. High contrast and themes.
 7. **1.0**, then winget and a code signature.
 

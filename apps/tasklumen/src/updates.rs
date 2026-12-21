@@ -1,25 +1,34 @@
-//! Whether a new version is out (`service.md` 11.2, `contracts.md` [C53]). Once a day, and only
-//! after a yes of the user, the app asks GitHub on a thread of its own: never before the start is
-//! settled, and never in the demo or in a measurement. Installing from the app comes later; until
-//! then Settings points to setup on the page of the releases.
+//! Whether a new version is out (`service.md` 11.2, `contracts.md` [C53]), and its install
+//! (10.3). Once a day, and only after a yes of the user, the app asks GitHub on a thread of its
+//! own: never before the start is settled, and never in the demo or in a measurement.
 //!
 //! The answer of the user lies in the settings. Without one there, the answer given to setup
 //! counts: the value [`registry::UPDATE_CHECK`] in the entry of this copy in Settings > Apps.
 //! Without either nothing is asked. A version without keys asks nobody anyway, so the question at
 //! the first run comes with the first version that has keys.
+//!
+//! Only a click on Install downloads the newer version. In the copy that setup installed for all
+//! users, the setup beside this app then checks the package again and puts it in place, after the
+//! approval of Windows. It closes this app on the way. Copies of the user install with
+//! [`tasklumen_update::win::exchange`] in a later version; until then Settings points to setup on
+//! the page of the releases.
 
 use crate::{files, replacement, settings, uninstall};
 use parking_lot::{Condvar, Mutex};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tasklumen_ipc::names::registry;
+use tasklumen_ipc::names::{arg, exit, file, registry};
 use tasklumen_ipc::win::registry::{Hive, Registry};
-use tasklumen_ui::{Found, Updates, UpdatesControl};
+use tasklumen_ipc::win::shell::start::Start;
+use tasklumen_ui::{Found, Install, NotInstalled, Updates, UpdatesControl};
 use tasklumen_update::UpdateError;
 use tasklumen_update::order::{Installed, Offer, Order};
-use tasklumen_update::release::Channel;
-use tasklumen_update::verify::{KEYS, revoked_from_bytes};
+use tasklumen_update::release::{Channel, KeyId, Kind};
+use tasklumen_update::verify::{KEYS, Verified, revoked_from_bytes};
 use tasklumen_update::win::{self as update, FetchError, Known, copy, store};
 use windows::{
     Win32::{
@@ -40,7 +49,7 @@ const DAY: i64 = 24 * 60 * 60;
 const RETRY: i64 = 60 * 60;
 /// The page with every release.
 const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
-/// The folder in the data of the user for what this copy has seen.
+/// The folder in the data of the user for what this copy has seen, and for its packages.
 const FOLDER: &str = "update";
 
 /// The control that Settings uses.
@@ -55,6 +64,8 @@ struct Shared {
     subscribers: Mutex<Vec<async_channel::Sender<()>>>,
     news: Mutex<News>,
     wake: Condvar,
+    /// The user has stopped the download.
+    cancel: AtomicBool,
 }
 
 /// What the thread has to look at before its time has come.
@@ -64,6 +75,8 @@ struct News {
     answer: bool,
     /// The user wants an answer now.
     ask: bool,
+    /// The user has pressed Install.
+    install: bool,
 }
 
 impl Shared {
@@ -88,6 +101,7 @@ impl Shared {
         let mut waiting = self.news.lock();
         waiting.answer |= news.answer;
         waiting.ask |= news.ask;
+        waiting.install |= news.install;
         self.wake.notify_all();
     }
 
@@ -116,12 +130,15 @@ impl Control {
             .spawn(move || {
                 settings::load();
                 let pc = ThisPc;
-                let started = pc.now();
-                let mut failed = None;
-                let mut ask = false;
+                pc.tidy();
+                let mut memory = Memory::new(pc.now());
+                let mut news = News::default();
                 loop {
-                    let wait = step(&pc, &shared, started, &mut failed, ask);
-                    ask = shared.wait(wait).ask;
+                    if news.install && install(&pc, &shared, &mut memory) {
+                        news.ask = true;
+                    }
+                    let wait = step(&pc, &shared, &mut memory, news.ask);
+                    news = shared.wait(wait);
                 }
             });
         if let Err(error) = spawned {
@@ -146,14 +163,14 @@ impl UpdatesControl for Control {
         self.shared.change(|now| now.allowed = Some(on));
         self.shared.tell(News {
             answer: true,
-            ask: false,
+            ..News::default()
         });
     }
 
     fn check(&self) {
         self.shared.tell(News {
-            answer: false,
             ask: true,
+            ..News::default()
         });
     }
 
@@ -165,21 +182,52 @@ impl UpdatesControl for Control {
             eprintln!("The page of the releases could not be opened: {error}");
         }
     }
+
+    fn install(&self) {
+        self.shared.tell(News {
+            install: true,
+            ..News::default()
+        });
+    }
+
+    fn cancel(&self) {
+        self.shared.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// What the thread knows from one step to the next.
+#[derive(Debug)]
+struct Memory<R> {
+    /// When the thread began, in seconds since 1970.
+    started: i64,
+    /// When the last question without an answer was asked.
+    failed: Option<i64>,
+    /// The newer release that the last check found and Install downloads.
+    offer: Option<R>,
+    /// Its package, once it is here. Setup checks it again, so a second try needs no download.
+    package: Option<PathBuf>,
+}
+
+impl<R> Memory<R> {
+    fn new(started: i64) -> Self {
+        Self {
+            started,
+            failed: None,
+            offer: None,
+            package: None,
+        }
+    }
 }
 
 /// One look at what there is to do: asks if it is time and allowed, and says what was found.
 /// Returns how many seconds to wait for news, `None` for ever. `ask`: the user wants an answer now.
-fn step(
-    pc: &impl Pc,
-    shared: &Shared,
-    started: i64,
-    failed: &mut Option<i64>,
-    ask: bool,
-) -> Option<i64> {
+fn step<P: Pc>(pc: &P, shared: &Shared, memory: &mut Memory<P::Release>, ask: bool) -> Option<i64> {
     let allowed = pc.answer();
     let keys = pc.has_keys();
+    let installs = pc.installs();
     shared.change(|now| {
         now.allowed = allowed;
+        now.installs = installs;
         if !keys {
             now.found = Found::NoKeys;
         }
@@ -188,21 +236,94 @@ fn step(
         return None;
     }
     let now = pc.now();
-    let due = due(pc.checked(), *failed, started, now);
+    let due = due(pc.checked(), memory.failed, memory.started, now);
     if !ask && now < due {
         return Some(due.saturating_sub(now));
     }
     shared.change(|state| state.found = Found::Asking);
-    let (found, answered) = found(pc.check(now), pc.is_from_scoop());
+    let scoop = pc.is_from_scoop();
+    let (result, offer) = match pc.check(now) {
+        Ok((release, version, offer)) => {
+            let newer = offer == Offer::Install && !scoop;
+            (Ok((version, offer)), newer.then_some(release))
+        }
+        Err(error) => (Err(error), None),
+    };
+    let (found, answered) = found(result, scoop);
     if answered {
         pc.note_checked(now);
-        *failed = None;
+        memory.failed = None;
     } else {
-        *failed = Some(now);
+        memory.failed = Some(now);
     }
-    shared.change(|state| state.found = found);
+    // Perhaps another release: an install starts again from the beginning.
+    memory.offer = offer;
+    memory.package = None;
+    shared.change(|state| {
+        state.found = found;
+        state.install = None;
+    });
     let due = due_after(answered, now);
     Some(due.saturating_sub(now))
+}
+
+/// Downloads the newer release, once more if it came damaged, and lets setup install it. Returns
+/// whether to ask again, because setup found nothing to install.
+fn install<P: Pc>(pc: &P, shared: &Shared, memory: &mut Memory<P::Release>) -> bool {
+    let Some(release) = &memory.offer else {
+        return false;
+    };
+    if !pc.installs() {
+        return false;
+    }
+    let package = match memory.package.clone() {
+        Some(package) => package,
+        None => {
+            shared.cancel.store(false, Ordering::Relaxed);
+            let mut damaged = false;
+            loop {
+                shared.change(|now| now.install = Some(Install::Downloading { percent: 0 }));
+                let mut progress = |done: u64, all: u64| {
+                    let percent = percent(done, all);
+                    shared.change(|now| now.install = Some(Install::Downloading { percent }));
+                    !shared.cancel.load(Ordering::Relaxed)
+                };
+                match pc.download(release, &mut progress) {
+                    Got::Package(package) => break package,
+                    Got::Cancelled => {
+                        shared.change(|now| now.install = None);
+                        return false;
+                    }
+                    Got::Damaged if !damaged => damaged = true,
+                    Got::Damaged => return failed(shared, NotInstalled::Damaged),
+                    Got::Failed => return failed(shared, NotInstalled::Download),
+                }
+            }
+        }
+    };
+    memory.package = Some(package.clone());
+    shared.change(|now| now.install = Some(Install::Setup));
+    match pc.setup(&package) {
+        // This app still runs, so setup has found nothing to install. Perhaps the newest release
+        // has changed since the check.
+        Some(exit::OK) => {
+            shared.change(|now| now.install = None);
+            true
+        }
+        Some(_) => failed(shared, NotInstalled::Setup),
+        None => failed(shared, NotInstalled::NoSetup),
+    }
+}
+
+fn failed(shared: &Shared, why: NotInstalled) -> bool {
+    shared.change(|now| now.install = Some(Install::Failed(why)));
+    false
+}
+
+/// How much of a download is there, from 0 to 100. Settings changes only when this does.
+fn percent(done: u64, all: u64) -> u8 {
+    let percent = u128::from(done) * 100 / u128::from(all.max(1));
+    u8::try_from(percent.min(100)).unwrap_or(100)
 }
 
 /// When to ask next, in seconds since 1970. Once a day, never in the first minutes after the
@@ -249,8 +370,32 @@ fn found(result: Result<(String, Offer), FetchError>, scoop: bool) -> (Found, bo
     (found, answered)
 }
 
+/// How a download ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Got {
+    /// It is there, and it matches its release.
+    Package(PathBuf),
+    Cancelled,
+    /// It does not match its release. Nothing of it is kept.
+    Damaged,
+    /// No network, the server, or the disk.
+    Failed,
+}
+
+fn got(result: Result<PathBuf, FetchError>) -> Got {
+    match result {
+        Ok(package) => Got::Package(package),
+        Err(FetchError::Cancelled) => Got::Cancelled,
+        Err(FetchError::Release(_)) => Got::Damaged,
+        Err(FetchError::Server(_) | FetchError::Windows(_)) => Got::Failed,
+    }
+}
+
 /// What the steps need of this PC. Tests have one of their own.
 trait Pc {
+    /// A release that was checked, which the download needs.
+    type Release;
+
     /// In seconds since 1970.
     fn now(&self) -> i64;
     fn has_keys(&self) -> bool;
@@ -259,9 +404,19 @@ trait Pc {
     fn checked(&self) -> Option<i64>;
     fn note_checked(&self, at: i64);
     fn is_from_scoop(&self) -> bool;
-    /// Asks the server, and keeps what it answered if that counts. The version of the newest
-    /// release, and what follows from it for this copy.
-    fn check(&self, now: i64) -> Result<(String, Offer), FetchError>;
+    /// Whether this copy installs a newer version itself.
+    fn installs(&self) -> bool;
+    /// Asks the server, and keeps what it answered if that counts. The newest release, its
+    /// version, and what follows from it for this copy.
+    fn check(&self, now: i64) -> Result<(Self::Release, String, Offer), FetchError>;
+    /// Gets the package of `release`. `progress` gets the bytes so far and all bytes, and returns
+    /// whether to go on.
+    fn download(&self, release: &Self::Release, progress: &mut dyn FnMut(u64, u64) -> bool) -> Got;
+    /// Lets the setup of this copy install the package, and waits for it. Its exit code, or `None`
+    /// if it could not start.
+    fn setup(&self, package: &Path) -> Option<u32>;
+    /// Deletes the packages that are not newer than this version.
+    fn tidy(&self);
 }
 
 /// The real one.
@@ -278,9 +433,43 @@ impl ThisPc {
             None
         }
     }
+
+    fn folder() -> Option<PathBuf> {
+        files::folder().map(|folder| folder.join(FOLDER))
+    }
+
+    /// What this copy is, for the order of releases, and the keys that it may not trust.
+    fn installed() -> Result<(Installed, Vec<KeyId>), FetchError> {
+        let version = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+            .map_err(|_| FetchError::Release(UpdateError::Malformed))?;
+        // Only the installed copy has what setup wrote: the newest release that proved itself
+        // here, and the keys that a release of the recovery key declared invalid.
+        let (mut order, mut revoked) = (Order::THIS_BUILD, Vec::new());
+        if replacement::is_installed_copy() {
+            let machine = Hive::machine();
+            let read = |name| machine.read(registry::MACHINE, name).ok().flatten();
+            if let Some(proven) = read(registry::MAX_SEQ)
+                .as_ref()
+                .and_then(|value| value.as_bytes())
+                .and_then(Order::from_bytes)
+            {
+                order = order.max(proven);
+            }
+            if let Some(value) = read(registry::REVOKED_KEYS) {
+                // Somebody has damaged the list, so every key may be on it.
+                revoked = value
+                    .as_bytes()
+                    .and_then(revoked_from_bytes)
+                    .ok_or(FetchError::Release(UpdateError::RevokedKey))?;
+            }
+        }
+        Ok((Installed { version, order }, revoked))
+    }
 }
 
 impl Pc for ThisPc {
+    type Release = Verified;
+
     fn now(&self) -> i64 {
         let since = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -316,41 +505,22 @@ impl Pc for ThisPc {
 
     fn is_from_scoop(&self) -> bool {
         let program = std::env::current_exe().ok();
-        let folder = program.as_deref().and_then(std::path::Path::parent);
+        let folder = program.as_deref().and_then(Path::parent);
         folder.is_some_and(|folder| copy::is_from_scoop(folder).unwrap_or(false))
     }
 
-    fn check(&self, now: i64) -> Result<(String, Offer), FetchError> {
-        let version = semver::Version::parse(env!("CARGO_PKG_VERSION"))
-            .map_err(|_| FetchError::Release(UpdateError::Malformed))?;
-        let channel = if version.pre.is_empty() {
+    fn installs(&self) -> bool {
+        replacement::is_installed_copy() && !self.is_from_scoop()
+    }
+
+    fn check(&self, now: i64) -> Result<(Verified, String, Offer), FetchError> {
+        let (installed, revoked) = Self::installed()?;
+        let channel = if installed.version.pre.is_empty() {
             Channel::Stable
         } else {
             Channel::Beta
         };
-        // Only the installed copy has what setup wrote: the newest release that proved itself
-        // here, and the keys that a release of the recovery key declared invalid.
-        let (mut order, mut revoked) = (Order::THIS_BUILD, Vec::new());
-        if replacement::is_installed_copy() {
-            let machine = Hive::machine();
-            let read = |name| machine.read(registry::MACHINE, name).ok().flatten();
-            if let Some(proven) = read(registry::MAX_SEQ)
-                .as_ref()
-                .and_then(|value| value.as_bytes())
-                .and_then(Order::from_bytes)
-            {
-                order = order.max(proven);
-            }
-            if let Some(value) = read(registry::REVOKED_KEYS) {
-                // Somebody has damaged the list, so every key may be on it.
-                revoked = value
-                    .as_bytes()
-                    .and_then(revoked_from_bytes)
-                    .ok_or(FetchError::Release(UpdateError::RevokedKey))?;
-            }
-        }
-        let installed = Installed { version, order };
-        let folder = files::folder().map(|folder| folder.join(FOLDER));
+        let folder = Self::folder();
         let seen = folder
             .as_deref()
             .and_then(|folder| store::seen(folder).ok().flatten());
@@ -366,7 +536,51 @@ impl Pc for ThisPc {
         {
             eprintln!("What the update check found was not kept: {error}");
         }
-        Ok((release.release().version.to_string(), offer))
+        let version = release.release().version.to_string();
+        Ok((release, version, offer))
+    }
+
+    fn download(&self, release: &Verified, progress: &mut dyn FnMut(u64, u64) -> bool) -> Got {
+        let Some(folder) = Self::folder() else {
+            return Got::Failed;
+        };
+        if let Err(error) = fs::create_dir_all(&folder) {
+            eprintln!("The folder for the new version could not be made: {error}");
+            return Got::Failed;
+        }
+        let to = store::package(&folder, release, Kind::Installed);
+        let result = update::download(release, Kind::Installed, &to, progress);
+        if let Err(error) = &result {
+            eprintln!("The new version was not downloaded: {error}");
+        }
+        got(result.map(|()| to))
+    }
+
+    fn setup(&self, package: &Path) -> Option<u32> {
+        // Only the setup of this version judges the package (10.3, step 2), never the package
+        // itself. It lies beside this app.
+        let setup = std::env::current_exe().ok()?.with_file_name(file::SETUP);
+        let package = package.to_str()?;
+        let run = || -> tasklumen_ipc::win::error::Result<Option<u32>> {
+            let setup = Start::new(&setup, &[arg::APPLY, arg::PACKAGE, package])?.run()?;
+            // Windows asks for an administrator, and nobody knows how long the user thinks. If
+            // setup installs the new version, it closes this app before it ends.
+            setup.wait(None)?;
+            setup.exit_code()
+        };
+        run().unwrap_or_else(|error| {
+            eprintln!("Setup could not install the new version: {error}");
+            None
+        })
+    }
+
+    fn tidy(&self) {
+        let (Some(folder), Ok((installed, _))) = (Self::folder(), Self::installed()) else {
+            return;
+        };
+        if let Err(error) = store::tidy(&folder, &installed) {
+            eprintln!("Old packages were not deleted: {error}");
+        }
     }
 }
 

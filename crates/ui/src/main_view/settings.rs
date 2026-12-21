@@ -11,7 +11,7 @@ use crate::{
     Assistants, TrayControl, assistants, copy, replacement,
     settings::{self, Ask, Copying, Pause, Picking, Row},
     theme::{Palette, Tokens, TypeRole},
-    updates,
+    updates::{self, Button},
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -521,8 +521,8 @@ impl MainView {
     }
 
     /// The group Updates: whether Tasklumen asks GitHub once a day for a new version, what it found,
-    /// and the page of the releases, where setup is.
-    fn updates_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 3] {
+    /// the newer version if this copy installs it, and the page of the releases, where setup is.
+    fn updates_group(&self, palette: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let body = Tokens::get().role("body");
         let group = updates::group(&self.updates.now(), &self.texts);
         const SWITCH: &str = "settings-updates-check";
@@ -545,16 +545,37 @@ impl MainView {
             .child(switch);
         let open = button("settings-releases-open", group.open, true, false, palette)
             .on_click(cx.listener(|this, _, _, _| this.updates.open_releases()));
-        [
-            words(body)
-                .font_weight(body.strong)
-                .mt(px(32.))
-                .mb(px(2.))
-                .child(group.title)
-                .into_any_element(),
-            row(&group.check, true, check.into_any_element(), palette).into_any_element(),
-            row(&group.releases, false, open.into_any_element(), palette).into_any_element(),
-        ]
+        let update = group.update.map(|update| {
+            let control = match update.button {
+                Some(Button::Install(label)) => {
+                    button("settings-update-install", label, true, true, palette)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.updates.install();
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                }
+                Some(Button::Cancel(label)) => {
+                    button("settings-update-cancel", label, true, false, palette)
+                        .on_click(cx.listener(|this, _, _, _| this.updates.cancel()))
+                        .into_any_element()
+                }
+                None => div().into_any_element(),
+            };
+            row(&update.row, false, control, palette).into_any_element()
+        });
+        let title = words(body)
+            .font_weight(body.strong)
+            .mt(px(32.))
+            .mb(px(2.))
+            .child(group.title);
+        let check = row(&group.check, true, check.into_any_element(), palette);
+        let releases = row(&group.releases, false, open.into_any_element(), palette);
+        [title.into_any_element(), check.into_any_element()]
+            .into_iter()
+            .chain(update)
+            .chain([releases.into_any_element()])
+            .collect()
     }
 
     /// The group Task Manager: the switch that lets Windows open Tasklumen in place of its Task

@@ -1,8 +1,11 @@
-//! The group Updates in Settings: the answer of the user, the button that asks at once, and the
-//! page of the releases.
+//! The group Updates in Settings: the answer of the user, the button that asks at once, the install
+//! of a newer version, and the page of the releases.
 
 use super::{draw, open_parts, sim};
-use crate::{Found, NoAdmin, NoReplacement, Page, Updates, UpdatesControl, main_view::MainView};
+use crate::{
+    Found, Install, NoAdmin, NoReplacement, NotInstalled, Page, Updates, UpdatesControl,
+    main_view::MainView,
+};
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 use std::sync::{Arc, Mutex};
 use tasklumen_core::history::NoFile;
@@ -19,7 +22,11 @@ struct Fake {
 impl Fake {
     fn with(allowed: Option<bool>, found: Found) -> Arc<Self> {
         let fake = Self::default();
-        *fake.now.lock().unwrap() = Updates { allowed, found };
+        *fake.now.lock().unwrap() = Updates {
+            allowed,
+            found,
+            ..Updates::default()
+        };
         Arc::new(fake)
     }
 
@@ -62,6 +69,16 @@ impl UpdatesControl for Fake {
 
     fn open_releases(&self) {
         self.called("open");
+    }
+
+    fn install(&self) {
+        self.called("install");
+        self.change(|now| now.install = Some(Install::Downloading { percent: 0 }));
+    }
+
+    fn cancel(&self) {
+        self.called("cancel");
+        self.change(|now| now.install = None);
     }
 }
 
@@ -122,4 +139,33 @@ fn a_version_without_keys_asks_nothing_but_shows_the_releases(cx: &mut TestAppCo
     assert!(cx.debug_bounds("settings-updates-now").is_none());
     press("settings-releases-open", cx);
     assert_eq!(fake.calls(), ["open"]);
+}
+
+#[gpui_kit::test]
+fn install_downloads_and_hands_over_to_setup(cx: &mut TestAppContext) {
+    let fake = Fake::with(Some(true), Found::Newer("0.1.0-beta.9".into()));
+    let (_view, cx) = settings(fake.clone(), cx);
+    // This copy does not install itself: setup on the releases page does.
+    assert!(cx.debug_bounds("settings-update-install").is_none());
+    fake.change(|now| now.installs = true);
+    draw(cx);
+
+    press("settings-update-install", cx);
+    assert_eq!(fake.calls(), ["install"]);
+    assert!(cx.debug_bounds("settings-update-install").is_none());
+    // No new check in the middle of it.
+    assert!(cx.debug_bounds("settings-updates-now").is_none());
+    press("settings-update-cancel", cx);
+    assert_eq!(fake.calls(), ["install", "cancel"]);
+
+    press("settings-update-install", cx);
+    fake.change(|now| now.install = Some(Install::Setup));
+    draw(cx);
+    assert!(cx.debug_bounds("settings-update-install").is_none());
+    assert!(cx.debug_bounds("settings-update-cancel").is_none());
+    // Nobody approved: it can be tried again.
+    fake.change(|now| now.install = Some(Install::Failed(NotInstalled::Setup)));
+    draw(cx);
+    press("settings-update-install", cx);
+    assert_eq!(fake.calls(), ["install", "cancel", "install", "install"]);
 }
