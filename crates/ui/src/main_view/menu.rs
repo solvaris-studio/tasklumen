@@ -275,7 +275,10 @@ impl MainView {
                     .then(|| self.texts.text("file-failed", &[("app", app)]))
                     .flatten();
             }
-            Entry::Copy => cx.write_to_clipboard(ClipboardItem::new_string(offer.copy)),
+            Entry::Copy => {
+                let copy = tasklumen_i18n::unmarked(&offer.copy);
+                cx.write_to_clipboard(ClipboardItem::new_string(copy));
+            }
         }
         cx.notify();
     }

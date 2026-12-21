@@ -1,9 +1,11 @@
 //! From right to left (`system.md` 13) a window is its own mirror. Time in a chart still runs to the
 //! right and the cores still count from the left, but nothing measured here lies inside them.
 
-use super::{draw, open, run_until, sim};
+use super::{draw, open, open_in, run_until, sentence_of, sim};
 use gpui_kit::{Bounds, Pixels, TestAppContext, VisualTestContext, base::LayoutDirection};
-use tasklumen_core::sim::Story;
+use std::sync::Arc;
+use tasklumen_core::{history::NoFile, sim::Story};
+use tasklumen_i18n::{Texts, unmarked};
 
 fn turn(direction: LayoutDirection, cx: &mut VisualTestContext) {
     cx.update(|_, cx| crate::direction::set(direction, cx));
@@ -61,4 +63,26 @@ fn from_right_to_left_the_main_window_is_its_mirror(cx: &mut TestAppContext) {
         ],
         cx,
     );
+}
+
+#[gpui_kit::test]
+fn in_hebrew_the_window_opens_from_right_to_left_and_says_it_in_hebrew(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::CpuHog);
+    let texts = Arc::new(Texts::hebrew());
+    let (none, admin) = (Arc::new(NoFile::default()), Arc::new(crate::NoAdmin));
+    let (replacement, updates) = (Arc::new(crate::NoReplacement), Arc::new(crate::NoUpdates));
+    let (view, cx, _) = open_in(texts, source.clone(), none, admin, replacement, updates, cx);
+    run_until(&source, 60);
+    draw(cx);
+    assert!(crate::direction::is_rtl());
+    // The buttons of the window stand at the left, the close button outermost.
+    let mut at = |part| cx.debug_bounds(part).unwrap_or_else(|| panic!("no {part}"));
+    let (close, minimise) = (at("close"), at("minimise"));
+    assert!(close.right() <= minimise.left(), "{close:?} {minimise:?}");
+    let sentence = cx.update(|_, cx| sentence_of(view.read(cx)));
+    let plain = sentence.plain();
+    assert!(plain.starts_with('\u{200F}'), "{plain}");
+    assert!(unmarked(&plain).contains("המעבד"), "{plain}");
+    turn(LayoutDirection::Ltr, cx);
 }

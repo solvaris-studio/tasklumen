@@ -3,8 +3,11 @@
 //! The rest of the program knows a message only by its id. The text is made here, at the moment
 //! when somebody reads it.
 //!
-//! For now there is English only. The other languages, and the marks that keep a name in its own
-//! direction inside a sentence that runs from right to left, follow with Hebrew.
+//! English and Hebrew so far. Hebrew reads from right to left, and Unicode isolates have no effect in
+//! the text engine of the window, so there every paragraph begins with U+200F and every value stands
+//! between two U+200E: a name in Latin letters or a number with its unit keeps its own direction.
+//! These marks are for the screen only. Whatever leaves the window, such as copied text, goes through
+//! [`unmarked`]; the command line and its JSON use English, which has none.
 
 mod evidence;
 mod past;
@@ -24,11 +27,38 @@ use unic_langid::LanguageIdentifier;
 
 const EN_VERDICTS: &str = include_str!("../texts/en-verdicts.ftl");
 const EN_INTERFACE: &str = include_str!("../texts/en-interface.ftl");
+const HE_VERDICTS: &str = include_str!("../texts/he-verdicts.ftl");
+const HE_INTERFACE: &str = include_str!("../texts/he-interface.ftl");
+
+/// Around a value while a text is made, until the marks for the screen take their place.
+const VALUE_BEGIN: char = '\u{E003}';
+const VALUE_END: char = '\u{E004}';
+/// The left-to-right mark: keeps a value in its own direction.
+const LTR_MARK: char = '\u{200E}';
+/// The right-to-left mark: begins a paragraph that reads from right to left.
+const RTL_MARK: char = '\u{200F}';
+
+/// A text without the marks of direction, for the clipboard or a file.
+pub fn unmarked(text: &str) -> String {
+    let marks = [LTR_MARK, RTL_MARK, VALUE_BEGIN, VALUE_END];
+    text.chars()
+        .filter(|letter| !marks.contains(letter))
+        .collect()
+}
+
+/// Letters of Hebrew or Arabic script, which read from right to left.
+fn has_rtl_letters(text: &str) -> bool {
+    text.chars().any(|letter| {
+        matches!(letter, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFC}')
+    })
+}
 
 /// Every text of one language.
 pub struct Texts {
     bundle: FluentBundle<FluentResource>,
     units: Units,
+    /// The language reads from right to left, so values and paragraphs get their marks.
+    rtl: bool,
 }
 
 impl Texts {
@@ -42,20 +72,57 @@ impl Texts {
     }
 
     pub fn english() -> Self {
-        let english: LanguageIdentifier = "en-US".parse().unwrap_or_default();
-        let mut bundle = FluentBundle::new_concurrent(vec![english]);
-        // The marks for names in a sentence from right to left come with Hebrew.
+        Self::of("en-US", &[])
+    }
+
+    /// Hebrew. A message without Hebrew yet is shown in English, and a test lists such messages.
+    pub fn hebrew() -> Self {
+        Self::of("he-IL", &[HE_VERDICTS, HE_INTERFACE])
+    }
+
+    /// The first language of the list that Tasklumen has, else English. Windows gives the list, the
+    /// language the user prefers first: "he-IL", "en-US".
+    pub fn for_languages<S: AsRef<str>>(preferred: &[S]) -> Self {
+        for tag in preferred {
+            let tag = tag.as_ref().to_ascii_lowercase();
+            match tag.split(['-', '_']).next() {
+                // "iw" is the old name of Hebrew, still found in some lists.
+                Some("he" | "iw") => return Self::hebrew(),
+                Some("en") => return Self::english(),
+                _ => {}
+            }
+        }
+        Self::english()
+    }
+
+    /// English first, then the texts of the language over it.
+    fn of(tag: &str, own: &[&str]) -> Self {
+        let language: LanguageIdentifier = tag.parse().unwrap_or_default();
+        let rtl = language.language.as_str() == "he";
+        let mut bundle = FluentBundle::new_concurrent(vec![language]);
+        // Isolates have no effect in the text engine: the marks of `screen` keep the direction.
         bundle.set_use_isolating(false);
+        // A test makes sure that every file parses and that no name is there twice.
+        let resource = |text: &str| {
+            FluentResource::try_new(text.to_owned()).unwrap_or_else(|(found, _)| found)
+        };
         for text in [EN_VERDICTS, EN_INTERFACE] {
-            // A test makes sure that every file parses and that no name is there twice.
-            let resource =
-                FluentResource::try_new(text.to_owned()).unwrap_or_else(|(found, _)| found);
-            let _ = bundle.add_resource(resource);
+            let _ = bundle.add_resource(resource(text));
+        }
+        for text in own {
+            bundle.add_resource_overriding(resource(text));
         }
         Self {
             bundle,
+            // Hebrew writes numbers as English does.
             units: Units::English,
+            rtl,
         }
+    }
+
+    /// The language reads from right to left.
+    pub fn is_rtl(&self) -> bool {
+        self.rtl
     }
 
     pub fn units(&self) -> Units {
@@ -66,9 +133,43 @@ impl Texts {
     pub fn text(&self, id: &str, args: &[(&str, Value)]) -> Option<String> {
         let mut values = FluentArgs::new();
         for (name, value) in args {
-            values.set(*name, value.to_fluent());
+            values.set(*name, self.fluent(value));
         }
-        self.format(id, &values)
+        self.format(id, &values).map(|text| self.screen(&text))
+    }
+
+    /// A value as it goes into a text: between its two marks in a language from right to left.
+    /// A value that is itself written from right to left, such as a part of a sentence, needs none:
+    /// the marks would take the punctuation beside it to the wrong side.
+    fn fluent(&self, value: &Value) -> FluentValue<'static> {
+        match value {
+            Value::Text(text) if self.rtl && !has_rtl_letters(text) => {
+                let text = text.replace([VALUE_BEGIN, VALUE_END], "");
+                FluentValue::from(format!("{VALUE_BEGIN}{text}{VALUE_END}"))
+            }
+            other => other.to_fluent(),
+        }
+    }
+
+    /// The text for the screen: the marks of direction where the values and the lines begin.
+    fn screen(&self, text: &str) -> String {
+        // A text still in English, because it has no Hebrew yet, stays as English is shown.
+        if !self.rtl || !has_rtl_letters(text) {
+            return unmarked(text);
+        }
+        let mut screen = String::with_capacity(text.len() + 6);
+        screen.push(RTL_MARK);
+        for letter in text.chars() {
+            match letter {
+                VALUE_BEGIN | VALUE_END => screen.push(LTR_MARK),
+                '\n' => {
+                    screen.push('\n');
+                    screen.push(RTL_MARK);
+                }
+                other => screen.push(other),
+            }
+        }
+        screen
     }
 
     /// What a rule says, with its marks.
@@ -86,17 +187,22 @@ impl Texts {
     pub fn marked_with(&self, id: &str, args: &Args, more: &[(&str, Value)]) -> Sentence {
         let mut values = FluentArgs::new();
         for (name, value) in more {
-            values.set(*name, value.to_fluent());
+            values.set(*name, self.fluent(value));
         }
         for (name, arg) in args.iter() {
             let value = match arg {
                 Arg::App { title, .. } => Value::Text(sentence::app(&self.title(title))),
                 other => self.value(other),
             };
-            values.set(name.name(), value.to_fluent());
+            values.set(name.name(), self.fluent(&value));
         }
         let text = self.format(id, &values).unwrap_or_else(|| id.to_owned());
-        Sentence::parse(&text)
+        if !self.rtl || !has_rtl_letters(&text) {
+            return Sentence::parse(&unmarked(&text));
+        }
+        let mut sentence = Sentence::parse(&text);
+        sentence.begin_paragraphs_with(RTL_MARK);
+        sentence
     }
 
     /// The name of a group, as people see it.

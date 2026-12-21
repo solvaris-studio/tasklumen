@@ -877,6 +877,8 @@ impl MainView {
                         copy::Format::Table => copy::table(&kept, offset, &texts),
                         copy::Format::Program => copy::program(&kept, now, offset, &texts),
                     };
+                    // The marks of direction are for the screen, not for a file.
+                    let text = tasklumen_i18n::unmarked(&text);
                     let file = path.file_name().map_or_else(
                         || path.display().to_string(),
                         |name| name.to_string_lossy().into_owned(),

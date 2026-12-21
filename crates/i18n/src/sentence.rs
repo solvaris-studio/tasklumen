@@ -5,11 +5,16 @@ const LESS: char = '\u{E000}';
 /// Around the name of an app.
 const APP_BEGIN: char = '\u{E001}';
 const APP_END: char = '\u{E002}';
+/// Around a value in a language from right to left (`crate::Texts::fluent`).
+const VALUE_BEGIN: char = '\u{E003}';
+const VALUE_END: char = '\u{E004}';
+/// The left-to-right mark, which takes the place of the marks around a value.
+const LTR_MARK: char = '\u{200E}';
 
 /// The name of an app, ready to stand in a sentence.
 pub(crate) fn app(name: &str) -> String {
     let name = name
-        .replace(['\u{E000}', '\u{E001}', '\u{E002}'], "")
+        .replace(['\u{E000}', APP_BEGIN, APP_END, VALUE_BEGIN, VALUE_END], "")
         .replace('<', &LESS.to_string());
     format!("{APP_BEGIN}{name}{APP_END}")
 }
@@ -67,6 +72,7 @@ impl Sentence {
                 APP_BEGIN => marks.app = true,
                 APP_END => marks.app = false,
                 LESS => sentence.push('<', &marks),
+                VALUE_BEGIN | VALUE_END => sentence.push(LTR_MARK, &marks),
                 other => sentence.push(other, &marks),
             }
         }
@@ -94,7 +100,17 @@ impl Sentence {
         }
     }
 
-    /// Without marks, for a tooltip or the screen reader.
+    /// The mark of direction at the start of every paragraph.
+    pub(crate) fn begin_paragraphs_with(&mut self, mark: char) {
+        for spans in &mut self.paragraphs {
+            if let Some(first) = spans.first_mut() {
+                first.text.insert(0, mark);
+            }
+        }
+    }
+
+    /// Without the marks of the layout, for a tooltip or the screen reader. The marks of direction
+    /// stay: [`crate::unmarked`] takes them away for the clipboard.
     pub fn plain(&self) -> String {
         self.parts().join(" ")
     }

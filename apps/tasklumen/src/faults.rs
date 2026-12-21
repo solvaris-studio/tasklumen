@@ -34,6 +34,12 @@ pub(crate) fn widget_stays() -> bool {
     std::env::var_os("TASKLUMEN_WIDGET").is_some_and(|value| value == "stays")
 }
 
+/// The language of the window from the variable `TASKLUMEN_LANGUAGE`, such as `he`, in place of the
+/// display language of Windows.
+pub(crate) fn language() -> Option<String> {
+    std::env::var("TASKLUMEN_LANGUAGE").ok()
+}
+
 /// The folder for the files of the user from the variable `TASKLUMEN_DATA`, so that a test never
 /// writes into the history of the user.
 pub(crate) fn data() -> Option<std::path::PathBuf> {

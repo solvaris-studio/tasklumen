@@ -406,7 +406,8 @@ impl MainView {
                     let cells = row.cells.iter().map(|cell| cell.text.as_str());
                     let line: Vec<&str> =
                         [row.name.text.as_str()].into_iter().chain(cells).collect();
-                    cx.write_to_clipboard(ClipboardItem::new_string(line.join("\t")));
+                    let line = tasklumen_i18n::unmarked(&line.join("\t"));
+                    cx.write_to_clipboard(ClipboardItem::new_string(line));
                 }
             }))
             // Enter is the safe answer: nothing is asked of the other computer.

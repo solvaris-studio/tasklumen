@@ -77,6 +77,9 @@ pub struct Tokens {
     /// the colours of Windows and come with the accessibility work.
     pub palettes: Vec<Palette>,
     roles: BTreeMap<String, TypeRole>,
+    /// The same roles for Hebrew, the one language from right to left so far. Segoe UI Variable has
+    /// no Hebrew letters, so the voice of Hebrew takes its place; numbers keep their own face.
+    hebrew_roles: BTreeMap<String, TypeRole>,
     pub space: Vec<f32>,
 }
 
@@ -103,7 +106,12 @@ impl Tokens {
 
     /// A type role such as `sentence-40`, `body` or `value`.
     pub fn role(&self, name: &str) -> TypeRole {
-        self.roles.get(name).copied().unwrap_or(TypeRole {
+        let roles = if crate::direction::is_rtl() {
+            &self.hebrew_roles
+        } else {
+            &self.roles
+        };
+        roles.get(name).copied().unwrap_or(TypeRole {
             family: "Segoe UI",
             size: px(14.),
             line: px(20.),
@@ -173,10 +181,25 @@ impl From<File> for Tokens {
                 };
                 (name.clone(), role)
             })
+            .collect::<BTreeMap<_, _>>();
+        let hebrew = file
+            .kind
+            .families
+            .get("voice-hebrew")
+            .and_then(|names| names.first())
+            .map_or("Segoe UI", |name| leak(name));
+        let hebrew_roles = roles
+            .iter()
+            .map(|(name, role)| {
+                let voice = file.kind.roles[name].family.starts_with("voice-");
+                let family = if voice { hebrew } else { role.family };
+                (name.clone(), TypeRole { family, ..*role })
+            })
             .collect();
         Self {
             palettes,
             roles,
+            hebrew_roles,
             space: file.space,
         }
     }

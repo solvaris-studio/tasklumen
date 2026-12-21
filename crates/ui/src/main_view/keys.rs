@@ -151,7 +151,8 @@ impl MainView {
             .selected
             .and_then(|selected| processes::offer(snapshot.as_deref(), selected, &self.texts));
         if let Some(offer) = offer {
-            cx.write_to_clipboard(ClipboardItem::new_string(offer.copy));
+            let copy = tasklumen_i18n::unmarked(&offer.copy);
+            cx.write_to_clipboard(ClipboardItem::new_string(copy));
         }
     }
 

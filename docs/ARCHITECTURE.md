@@ -101,6 +101,12 @@ and take their rows from `direction::h_flex`. Left and right stay only where the
 language: time in a chart runs to the right, the cores count from the left, and numbers in a column stand
 at its right so that the decimal points stand under each other.
 
+**Marks of direction are for the screen.** Unicode isolates have no effect in the text engine, so in a
+language from right to left `crates/i18n` begins every paragraph with U+200F and puts U+200E around every
+value, such as a name in Latin letters or a number with its unit. Whatever leaves the window, the clipboard
+and a saved copy, goes through `tasklumen_i18n::unmarked`. The command line, its JSON and MCP speak English,
+which has no marks, and the history keeps a rule with its values, never a text.
+
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes
 without it, and before the PC sleeps or the app ends. Measurements, demos and tests write nothing.

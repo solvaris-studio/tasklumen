@@ -52,7 +52,7 @@ is shown as missing, never as zero. It installs no driver.
 ## What comes next
 
 - More commands for the command line.
-- More languages, and updates that install themselves.
+- More languages besides English and Hebrew, and updates that install themselves.
 
 ## Install
 
