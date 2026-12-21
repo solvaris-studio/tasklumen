@@ -3,7 +3,7 @@
 //! The rest of the program knows a message only by its id. The text is made here, at the moment
 //! when somebody reads it.
 //!
-//! English and Hebrew so far. Hebrew reads from right to left, and Unicode isolates have no effect in
+//! English, Hebrew and German so far. Hebrew reads from right to left, and Unicode isolates have no effect in
 //! the text engine of the window, so there every paragraph begins with U+200F and every value stands
 //! between two U+200E: a name in Latin letters or a number with its unit keeps its own direction.
 //! These marks are for the screen only. Whatever leaves the window, such as copied text, goes through
@@ -29,6 +29,40 @@ const EN_VERDICTS: &str = include_str!("../texts/en-verdicts.ftl");
 const EN_INTERFACE: &str = include_str!("../texts/en-interface.ftl");
 const HE_VERDICTS: &str = include_str!("../texts/he-verdicts.ftl");
 const HE_INTERFACE: &str = include_str!("../texts/he-interface.ftl");
+const DE_VERDICTS: &str = include_str!("../texts/de-verdicts.ftl");
+const DE_INTERFACE: &str = include_str!("../texts/de-interface.ftl");
+
+/// A language of Tasklumen: its texts over the English ones, and how it writes numbers.
+#[derive(Clone, Copy)]
+struct Language {
+    /// The first part of a tag of Windows, such as "de" of "de-AT".
+    code: &'static str,
+    /// The tag of the texts.
+    tag: &'static str,
+    files: &'static [&'static str],
+    units: Units,
+}
+
+const ENGLISH: Language = Language {
+    code: "en",
+    tag: "en-US",
+    files: &[],
+    units: Units::Point,
+};
+/// Hebrew writes numbers as English does.
+const HEBREW: Language = Language {
+    code: "he",
+    tag: "he-IL",
+    files: &[HE_VERDICTS, HE_INTERFACE],
+    units: Units::Point,
+};
+const GERMAN: Language = Language {
+    code: "de",
+    tag: "de-DE",
+    files: &[DE_VERDICTS, DE_INTERFACE],
+    units: Units::CommaSpace,
+};
+const LANGUAGES: [Language; 3] = [ENGLISH, HEBREW, GERMAN];
 
 /// Around a value while a text is made, until the marks for the screen take their place.
 const VALUE_BEGIN: char = '\u{E003}';
@@ -72,13 +106,13 @@ impl Texts {
     }
 
     pub fn english() -> Self {
-        Self::of("en-US", &[])
+        Self::of(ENGLISH)
     }
 
-    /// Hebrew. A test makes sure that every message has its Hebrew; should one be missing, it is
-    /// shown in English.
+    /// Hebrew. A test makes sure that every message has its Hebrew, and so for every language;
+    /// should one be missing, it is shown in English.
     pub fn hebrew() -> Self {
-        Self::of("he-IL", &[HE_VERDICTS, HE_INTERFACE])
+        Self::of(HEBREW)
     }
 
     /// The first language of the list that Tasklumen has, else English. Windows gives the list, the
@@ -86,21 +120,24 @@ impl Texts {
     pub fn for_languages<S: AsRef<str>>(preferred: &[S]) -> Self {
         for tag in preferred {
             let tag = tag.as_ref().to_ascii_lowercase();
-            match tag.split(['-', '_']).next() {
+            let code = match tag.split(['-', '_']).next() {
                 // "iw" is the old name of Hebrew, still found in some lists.
-                Some("he" | "iw") => return Self::hebrew(),
-                Some("en") => return Self::english(),
-                _ => {}
+                Some("iw") => "he",
+                Some(code) => code,
+                None => continue,
+            };
+            if let Some(language) = LANGUAGES.iter().find(|language| language.code == code) {
+                return Self::of(*language);
             }
         }
         Self::english()
     }
 
     /// English first, then the texts of the language over it.
-    fn of(tag: &str, own: &[&str]) -> Self {
-        let language: LanguageIdentifier = tag.parse().unwrap_or_default();
-        let rtl = language.language.as_str() == "he";
-        let mut bundle = FluentBundle::new_concurrent(vec![language]);
+    fn of(language: Language) -> Self {
+        let id: LanguageIdentifier = language.tag.parse().unwrap_or_default();
+        let rtl = language.code == "he";
+        let mut bundle = FluentBundle::new_concurrent(vec![id]);
         // Isolates have no effect in the text engine: the marks of `screen` keep the direction.
         bundle.set_use_isolating(false);
         // A test makes sure that every file parses and that no name is there twice.
@@ -110,13 +147,12 @@ impl Texts {
         for text in [EN_VERDICTS, EN_INTERFACE] {
             let _ = bundle.add_resource(resource(text));
         }
-        for text in own {
+        for text in language.files {
             bundle.add_resource_overriding(resource(text));
         }
         Self {
             bundle,
-            // Hebrew writes numbers as English does.
-            units: Units::English,
+            units: language.units,
             rtl,
         }
     }

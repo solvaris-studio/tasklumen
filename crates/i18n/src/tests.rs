@@ -5,11 +5,27 @@ use std::sync::Arc;
 use tasklumen_core::model::{AppKey, GroupId, Ratio};
 use tasklumen_core::rules::ArgName;
 
+/// The files of a language: English has its own, every other one lies over English.
+fn files(language: &Language) -> &'static [&'static str] {
+    if language.files.is_empty() {
+        &[EN_VERDICTS, EN_INTERFACE]
+    } else {
+        language.files
+    }
+}
+
+/// The languages besides English.
+fn translations() -> impl Iterator<Item = &'static Language> {
+    LANGUAGES
+        .iter()
+        .filter(|language| !language.files.is_empty())
+}
+
 #[test]
 fn every_file_parses_and_names_each_message_once() {
-    for language in [[EN_VERDICTS, EN_INTERFACE], [HE_VERDICTS, HE_INTERFACE]] {
+    for language in &LANGUAGES {
         let mut names = BTreeSet::new();
-        for text in language {
+        for &text in files(language) {
             let resource = parser::parse(text).unwrap_or_else(|(_, errors)| panic!("{errors:?}"));
             for entry in resource.body {
                 if let ast::Entry::Message(message) = entry {
@@ -104,11 +120,21 @@ fn marks(text: &str) -> Vec<usize> {
 }
 
 #[test]
-fn hebrew_says_it_with_the_same_values_and_marks_in_every_form() {
+fn every_language_says_it_with_the_same_values_and_marks_in_every_form() {
     let english = messages(&[EN_VERDICTS, EN_INTERFACE]);
-    for (id, (forms, selectors)) in messages(&[HE_VERDICTS, HE_INTERFACE]) {
+    for language in translations() {
+        same_values_and_marks(&english, language);
+    }
+}
+
+fn same_values_and_marks(
+    english: &BTreeMap<String, (Vec<Form>, BTreeSet<String>)>,
+    language: &Language,
+) {
+    let code = language.code;
+    for (id, (forms, selectors)) in messages(language.files) {
         let Some((theirs, _)) = english.get(&id) else {
-            panic!("{id} is not in English");
+            panic!("{code}: {id} is not in English");
         };
         let every: BTreeSet<String> = theirs.iter().flat_map(|(_, names)| names.clone()).collect();
         // A form for one or two may say the number in a word, as English does for one.
@@ -122,24 +148,36 @@ fn hebrew_says_it_with_the_same_values_and_marks_in_every_form() {
         for (text, names) in forms {
             assert!(
                 names.is_subset(&every),
-                "{id}: a value English does not have: {text}"
+                "{code}: {id}: a value English does not have: {text}"
             );
-            assert!(always.is_subset(&names), "{id}: a value is missing: {text}");
-            assert!(layouts.contains(&marks(&text)), "{id}: other marks: {text}");
+            assert!(
+                always.is_subset(&names),
+                "{code}: {id}: a value is missing: {text}"
+            );
+            assert!(
+                layouts.contains(&marks(&text)),
+                "{code}: {id}: other marks: {text}"
+            );
         }
     }
 }
 
-/// English and Hebrew are exact (`system.md` 16): a new English text needs its Hebrew.
+/// A new English text needs its translation in every language, or it would be shown in English
+/// there (`system.md` 16).
 #[test]
-fn every_text_is_in_hebrew() {
-    for (english, hebrew) in [(EN_VERDICTS, HE_VERDICTS), (EN_INTERFACE, HE_INTERFACE)] {
-        let hebrew = messages(&[hebrew]);
-        let missing: Vec<String> = messages(&[english])
-            .into_keys()
-            .filter(|id| !hebrew.contains_key(id))
+fn every_text_is_in_every_language() {
+    let english = messages(&[EN_VERDICTS, EN_INTERFACE]);
+    for language in translations() {
+        let theirs = messages(language.files);
+        let missing: Vec<&String> = english
+            .keys()
+            .filter(|id| !theirs.contains_key(*id))
             .collect();
-        assert!(missing.is_empty(), "no Hebrew for {missing:?}");
+        assert!(
+            missing.is_empty(),
+            "{}: no text for {missing:?}",
+            language.code
+        );
     }
 }
 #[test]
@@ -203,7 +241,8 @@ fn the_language_of_windows_chooses_the_texts() {
         Texts::for_languages(&["en-GB", "he-IL"]).language(),
         "en-US"
     );
-    assert_eq!(Texts::for_languages(&["de-DE"]).language(), "en-US");
+    assert_eq!(Texts::for_languages(&["de-AT", "he"]).language(), "de-DE");
+    assert_eq!(Texts::for_languages(&["nl-NL"]).language(), "en-US");
     assert_eq!(Texts::for_languages::<&str>(&[]).language(), "en-US");
     assert!(!Texts::english().is_rtl());
 }
@@ -228,8 +267,8 @@ fn arg(name: ArgName) -> Arg {
 
 #[test]
 fn every_sentence_has_a_text_with_its_values_and_balanced_marks() {
-    for texts in [Texts::english(), Texts::hebrew()] {
-        every_sentence_in(&texts);
+    for language in LANGUAGES {
+        every_sentence_in(&Texts::of(language));
     }
 }
 
@@ -290,7 +329,7 @@ fn a_headline_has_its_subject_at_the_start_of_a_line() {
 
 #[test]
 fn numbers_have_the_units_of_the_language() {
-    let units = Units::English;
+    let units = Units::Point;
     assert_eq!(units.bytes(512), "1 KB");
     assert_eq!(units.bytes(300 << 20), "300 MB");
     assert_eq!(units.bytes(999 << 20), "999 MB");
@@ -302,6 +341,39 @@ fn numbers_have_the_units_of_the_language() {
     assert_eq!(units.share(0.254), "25%");
     assert_eq!(units.latency(4.2), "4.2 ms");
     assert_eq!(units.latency(120.), "120 ms");
+    assert_eq!(units.percent(12.54, 1), "12.5%");
+    // German, French and Russian: a decimal comma, and a space before "%" that does not break.
+    let units = Units::CommaSpace;
+    assert_eq!(units.bytes(8 << 30), "8,0 GB");
+    assert_eq!(units.bytes(300 << 20), "300 MB");
+    assert_eq!(units.bits(1_200_000_000.), "1,2 Gbps");
+    assert_eq!(units.share(0.254), "25\u{A0}%");
+    assert_eq!(units.latency(4.2), "4,2 ms");
+    assert_eq!(units.number(0.25, 2), "0,25");
+    // Spanish and Portuguese: the comma, but no space.
+    assert_eq!(Units::Comma.percent(12.54, 1), "12,5%");
+}
+
+#[test]
+fn german_writes_its_numbers_with_a_comma() {
+    let args = Args::from([
+        (ArgName::Free, Arg::Bytes(300 << 20)),
+        (ArgName::Total, Arg::Bytes(8 << 30)),
+        (ArgName::App, arg(ArgName::App)),
+        (ArgName::Size, Arg::Bytes(3 << 30)),
+    ]);
+    let texts = Texts::for_languages(&["de-DE"]);
+    assert!(!texts.is_rtl());
+    assert_eq!(
+        texts.sentence(VariantId::MemLowNamed, &args).plain(),
+        "Der Arbeitsspeicher wird knapp: 300 MB von 8,0 GB frei. App<lit>A nutzt am meisten, 3,0 GB."
+    );
+    let hung = |count| {
+        let args = Args::from([(ArgName::Count, Arg::Count(count))]);
+        texts.sentence(VariantId::HungMany, &args).plain()
+    };
+    assert_eq!(hung(1), "1 App reagiert nicht.");
+    assert_eq!(hung(3), "3 Apps reagieren nicht.");
 }
 
 #[test]
@@ -362,6 +434,7 @@ fn every_reason_note_and_button_of_the_rules_has_a_text() {
 fn the_texts_say_their_language() {
     assert_eq!(super::Texts::english().language(), "en-US");
     assert_eq!(super::Texts::hebrew().language(), "he-IL");
+    assert_eq!(super::Texts::of(GERMAN).language(), "de-DE");
 }
 
 #[test]

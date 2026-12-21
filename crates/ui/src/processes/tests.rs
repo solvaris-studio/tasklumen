@@ -1,7 +1,7 @@
 use super::{Kind, Measure, View, find, offer, table, target};
 use tasklumen_core::model::{Actions, Mono, ProbeSource, RowRef, Section};
 use tasklumen_core::sim::{SimProbe, Story};
-use tasklumen_i18n::Texts;
+use tasklumen_i18n::{Texts, Units};
 
 fn after(story: Story, seconds: u64) -> SimProbe {
     let source = SimProbe::new(story, 7, 1_766_000_000);
@@ -64,10 +64,21 @@ fn an_opened_app_shows_its_processes_and_a_selection_changes_the_title() {
 
 #[test]
 fn every_number_is_written_and_nothing_above_zero_is_zero() {
-    assert_eq!(Measure::Memory.text(1024. * 1024.), "0.01 GB");
-    assert_eq!(Measure::Processor.text(0.0001), "0.1%");
-    assert_eq!(Measure::Processor.text(0.), "0");
-    assert_eq!(Measure::Memory.text(4.1 * 1024. * 1024. * 1024.), "4.10 GB");
+    let point = Units::Point;
+    assert_eq!(Measure::Memory.text(1024. * 1024., point), "0.01 GB");
+    assert_eq!(Measure::Processor.text(0.0001, point), "0.1%");
+    assert_eq!(Measure::Processor.text(0., point), "0");
+    assert_eq!(
+        Measure::Memory.text(4.1 * 1024. * 1024. * 1024., point),
+        "4.10 GB"
+    );
+    // German: a decimal comma, and a space before "%" that does not break.
+    let comma = Units::CommaSpace;
+    assert_eq!(
+        Measure::Memory.text(4.1 * 1024. * 1024. * 1024., comma),
+        "4,10 GB"
+    );
+    assert_eq!(Measure::Processor.text(0.125, comma), "12,5\u{A0}%");
     let texts = Texts::english();
     let source = after(Story::Calm, 5);
     let snapshot = source.latest();

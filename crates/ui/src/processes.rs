@@ -8,7 +8,7 @@ use tasklumen_core::model::{
     AppGroup, Column, Eco, GroupId, ProcClass, ProcId, ProcRow, RowRef, Section, Sig, Snapshot, Sum,
 };
 use tasklumen_core::rules::{Arg, ArgName};
-use tasklumen_i18n::{Texts, Value};
+use tasklumen_i18n::{Texts, Units, Value};
 
 use crate::now::MISSING;
 
@@ -79,16 +79,19 @@ impl Measure {
     }
 
     /// As the table writes it (`system.md` 10.5): memory in GB with two decimals, the others with
-    /// one. Something that is not 0 is never written as 0.
-    pub(crate) fn text(self, value: f32) -> String {
+    /// one, with the decimal mark of the language. Something that is not 0 is never written as 0.
+    pub(crate) fn text(self, value: f32, units: Units) -> String {
         if value <= 0. {
             return "0".to_owned();
         }
+        let number = |value: f32, decimals| units.number(f64::from(value), decimals);
         match self {
-            Self::Processor | Self::Graphics => format!("{:.1}%", (value * 100.).max(0.1)),
-            Self::Memory => format!("{:.2} GB", (value / GIB).max(0.01)),
-            Self::Disk => format!("{:.1} MB/s", (value / MIB).max(0.1)),
-            Self::Network => format!("{:.1} Mbps", (value * 8. / 1e6).max(0.1)),
+            Self::Processor | Self::Graphics => {
+                units.percent(f64::from((value * 100.).max(0.1)), 1)
+            }
+            Self::Memory => format!("{} GB", number((value / GIB).max(0.01), 2)),
+            Self::Disk => format!("{} MB/s", number((value / MIB).max(0.1), 1)),
+            Self::Network => format!("{} Mbps", number((value * 8. / 1e6).max(0.1), 1)),
         }
     }
 }
@@ -243,7 +246,7 @@ pub(crate) fn table(snapshot: Option<&Snapshot>, view: &View, texts: &Texts) -> 
         let measure = measures[at];
         match value.0 {
             Sig::Value(number) => Cell {
-                text: measure.text(number),
+                text: measure.text(number, texts.units()),
                 bar: (bar && scales[at] > 0.).then(|| (number / scales[at]).clamp(0., 1.)),
                 top: number > 0. && number >= scales[at],
                 zero: number <= 0.,
@@ -370,7 +373,9 @@ pub(crate) fn table(snapshot: Option<&Snapshot>, view: &View, texts: &Texts) -> 
             Head {
                 measure: *measure,
                 name: text(measure.name(), &[]),
-                total: total.map_or(MISSING.to_owned(), |total| measure.text(total)),
+                total: total.map_or(MISSING.to_owned(), |total| {
+                    measure.text(total, texts.units())
+                }),
                 sorted: view.sort == Some(*measure),
             }
         })

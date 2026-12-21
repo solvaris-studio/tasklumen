@@ -20,8 +20,6 @@ use tasklumen_core::model::{Page, Snapshot};
 
 /// The height of the bar.
 pub(super) const HEIGHT: f32 = 48.;
-/// The width of the list of pages, which the logo and the word are at least as wide as.
-pub(super) const PAGES: f32 = 184.;
 /// The caption buttons of Windows: 46 by 48.
 const BUTTON: f32 = 46.;
 /// The glyphs of the caption buttons, as Windows draws them.
@@ -39,6 +37,8 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let width = f32::from(window.viewport_size().width);
+        // The logo and the word are at least as wide as the list of pages.
+        let pages = super::pages::wide_list();
         let active = window.is_window_active();
         let word_colour = if active { palette.ink } else { palette.ink_3 };
 
@@ -49,7 +49,7 @@ impl MainView {
             .items_center()
             .flex_none()
             .h_full()
-            .min_w(px(PAGES))
+            .min_w(px(pages))
             .ps(px(14.))
             .gap(px(12.))
             .window_control_area(WindowControlArea::Drag)
@@ -75,7 +75,7 @@ impl MainView {
         };
         let gap = if width < 800. { 8. } else { 16. };
 
-        let room = width - PAGES - field - gap - 3. * BUTTON - 24.;
+        let room = width - pages - field - gap - 3. * BUTTON - 24.;
         let left = |room: f32, chip: &Option<(_, f32)>| {
             room - chip.as_ref().map_or(0., |(_, width)| width + 8.)
         };

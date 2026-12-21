@@ -27,8 +27,9 @@ fn the_clock_is_the_local_time_of_the_sign_in() {
     assert_eq!(clock(start, 0), "08:57");
     assert_eq!(clock(start, 2 * 3600), "10:57");
     assert_eq!(clock(start, -9 * 3600), "23:57");
-    assert_eq!(tenths(0.), "0");
-    assert_eq!(tenths(19.94), "19.9");
+    assert_eq!(tenths(0., Units::Point), "0");
+    assert_eq!(tenths(19.94, Units::Point), "19.9");
+    assert_eq!(tenths(19.94, Units::CommaSpace), "19,9");
 }
 
 #[test]
