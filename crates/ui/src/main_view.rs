@@ -454,7 +454,7 @@ impl Render for MainView {
         }
 
         let aloud = self.aloud(snapshot, window);
-        let palette = Tokens::get().system(cx.theme().mode.is_dark()).clone();
+        let palette = Tokens::get().now(cx.theme().mode.is_dark());
         // The table is made once a frame: the page and the hits in the search field share it.
         let table = (self.page == Page::Processes || !self.table.filter.is_empty())
             .then(|| processes::table(snapshot, &self.table, &self.texts))

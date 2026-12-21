@@ -19,6 +19,8 @@ All notable changes are listed here. The format follows
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
   numbers that change every second, and nothing while another window is in front.
+- In a contrast theme of Windows the window takes its colours from Windows: grounds, text, lines, links,
+  disabled text, and a frame in the colour of highlight around the selected page and row.
 
 ### Fixed
 

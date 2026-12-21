@@ -77,7 +77,8 @@ fn every_language_speaks_in_its_voice() {
 
 #[test]
 fn every_text_can_be_read_on_its_grounds() {
-    for palette in &Tokens::get().palettes {
+    let tokens = Tokens::get();
+    for palette in tokens.palettes.iter().chain(&tokens.contrasts) {
         let Palette { id, .. } = palette;
         for (ground, name) in [(palette.layer, "layer"), (palette.well, "well")] {
             let check = |ink: Hsla, least: f32, what: &str| {
@@ -93,6 +94,47 @@ fn every_text_can_be_read_on_its_grounds() {
         let ratio = contrast(palette.lit_edge, palette.layer);
         assert!(ratio >= 3., "{id}: lit-edge on layer is {ratio:.2}");
     }
+}
+
+/// A contrast theme takes every colour from Windows (`system.md` 3.4), as soon as one is on.
+#[test]
+fn a_contrast_theme_of_windows_gives_every_colour() {
+    let tokens = Tokens::get();
+    let ids: Vec<_> = tokens.contrasts.iter().map(|palette| palette.id).collect();
+    assert_eq!(ids, ["hc-dark", "hc-light"]);
+    let night = &tokens.contrasts[0];
+    let colors = night.contrast.expect("the colours of Windows");
+    assert!(night.dark);
+    assert!(!tokens.contrasts[1].dark);
+    for ground in [
+        night.mica_flat,
+        night.layer,
+        night.well,
+        night.raise,
+        night.hover,
+    ] {
+        assert_eq!(ground, colors.window);
+    }
+    for ink in [
+        night.ink,
+        night.ink_3,
+        night.rule,
+        night.lit,
+        night.slot_edge,
+    ] {
+        assert_eq!(ink, colors.window_text);
+    }
+    assert_eq!(night.ink_off, colors.gray_text);
+    assert_eq!(night.accent, colors.hot_light);
+    assert_eq!(tokens.system(true).contrast, None);
+    // Without a contrast theme a window has the light or the dark one; with one, its colours.
+    assert_eq!(
+        Tokens::chosen(tokens.system(true), None),
+        *tokens.system(true)
+    );
+    let chosen = Tokens::chosen(tokens.system(false), Some(colors));
+    assert_eq!(chosen.contrast, Some(colors));
+    assert_eq!(chosen.layer, colors.window);
 }
 
 #[test]
