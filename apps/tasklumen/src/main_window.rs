@@ -24,8 +24,8 @@ use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
     AdminControl, AssistantsControl, Goes, MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed,
-    NoTray, QUICK_WIDTH, QuickStarted, QuickView, ReplacementControl, SpeedControl, Started, Texts,
-    TrayControl,
+    NoTray, NoUpdates, QUICK_WIDTH, QuickStarted, QuickView, ReplacementControl, SpeedControl,
+    Started, Texts, TrayControl, UpdatesControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
@@ -63,6 +63,7 @@ pub(crate) async fn start(
         );
         let (done, pending) = (Cell::new(false), RefCell::new(pending));
         let (keeps_history, has_icon) = (shell.keeps_history, shell.has_icon);
+        let updates = shell.updates.clone();
         Rc::new(move || {
             if done.replace(true) {
                 return;
@@ -76,6 +77,9 @@ pub(crate) async fn start(
             instance::settled(args.ready, pending.borrow_mut().take(), source.clone());
             if keeps_history {
                 history::settled(source.clone());
+            }
+            if let Some(updates) = &updates {
+                updates.settled();
             }
         })
     };
@@ -137,6 +141,8 @@ struct Shell {
     service: Option<Arc<admin::Control>>,
     /// Whether Ctrl+Shift+Esc opens Tasklumen. A demo changes nothing on this PC.
     replacement: Arc<dyn ReplacementControl>,
+    /// Whether a new version is out. Only the one Tasklumen of the user asks, never a demo.
+    updates: Option<Arc<crate::updates::Control>>,
     texts: Arc<Texts>,
     /// Only the one Tasklumen of the user writes the history (`contracts.md` C34) and has an icon.
     keeps_history: bool,
@@ -219,6 +225,7 @@ impl Shell {
             admin,
             service,
             replacement,
+            updates: (keeps_history || has_icon).then(Arc::default),
             texts: Arc::new(Texts::english()),
             keeps_history,
             has_icon,
@@ -294,6 +301,10 @@ impl Shell {
             service.set_window(tray::known_to_windows(window));
         }
         let settle = self.settle.clone();
+        let updates: Arc<dyn UpdatesControl> = match &self.updates {
+            Some(updates) => updates.clone(),
+            None => Arc::new(NoUpdates),
+        };
         let started = Started {
             first_frame: Box::new(move || {
                 marks::reached(Mark::FirstFrame);
@@ -310,6 +321,7 @@ impl Shell {
             assistants: self.assistants.clone(),
             admin: self.admin.clone(),
             replacement: self.replacement.clone(),
+            updates,
             settled: Box::new(move |_| {
                 marks::reached(Mark::GateFrame);
                 settle();

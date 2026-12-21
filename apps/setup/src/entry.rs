@@ -8,10 +8,6 @@ use tasklumen_ipc::win::error::Result;
 use tasklumen_ipc::win::registry::{Lasting, Registry, Value};
 use windows::Win32::System::Registry::REG_EXPAND_SZ;
 
-/// Whether the user wants Tasklumen to look for new versions: 1 or 0. Setup cannot write the
-/// settings of the app, so the app reads this until it has an answer of its own.
-const UPDATE_CHECK: &str = "UpdateCheck";
-
 /// The version that is installed.
 pub const VERSION: &str = "DisplayVersion";
 
@@ -86,7 +82,7 @@ pub fn write(root: &impl Registry, entry: &Entry) -> Result<()> {
 /// Only at a first install, and only if somebody has answered.
 pub fn write_answer(root: &impl Registry, update_check: bool) -> Result<()> {
     let value = Value::from_number(u32::from(update_check));
-    root.write(registry::UNINSTALL, UPDATE_CHECK, &value)
+    root.write(registry::UNINSTALL, registry::UPDATE_CHECK, &value)
 }
 
 pub fn remove(root: &impl Registry) -> Result<()> {

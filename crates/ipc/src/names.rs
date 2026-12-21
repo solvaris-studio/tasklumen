@@ -108,6 +108,10 @@ pub mod registry {
 
     /// The entry in Settings > Apps. Below `HKEY_CURRENT_USER` for a per-user copy.
     pub const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Tasklumen";
+    /// `REG_DWORD` in [`UNINSTALL`], 1 or 0: whether the user wants Tasklumen to look for new
+    /// versions. Setup cannot write the settings of the app, so the app reads this until it has an
+    /// answer of its own.
+    pub const UPDATE_CHECK: &str = "UpdateCheck";
 
     /// The source of [`super::event`] in the application log.
     pub const EVENT_SOURCE: &str =

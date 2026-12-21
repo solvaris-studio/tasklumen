@@ -24,7 +24,7 @@ Today the window uses every crate in the picture. The command line, `apps/cli`, 
 | `crates/history` | local history | network access |
 | `crates/i18n` | texts and numbers; more languages, right-to-left text (*planned*) | I/O |
 | `crates/ipc` | messages between the app, the service and the helpers; the one app of a user | views |
-| `crates/update` (*planned*) | signed updates | views |
+| `crates/update` | signed updates: the check, the order of releases, the package | views |
 | `apps/tasklumen` | the app: the window, the icon in the tray and the widget | |
 | `apps/cli` | the `tl` command | actions |
 | `apps/service`, `apps/launcher`, `apps/elevate` | the parts with administrator rights, installed only on request | |

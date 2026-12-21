@@ -40,6 +40,8 @@ pub struct Started {
     pub admin: Arc<dyn crate::AdminControl>,
     /// Whether Ctrl+Shift+Esc opens Tasklumen.
     pub replacement: Arc<dyn crate::ReplacementControl>,
+    /// Whether Tasklumen asks for a new version, and what it found.
+    pub updates: Arc<dyn crate::UpdatesControl>,
 }
 
 /// Why the start is settled.
@@ -116,6 +118,9 @@ pub struct MainView {
     /// Whether Settings has read it again since it was opened.
     replacement_looked: std::cell::Cell<bool>,
     _replacement: Task<()>,
+    /// Whether Tasklumen asks for a new version. Only Settings shows it.
+    updates: Arc<dyn crate::UpdatesControl>,
+    _updates: Task<()>,
     /// The numbers stand still until the user goes on or the window closes.
     paused: bool,
     /// The speed that the source was told.
@@ -243,6 +248,14 @@ impl MainView {
                 }
             }
         });
+        let asking = started.updates.subscribe();
+        let updates_news = cx.spawn_in(window, async move |this, cx| {
+            while asking.recv().await.is_ok() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
         let changes = started.admin.subscribe();
         let admin_now = started.admin.now();
         let lacks = admin_now.missing;
@@ -331,6 +344,8 @@ impl MainView {
             replacement_ask: false,
             replacement_looked: std::cell::Cell::new(false),
             _replacement: replacement_news,
+            updates: started.updates,
+            _updates: updates_news,
             paused: false,
             told_speed: None,
             held: None,

@@ -17,6 +17,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
 };
 
+/// Whether this program is a copy for one user, in the folder in which setup puts it.
+pub(crate) fn is_copy_for_one_user() -> bool {
+    own::of_this_program().is_some()
+}
+
 /// Returns the exit code: whether nothing of the user is left. `may_ask`: somebody is there.
 pub(crate) fn run(may_ask: bool) -> u32 {
     if let Some(copy) = own::of_this_program() {

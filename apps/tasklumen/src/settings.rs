@@ -37,6 +37,7 @@ pub(crate) struct Settings {
     pub(crate) tray: Tray,
     pub(crate) widget: Widget,
     assistants: Assistants,
+    pub(crate) updates: Updates,
     /// What a newer version wrote.
     #[serde(flatten)]
     others: Map<String, Value>,
@@ -122,6 +123,39 @@ impl AssistantsControl for ForAssistants {
             settings.assistants.now = what.now;
             settings.assistants.history = what.history;
         });
+    }
+}
+
+/// Whether this copy may ask for a new version, and when a server last answered
+/// (`contracts.md` [C53]). Like the speed, a value that cannot be read loses only itself.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Updates {
+    /// The answer of the user in the app. Without one, the answer given to setup counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    check: Option<Value>,
+    /// In seconds since 1970.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked: Option<Value>,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+impl Updates {
+    pub(crate) fn check(&self) -> Option<bool> {
+        self.check.as_ref().and_then(Value::as_bool)
+    }
+
+    pub(crate) fn set_check(&mut self, on: bool) {
+        self.check = Some(Value::from(on));
+    }
+
+    pub(crate) fn checked(&self) -> Option<i64> {
+        self.checked.as_ref().and_then(Value::as_i64)
+    }
+
+    pub(crate) fn set_checked(&mut self, at: i64) {
+        self.checked = Some(Value::from(at));
     }
 }
 
@@ -573,6 +607,20 @@ mod tests {
             none.get("not_recorded").is_none(),
             "an empty list is not written"
         );
+    }
+
+    #[test]
+    fn the_answer_about_updates_loses_only_itself() {
+        let none = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(none["updates"], serde_json::json!({}));
+        let settings = parse(r#"{ "updates": { "check": "often", "checked": 1797800000 } }"#);
+        assert_eq!(settings.updates.check(), None);
+        assert_eq!(settings.updates.checked(), Some(1_797_800_000));
+        let mut updates = Updates::default();
+        updates.set_check(false);
+        updates.set_checked(5);
+        let saved = serde_json::to_value(&updates).unwrap();
+        assert_eq!(saved, serde_json::json!({ "check": false, "checked": 5 }));
     }
 
     #[test]

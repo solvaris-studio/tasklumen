@@ -29,6 +29,7 @@ mod speed;
 mod startup_apps;
 pub mod theme;
 mod tray;
+mod updates;
 mod users;
 
 pub use admin::{
@@ -43,6 +44,7 @@ pub use main_view::{Widget, WidgetSize, WidgetStarted};
 pub use replacement::{Change, Hindrance, NoReplacement, Opens, Replacement, ReplacementControl};
 pub use speed::{NoSpeed, SpeedControl};
 pub use tray::{NoTray, Shortcut, Start, TrayControl, TrayState, in_short};
+pub use updates::{Found, NoUpdates, Updates, UpdatesControl};
 
 gpui_kit::actions!(
     tasklumen,

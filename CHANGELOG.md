@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings has a group Updates: a switch for the check once a day, a button that checks at once, and the page of
+  the releases. A version asks only after a yes, and only once it has the keys to check a new version with.
+
 ## [0.1.0-beta.7] - 2026-12-21
 
 The seventh beta. If you have an earlier one, start the new setup: it puts this version in its place, also while

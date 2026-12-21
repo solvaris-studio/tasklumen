@@ -7094,6 +7094,7 @@ dependencies = [
  "gpui-fast-d3d11",
  "parking_lot",
  "raw-window-handle",
+ "semver",
  "serde",
  "serde_json",
  "tasklumen-build",
@@ -7102,6 +7103,7 @@ dependencies = [
  "tasklumen-ipc",
  "tasklumen-probe",
  "tasklumen-ui",
+ "tasklumen-update",
  "tempfile",
  "windows 0.101.0",
 ]

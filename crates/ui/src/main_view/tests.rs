@@ -39,7 +39,14 @@ fn open_all(
     cx: &mut TestAppContext,
 ) -> (Entity<MainView>, &mut VisualTestContext, Reports) {
     let replacement = Arc::new(crate::NoReplacement);
-    open_parts(source, history, admin, replacement, cx)
+    open_parts(
+        source,
+        history,
+        admin,
+        replacement,
+        Arc::new(crate::NoUpdates),
+        cx,
+    )
 }
 
 fn open_parts(
@@ -47,6 +54,7 @@ fn open_parts(
     history: Arc<NoFile>,
     admin: Arc<dyn crate::AdminControl>,
     replacement: Arc<dyn crate::ReplacementControl>,
+    updates: Arc<dyn crate::UpdatesControl>,
     cx: &mut TestAppContext,
 ) -> (Entity<MainView>, &mut VisualTestContext, Reports) {
     let reports = Reports::default();
@@ -62,6 +70,7 @@ fn open_parts(
         assistants: Arc::new(crate::NoAssistants::default()),
         admin,
         replacement,
+        updates,
     };
     let texts = Arc::new(Texts::english());
     let (view, cx) = cx.add_window_view(|window, cx| {
@@ -1220,4 +1229,5 @@ mod quick_view;
 mod replacement;
 mod services;
 mod startup;
+mod updates;
 mod widget;

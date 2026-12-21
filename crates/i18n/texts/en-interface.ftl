@@ -641,6 +641,26 @@ instead-ask-shortcut = Ctrl+Alt+Esc opens Tasklumen without changing anything in
 instead-ask-change = If you turn this on, Windows starts Tasklumen instead of its own Task Manager. For that, setup sets one value in the registry and adds two scheduled tasks, which bring Windows Task Manager back if Tasklumen is damaged. Windows Task Manager itself is not changed.
 instead-ask-security = Some security programs, such as Kaspersky and Malwarebytes, report or remove this value, because malware uses it too. You can turn it off here at any time. Without Tasklumen, remove Tasklumen in Settings > Apps, or type this in a terminal that runs as administrator: { $command }
 instead-ask-go = Turn on
+
+# The group Updates: whether Tasklumen asks GitHub once a day for a new version (PRIVACY.md). "GitHub",
+# "Scoop" and "scoop update tasklumen" stay as they are. { $version } is a number such as 0.2.0.
+settings-updates = Updates
+settings-updates-check = Check once a day for a new version
+settings-updates-not-asked = Tasklumen asks nothing until you turn this on. Then it asks GitHub, which sees your IP address, as with any download.
+settings-updates-off = Tasklumen asks nothing. Setup from the releases page installs a newer version.
+settings-updates-on = Tasklumen asks GitHub once a day, which sees your IP address, as with any download.
+settings-updates-no-keys = This version has no keys yet to check a new one with, so it asks nothing. Setup from the releases page installs a newer version.
+settings-updates-asking = Asking GitHub for the newest version.
+settings-updates-newest = This is the newest version.
+settings-updates-newer = Version { $version } is out. Its setup on the releases page installs it over this one.
+settings-updates-scoop = Version { $version } is out. Scoop updates this copy: scoop update tasklumen
+settings-updates-unverified = The update information could not be verified, so nothing was kept of it.
+settings-updates-unconfirmed = Could not confirm that this is the latest version.
+settings-updates-unreachable = GitHub could not be reached. Tasklumen asks again later.
+settings-updates-now = Check now
+settings-releases = Releases
+settings-releases-text = Every version of Tasklumen with its setup and what changed, on GitHub.
+settings-releases-open = Open
 widget-off = Off
 widget-small = Small
 widget-medium = Medium

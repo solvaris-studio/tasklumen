@@ -1,6 +1,6 @@
 //! The page Settings (`system-surfaces.md` 2.3): one column, groups with a name, and rows with
-//! their control on the end side. So far the groups Window, Tray, History, AI assistants and Task
-//! Manager.
+//! their control on the end side. So far the groups Window, Tray, History, AI assistants, Task
+//! Manager and Updates.
 
 use super::{
     MainView,
@@ -11,6 +11,7 @@ use crate::{
     Assistants, TrayControl, assistants, copy, replacement,
     settings::{self, Ask, Copying, Pause, Picking, Row},
     theme::{Palette, Tokens, TypeRole},
+    updates,
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -399,7 +400,8 @@ impl MainView {
                         palette,
                     ))
                     .children(self.assistants_group(palette, cx))
-                    .children(self.task_manager_group(palette, window, cx)),
+                    .children(self.task_manager_group(palette, window, cx))
+                    .children(self.updates_group(palette, cx)),
             );
         div()
             .relative()
@@ -516,6 +518,43 @@ impl MainView {
             .into_iter()
             .chain(second)
             .collect()
+    }
+
+    /// The group Updates: whether Tasklumen asks GitHub once a day for a new version, what it found,
+    /// and the page of the releases, where setup is.
+    fn updates_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 3] {
+        let body = Tokens::get().role("body");
+        let group = updates::group(&self.updates.now(), &self.texts);
+        const SWITCH: &str = "settings-updates-check";
+        let on = group.on;
+        let switch = switch(on, palette)
+            .id(SWITCH)
+            .debug_selector(|| SWITCH.into())
+            .cursor_pointer()
+            .stop(palette)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.updates.allow(!on);
+                cx.notify();
+            }));
+        let check = h_flex()
+            .gap(px(12.))
+            .children(group.now.map(|label| {
+                button("settings-updates-now", label, true, false, palette)
+                    .on_click(cx.listener(|this, _, _, _| this.updates.check()))
+            }))
+            .child(switch);
+        let open = button("settings-releases-open", group.open, true, false, palette)
+            .on_click(cx.listener(|this, _, _, _| this.updates.open_releases()));
+        [
+            words(body)
+                .font_weight(body.strong)
+                .mt(px(32.))
+                .mb(px(2.))
+                .child(group.title)
+                .into_any_element(),
+            row(&group.check, true, check.into_any_element(), palette).into_any_element(),
+            row(&group.releases, false, open.into_any_element(), palette).into_any_element(),
+        ]
     }
 
     /// The group Task Manager: the switch that lets Windows open Tasklumen in place of its Task

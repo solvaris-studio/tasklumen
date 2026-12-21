@@ -77,7 +77,15 @@ fn settings(
     // Enter and Esc.
     cx.update(crate::init);
     let history = Arc::new(NoFile::default());
-    let (view, cx, _) = open_parts(sim(Story::Calm), history, Arc::new(NoAdmin), fake, cx);
+    let updates = Arc::new(crate::NoUpdates);
+    let (view, cx, _) = open_parts(
+        sim(Story::Calm),
+        history,
+        Arc::new(NoAdmin),
+        fake,
+        updates,
+        cx,
+    );
     // The group is the last one of the page.
     cx.simulate_resize(size(px(1120.), px(1800.)));
     cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(Page::Settings, window, cx)));
