@@ -12,8 +12,8 @@ use crate::{
 };
 use gpui_kit::{
     Context, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle,
-    Window, canvas,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, StyledText,
+    UnderlineStyle, Window, canvas,
     component::{Icon, Sizable as _, tooltip::Tooltip, v_flex},
     div, px, uniform_list,
 };
@@ -247,11 +247,27 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let rail = rail(window);
-        let entry = |page: Page, id: &'static str| {
+        // For the screen reader the pages are tabs, Settings the last of them (`system.md` 15).
+        let count = PAGES.len() + 1;
+        let entry = |page: Page, id: &'static str, at: usize| {
             let body = Tokens::get().role("body");
             let selected = same(self.page, page);
             let word = self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-            let place = h_flex().id(id).debug_selector(|| id.to_owned()).relative();
+            let place = h_flex()
+                .id(id)
+                .debug_selector(|| id.to_owned())
+                .role(Role::Tab)
+                .aria_label(word.clone())
+                .aria_selected(selected)
+                .aria_position_in_set(at + 1)
+                .aria_size_of_set(count);
+            // The list keeps the focus, and the reader names the page that is open in it.
+            let place = if selected {
+                place.aria_active_descendant()
+            } else {
+                place
+            };
+            let place = place.relative();
             let place = if rail {
                 let word = word.clone();
                 place
@@ -293,10 +309,15 @@ impl MainView {
         };
         let list: Vec<_> = PAGES
             .into_iter()
-            .map(|(page, id)| entry(page, id))
+            .enumerate()
+            .map(|(at, (page, id))| entry(page, id, at))
             .collect();
-        let settings = entry(Page::Settings, "nav-settings");
+        let settings = entry(Page::Settings, "nav-settings", count - 1);
+        let name = self.texts.text("palette-pages", &[]).unwrap_or_default();
         v_flex()
+            .id("pages")
+            .role(Role::TabList)
+            .aria_label(name)
             .w(px(list_width(window)))
             .flex_none()
             .h_full()

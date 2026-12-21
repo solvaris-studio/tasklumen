@@ -58,6 +58,35 @@ pub(crate) fn sentence(snapshot: Option<&Snapshot>, texts: &Texts) -> Sentence {
     texts.sentence(verdict.variant(), &verdict.args())
 }
 
+/// What the screen reader tells by itself (`system.md` 15): that it became calm, or a headline that
+/// is no longer early, by its rule and its app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    Calm,
+    Finding(RuleId, Option<GroupId>),
+}
+
+/// What this verdict would tell. While it checks, is early, has ended or is not sure, nothing new.
+pub(crate) fn told(verdict: &Verdict) -> Option<Told> {
+    match verdict.state {
+        VerdictState::Calm => Some(Told::Calm),
+        VerdictState::Finding if !verdict.early && !verdict.ended => {
+            let headline = verdict.headline.as_ref()?;
+            Some(Told::Finding(headline.rule, app_of(&headline.args)))
+        }
+        _ => None,
+    }
+}
+
+/// The words of it: the sentence without its marks, and then the reason.
+pub(crate) fn aloud(snapshot: Option<&Snapshot>, texts: &Texts) -> String {
+    let sentence = sentence(snapshot, texts).plain();
+    match block(snapshot, texts).reason {
+        Some(reason) => format!("{sentence} {}", reason.plain()),
+        None => sentence,
+    }
+}
+
 /// The block of words under the sentence (`system.md` 7.4 and 8.5).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Block {
