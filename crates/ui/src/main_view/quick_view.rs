@@ -403,7 +403,7 @@ fn link(
 
 impl Render for QuickView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Tokens::get().system(cx.theme().mode.is_dark()).clone();
+        let palette = Tokens::get().now(cx.theme().mode.is_dark());
         let tokens = Tokens::get();
         let (body, small, value) = (
             tokens.role("body"),

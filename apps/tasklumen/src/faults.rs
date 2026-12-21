@@ -34,6 +34,12 @@ pub(crate) fn widget_stays() -> bool {
     std::env::var_os("TASKLUMEN_WIDGET").is_some_and(|value| value == "stays")
 }
 
+/// A contrast theme of the tokens, `hc-dark` or `hc-light`, from the variable `TASKLUMEN_CONTRAST`,
+/// in place of that of Windows, so that a test can see one without changing a setting of Windows.
+pub(crate) fn contrast() -> Option<String> {
+    std::env::var("TASKLUMEN_CONTRAST").ok()
+}
+
 /// The language of the window from the variable `TASKLUMEN_LANGUAGE`, such as `he`, in place of the
 /// display language of Windows.
 pub(crate) fn language() -> Option<String> {

@@ -996,19 +996,22 @@ trait Marks: Sized {
 }
 
 impl<E: gpui_kit::Styled> Marks for E {
+    /// In a contrast theme a frame of 2 px in highlight (`system.md` 3.4).
     fn when_selected(self, selected: bool, palette: &Palette) -> Self {
-        if selected {
-            self.bg(palette.well)
-        } else {
-            self
+        match (selected, palette.contrast) {
+            (false, _) => self,
+            (true, Some(colors)) => self.border_2().border_color(colors.highlight),
+            (true, None) => self.bg(palette.well),
         }
     }
 
+    /// In a contrast theme the design fills the row with highlight. Until its words take the text
+    /// of highlight, a frame keeps them readable.
     fn when_row_selected(self, selected: bool, palette: &Palette) -> Self {
-        if selected {
-            self.bg(palette.raise)
-        } else {
-            self
+        match (selected, palette.contrast) {
+            (false, _) => self,
+            (true, Some(colors)) => self.border_2().border_color(colors.highlight),
+            (true, None) => self.bg(palette.raise),
         }
     }
 

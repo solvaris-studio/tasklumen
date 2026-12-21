@@ -40,6 +40,91 @@ pub struct Palette {
     /// The same in menus, on `raise`.
     pub hover_raise: Hsla,
     pub press_raise: Hsla,
+    /// The colours of Windows, in a contrast theme. Then a state is a shape instead of a shade.
+    pub contrast: Option<SystemColors>,
+}
+
+/// The colours of a contrast theme of Windows (`system.md` 3.4). The app reads them; the views make
+/// no calls to Windows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SystemColors {
+    pub window: Hsla,
+    pub window_text: Hsla,
+    pub gray_text: Hsla,
+    pub hot_light: Hsla,
+    pub highlight: Hsla,
+    pub highlight_text: Hsla,
+    pub button_face: Hsla,
+    pub button_text: Hsla,
+}
+
+impl Palette {
+    /// Every role takes a colour of Windows: every ground the window, every ink, line and edge its
+    /// text, disabled text gray, links hot-light. There are no tints, no shadows and no Mica.
+    ///
+    /// The quiet columns are filled in gray text for now: `system.md` 3.4 draws them as outlines.
+    pub fn contrast(id: &'static str, colors: SystemColors) -> Self {
+        let SystemColors {
+            window,
+            window_text: text,
+            gray_text: gray,
+            ..
+        } = colors;
+        Self {
+            id,
+            dark: luminance(window) < 0.5,
+            accent: colors.hot_light,
+            mica_flat: window,
+            layer: window,
+            well: window,
+            raise: window,
+            ink: text,
+            ink_2: text,
+            ink_3: text,
+            ink_off: gray,
+            rule: text,
+            rule_strong: text,
+            control_edge: text,
+            column: gray,
+            column_2: text,
+            lit: text,
+            lit_edge: text,
+            slot: window,
+            slot_edge: text,
+            tile_1: window,
+            tile_2: window,
+            tile_3: window,
+            critical: text,
+            shadow: window,
+            hover: window,
+            press: window,
+            hover_raise: window,
+            press_raise: window,
+            contrast: Some(colors),
+        }
+    }
+}
+
+/// The relative luminance of WCAG 2.
+pub(crate) fn luminance(colour: Hsla) -> f32 {
+    let rgb = Rgba::from(colour);
+    let channel = |value: f32| {
+        if value <= 0.040_45 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b)
+}
+
+/// How the app reads the colours of a contrast theme, if one is on.
+static CONTRAST: OnceLock<fn() -> Option<SystemColors>> = OnceLock::new();
+
+/// The app tells once, before its first window, how to read the colours of a contrast theme of
+/// Windows. Each window reads them when it draws, so a change shows with its next frame.
+pub fn read_contrast_with(read: fn() -> Option<SystemColors>) {
+    let _ = CONTRAST.set(read);
 }
 
 /// How much `ink` lies over the ground under the pointer and when pressed, light and dark
@@ -125,6 +210,8 @@ pub struct Tokens {
     /// The themes with their own colours, in the order of the settings. The two of high contrast take
     /// the colours of Windows and come with the accessibility work.
     pub palettes: Vec<Palette>,
+    /// The two contrast themes with the colours of Windows that the design shows, for the tests.
+    pub contrasts: Vec<Palette>,
     roles: BTreeMap<String, TypeRole>,
     /// The same roles in the voices of Hebrew, Japanese and Chinese, at the same sizes.
     voices: BTreeMap<Voice, BTreeMap<String, TypeRole>>,
@@ -144,6 +231,20 @@ impl Tokens {
 
     pub fn palette(&self, id: &str) -> Option<&Palette> {
         self.palettes.iter().find(|palette| palette.id == id)
+    }
+
+    /// The theme of a window now: that of a contrast theme of Windows if one is on, else the light
+    /// or the dark one.
+    pub fn now(&self, dark: bool) -> Palette {
+        let contrast = CONTRAST.get().and_then(|read| read());
+        Self::chosen(self.system(dark), contrast)
+    }
+
+    fn chosen(system: &Palette, contrast: Option<SystemColors>) -> Palette {
+        match contrast {
+            Some(colors) => Palette::contrast("contrast", colors),
+            None => system.clone(),
+        }
     }
 
     /// The light or the dark theme, as chosen in Windows.
@@ -205,6 +306,11 @@ impl From<File> for Tokens {
             .iter()
             .filter_map(|id| palette(leak(id), file.themes.get(id)?))
             .collect();
+        let contrasts = file
+            .theme_order
+            .iter()
+            .filter_map(|id| contrast(leak(id), file.themes.get(id)?))
+            .collect();
         let roles = file
             .kind
             .roles
@@ -260,6 +366,7 @@ impl From<File> for Tokens {
             .collect();
         Self {
             palettes,
+            contrasts,
             roles,
             voices,
             space: file.space,
@@ -308,7 +415,25 @@ fn palette(id: &'static str, entry: &ThemeEntry) -> Option<Palette> {
         tile_3: role("tile-3")?,
         critical: role("critical")?,
         shadow: role("shadow")?,
+        contrast: None,
     })
+}
+
+/// A contrast theme with the colours of Windows that the tokens show as an example.
+fn contrast(id: &'static str, entry: &ThemeEntry) -> Option<Palette> {
+    let system = entry.roles.get("system").filter(|_| entry.mode == "hc")?;
+    let colour = |name: &str| colour(system.get(name)?.as_str()?);
+    let colors = SystemColors {
+        window: colour("window")?,
+        window_text: colour("window-text")?,
+        gray_text: colour("gray-text")?,
+        hot_light: colour("hot-light")?,
+        highlight: colour("highlight")?,
+        highlight_text: colour("highlight-text")?,
+        button_face: colour("button-face")?,
+        button_text: colour("button-text")?,
+    };
+    Some(Palette::contrast(id, colors))
 }
 
 /// `#RRGGBB`.

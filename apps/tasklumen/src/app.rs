@@ -200,6 +200,7 @@ pub(crate) fn run() {
         marks::reached(Mark::Run);
         gpui_kit::init(cx);
         tasklumen_ui::init(cx);
+        tasklumen_ui::theme::read_contrast_with(crate::contrast::colors);
         marks::reached(Mark::Init);
         cx.on_app_quit(|_| -> Ready<()> { startup::end(exit::OK, Ending::User) })
             .detach();
