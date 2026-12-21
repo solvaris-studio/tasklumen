@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use tasklumen_core::model::{GroupId, ProcRow, SessionRow, SessionState, Sig, Snapshot, Why};
-use tasklumen_i18n::{Texts, Value};
+use tasklumen_i18n::{Texts, Units, Value};
 
 use crate::{details::Cell, performance::Scale};
 
@@ -126,12 +126,12 @@ impl Sum {
     }
 }
 
-/// "19.9": one decimal, and a plain 0 for nothing.
-fn tenths(value: f32) -> String {
+/// "19.9", "19,9": one decimal, and a plain 0 for nothing.
+fn tenths(value: f32, units: Units) -> String {
     if value < 0.05 {
         "0".to_owned()
     } else {
-        format!("{value:.1}")
+        units.number(f64::from(value), 1)
     }
 }
 
@@ -142,7 +142,7 @@ fn cell(
     value: Option<f32>,
     missing: Option<Why>,
     head: &str,
-    show: fn(f32) -> String,
+    show: impl Fn(f32) -> String,
 ) -> Cell {
     match (value, missing) {
         (Some(value), None) => Cell::value(show(value), value < 0.05),
@@ -157,11 +157,13 @@ fn cell(
 
 fn cells(texts: &Texts, sum: &Sum) -> (Cell, Cell, f32, Cell, Cell) {
     let gigabytes = sum.memory as f32 / GB;
+    let units = texts.units();
     let memory = if sum.memory == 0 {
         "0".to_owned()
     } else {
-        format!("{gigabytes:.2}")
+        units.number(f64::from(gigabytes), 2)
     };
+    let tenths = |value| tenths(value, units);
     (
         cell(
             texts,

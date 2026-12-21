@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- When the display language of Windows is German, Tasklumen speaks German and writes numbers as German does:
+  4,1 GB and 25 %. The German was written with the help of AI, so corrections in an issue are welcome.
+
 ## [0.1.0-beta.8] - 2026-12-21
 
 The eighth beta. If you have an earlier one, start the new setup: it puts this version in its place, also while

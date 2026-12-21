@@ -224,6 +224,7 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Self {
         begin(&texts, window, cx);
+        pages::measure_list(&texts, window);
         let news = source.subscribe(Consumer::Window);
         let news = cx.spawn(async move |this, cx| {
             // One message can stand for several changes: whoever draws looks at the latest.

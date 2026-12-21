@@ -8,7 +8,7 @@ use tasklumen_core::model::{
     Statics, Why,
 };
 use tasklumen_core::rules::{Arg, Args, Standing, Thresholds};
-use tasklumen_i18n::{Sentence, Texts, Value};
+use tasklumen_i18n::{Sentence, Texts, Units, Value};
 
 use crate::now::MISSING;
 use crate::processes::Measure;
@@ -441,15 +441,16 @@ fn ruler(scale: Scale, write: impl Fn(f32) -> String) -> Vec<(f32, String)> {
 }
 
 /// A number of a ruler without its unit: "0.5", "20".
-fn numeral(value: f32) -> String {
+fn numeral(value: f32, units: Units) -> String {
     let rounded = (value * 100.).round() / 100.;
-    if (rounded - rounded.round()).abs() < 0.005 {
-        format!("{rounded:.0}")
+    let decimals = if (rounded - rounded.round()).abs() < 0.005 {
+        0
     } else if (rounded * 10. - (rounded * 10.).round()).abs() < 0.05 {
-        format!("{rounded:.1}")
+        1
     } else {
-        format!("{rounded:.2}")
-    }
+        2
+    };
+    units.number(f64::from(rounded), decimals)
 }
 
 /// The unit that keeps the numerals of a ruler short, with its divisor.
@@ -490,7 +491,7 @@ impl Plan<'_> {
             texts,
         } = self;
         let (divisor, words) = ruler_unit(unit, scale.top);
-        let ticks = ruler(scale, |value| numeral(value / divisor));
+        let ticks = ruler(scale, |value| numeral(value / divisor, texts.units()));
         let write = |value: f32| unit.write(texts, value);
         let stat = series.first().and_then(|(_, values)| {
             let known: Vec<f32> = values.iter().flatten().copied().collect();
@@ -706,8 +707,8 @@ fn temperature(value: &Sig<tasklumen_core::model::DeciC>) -> Sig<String> {
         .map(|temp| format!("{} °C", (f32::from(temp.0) / 10.).round()))
 }
 
-fn ghz(mhz: f32) -> String {
-    format!("{:.2} GHz", mhz / 1000.)
+fn ghz(mhz: f32, units: Units) -> String {
+    format!("{} GHz", units.number(f64::from(mhz / 1000.), 2))
 }
 
 fn uptime(ms: u64) -> String {
@@ -747,10 +748,17 @@ pub(crate) fn facts(
         PerfView::Cpu => {
             let cpu = snapshot.cpu.get();
             let speed = cpu.map_or(missing(Why::NotSampledYet), |cpu| {
-                cpu.mhz.val.as_ref().map(|mhz| ghz(mhz.value))
+                cpu.mhz
+                    .val
+                    .as_ref()
+                    .map(|mhz| ghz(mhz.value, texts.units()))
             });
             add("fact-speed", speed);
-            let base = statics.cpu.base_mhz.as_ref().map(|mhz| ghz(*mhz as f32));
+            let base = statics
+                .cpu
+                .base_mhz
+                .as_ref()
+                .map(|mhz| ghz(*mhz as f32, texts.units()));
             add("fact-base-speed", base);
             let counts = cpu.map_or(missing(Why::NotSampledYet), |cpu| cpu.counts.val);
             add("fact-processes", counts.map(|it| it.processes.to_string()));
@@ -982,7 +990,7 @@ pub(crate) fn busiest(
         .take(count)
         .map(|(value, group)| Busy {
             name: texts.title(&group.title),
-            value: measure.text(value),
+            value: measure.text(value, texts.units()),
             share: if top > 0. { value / top } else { 0. },
         })
         .collect())

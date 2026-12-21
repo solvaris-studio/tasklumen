@@ -2,18 +2,41 @@
 
 const MB: f64 = 1024. * 1024.;
 
-/// How numbers look in a language.
+/// How numbers look in a language. The digits are 0 to 9 in all of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
-    English,
+    /// "4.1 GB", "25%": English, Hebrew, Chinese and Japanese.
+    Point,
+    /// "4,1 GB", "25%": Spanish and Portuguese.
+    Comma,
+    /// "4,1 GB", "25 %": German, French and Russian. The space before "%" does not break.
+    CommaSpace,
 }
 
 impl Units {
+    /// A number with this many decimals and the decimal mark of the language: "4.1", "4,1".
+    pub fn number(self, value: f64, decimals: usize) -> String {
+        let text = format!("{value:.decimals$}");
+        match self {
+            Self::Point => text,
+            Self::Comma | Self::CommaSpace => text.replace('.', ","),
+        }
+    }
+
+    /// A percentage, from 0 to 100: "12.5%", "12,5 %".
+    pub fn percent(self, value: f64, decimals: usize) -> String {
+        let number = self.number(value, decimals);
+        match self {
+            Self::Point | Self::Comma => format!("{number}%"),
+            Self::CommaSpace => format!("{number}\u{A0}%"),
+        }
+    }
+
     /// From 1,000 MB on, in GB with one decimal.
     pub fn bytes(self, bytes: u64) -> String {
         let mb = bytes as f64 / MB;
         if mb >= 999.5 {
-            format!("{:.1} GB", mb / 1024.)
+            format!("{} GB", self.number(mb / 1024., 1))
         } else if mb >= 1. {
             format!("{mb:.0} MB")
         } else {
@@ -36,24 +59,18 @@ impl Units {
         } else {
             (bits / 1e3, "Kbps")
         };
-        if value < 9.95 {
-            format!("{value:.1} {unit}")
-        } else {
-            format!("{value:.0} {unit}")
-        }
+        let decimals = if value < 9.95 { 1 } else { 0 };
+        format!("{} {unit}", self.number(value, decimals))
     }
 
     /// A share from 0 to 1.
     pub fn share(self, share: f32) -> String {
-        format!("{:.0}%", f64::from(share) * 100.)
+        self.percent(f64::from(share) * 100., 0)
     }
 
     /// Milliseconds.
     pub fn latency(self, ms: f32) -> String {
-        if ms < 9.95 {
-            format!("{ms:.1} ms")
-        } else {
-            format!("{ms:.0} ms")
-        }
+        let decimals = if ms < 9.95 { 1 } else { 0 };
+        format!("{} ms", self.number(f64::from(ms), decimals))
     }
 }

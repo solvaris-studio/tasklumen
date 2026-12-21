@@ -17,10 +17,11 @@ use gpui_kit::{
     component::{Icon, Sizable as _, tooltip::Tooltip, v_flex},
     div, px, uniform_list,
 };
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 use tasklumen_core::model::{
     Column, ColumnSet, Consumer, Demand, Page, PerfView, RowRef, SignalSet, Snapshot, Surface,
 };
+use tasklumen_i18n::Texts;
 
 /// The pages that are built. The others join the list when they are.
 pub(super) const PAGES: [(Page, &str); 8] = [
@@ -43,9 +44,36 @@ fn rail(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < FOLDS
 }
 
+thread_local! {
+    /// The width of the list with words, for the language of the texts.
+    static LIST: Cell<f32> = const { Cell::new(184.) };
+}
+
+/// The list with words fits the longest word of the language in weight 600, with 68 for the
+/// icon, the gaps and the padding: at least 184, at most 256 (`system.md` 5.3). The window
+/// measures it once, as it opens; the words of a language do not change while it is open.
+pub(super) fn measure_list(texts: &Texts, window: &Window) {
+    let body = Tokens::get().role("body");
+    let strong = TypeRole {
+        weight: body.strong,
+        ..body
+    };
+    let ids = PAGES.iter().map(|(_, id)| *id).chain(["nav-settings"]);
+    let longest = ids
+        .filter_map(|id| texts.text(id, &[]))
+        .map(|word| super::title_bar::measure(window, &word, strong))
+        .fold(0., f32::max);
+    LIST.set((longest + 68.).ceil().clamp(184., 256.));
+}
+
+/// The width of the list with words, which the logo and the word in the title bar take too.
+pub(super) fn wide_list() -> f32 {
+    LIST.get()
+}
+
 /// The width of the list of pages at the start of the window.
 pub(super) fn list_width(window: &Window) -> f32 {
-    if rail(window) { 48. } else { 184. }
+    if rail(window) { 48. } else { wide_list() }
 }
 
 /// Whether two pages are the same entry of the list: Performance is one, whatever device it shows.

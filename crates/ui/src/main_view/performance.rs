@@ -803,7 +803,11 @@ fn cores_view(
                         .font_weight(body.strong)
                         .child(cores.heading.clone()),
                 )
-                .child(words(scale).text_color(palette.ink_2).child("100%")),
+                .child(
+                    words(scale)
+                        .text_color(palette.ink_2)
+                        .child(texts.units().percent(100., 0)),
+                ),
         )
         .child(
             gpui_kit::component::h_flex()

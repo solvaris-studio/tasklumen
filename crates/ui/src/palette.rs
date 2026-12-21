@@ -331,7 +331,10 @@ fn about(id: GroupId, snapshot: Option<&Snapshot>, texts: &Texts) -> Option<Stri
     let count = [("count", Value::Number(group.members.len() as f64))];
     let processes = texts.text("processes-count", &count)?;
     Some(match Measure::Memory.of_group(group).0 {
-        Sig::Value(memory) => format!("{}, {processes}", Measure::Memory.text(memory)),
+        Sig::Value(memory) => format!(
+            "{}, {processes}",
+            Measure::Memory.text(memory, texts.units())
+        ),
         _ => processes,
     })
 }
