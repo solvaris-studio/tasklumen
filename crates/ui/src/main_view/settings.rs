@@ -323,6 +323,7 @@ impl MainView {
             palette,
         );
         let all = button_face("settings-all", usable, false, palette)
+            .aria_label(word("settings-delete-all"))
             .gap(px(8.))
             .child(danger(if usable {
                 palette.critical
@@ -949,6 +950,7 @@ impl MainView {
                 this.answer_about_history(false, window, cx);
             }));
         let go = button_face("h-go", true, false, palette)
+            .aria_label(question.go.clone())
             .h(px(36.))
             .gap(px(8.))
             .child(danger(palette.critical))
