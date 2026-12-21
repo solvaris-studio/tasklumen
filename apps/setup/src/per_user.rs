@@ -64,7 +64,7 @@ pub fn installed(folder: &Path, user: &impl Registry) -> Result<Option<AppVersio
     if disk::kind(&folder.join(file::APP))? != Kind::File {
         return Ok(None);
     }
-    let version = user.text(registry::UNINSTALL, entry::VERSION)?;
+    let version = user.text(registry::UNINSTALL, registry::DISPLAY_VERSION)?;
     Ok(version.and_then(|version| AppVersion::new(&version).ok()))
 }
 

@@ -13,6 +13,12 @@ All notable changes are listed here. The format follows
 - In the copy that setup installs for all users, Install in Settings downloads a newer version and lets setup put it
   in place, after the approval of Windows.
 
+### Fixed
+
+- A copy for one user and a portable copy tidy up at their start after setup has changed their files: what is left
+  of the version before goes, and after a change that was interrupted the old files come back. A copy for one user
+  also corrects the version that Settings > Apps shows, if setup could not.
+
 ## [0.1.0-beta.7] - 2026-12-21
 
 The seventh beta. If you have an earlier one, start the new setup: it puts this version in its place, also while
