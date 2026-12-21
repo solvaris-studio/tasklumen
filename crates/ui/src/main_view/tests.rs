@@ -1240,6 +1240,7 @@ mod keyboard;
 mod minute;
 mod now;
 mod quick_view;
+mod reader;
 mod replacement;
 mod services;
 mod startup;

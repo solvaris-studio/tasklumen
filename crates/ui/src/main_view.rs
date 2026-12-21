@@ -2,8 +2,9 @@ use crate::direction::{Sides as _, h_flex};
 use crate::{now, processes, theme::Tokens};
 use gpui_kit::{
     AppContext as _, Context, Entity, FocusHandle, FontWeight, HighlightStyle, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, StyledText,
-    Subscription, Task, UnderlineStyle, UniformListScrollHandle, Window,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
+    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task, UnderlineStyle,
+    UniformListScrollHandle, Window, accesskit,
     component::{
         ActiveTheme as _, Theme,
         input::{InputEvent, InputState},
@@ -70,6 +71,9 @@ pub struct MainView {
     note: Option<String>,
     /// What came of the click on the main button of Now.
     said: Option<now::Said>,
+    /// The last new finding, and the words that the screen reader told of it.
+    finding_told: Option<now::Told>,
+    aloud: gpui_kit::SharedString,
     /// The table of what was measured for a finding of this rule is open, and where its line is.
     evidence: Option<tasklumen_core::rules::RuleId>,
     sure_bounds: menu::RowBounds,
@@ -321,6 +325,8 @@ impl MainView {
             question: None,
             note: None,
             said: None,
+            finding_told: None,
+            aloud: gpui_kit::SharedString::default(),
             evidence: None,
             sure_bounds: menu::RowBounds::default(),
             search,
@@ -447,6 +453,7 @@ impl Render for MainView {
             window.on_next_frame(move |_, cx| cx.spawn(async move |_| settled(gate)).detach());
         }
 
+        let aloud = self.aloud(snapshot, window);
         let palette = Tokens::get().system(cx.theme().mode.is_dark()).clone();
         // The table is made once a frame: the page and the hits in the search field share it.
         let table = (self.page == Page::Processes || !self.table.filter.is_empty())
@@ -508,8 +515,11 @@ impl Render for MainView {
                     .child(self.pages(&palette, window, cx))
                     .child(
                         div()
+                            .id("page")
                             // For the tests. A release build leaves it out.
                             .debug_selector(|| "page".to_owned())
+                            .role(Role::Main)
+                            .a11y_synthetic_children(move |tree| told_aloud(tree, aloud))
                             .relative()
                             .flex_1()
                             .h_full()
@@ -543,7 +553,36 @@ impl Render for MainView {
     }
 }
 
+/// The region that the screen reader tells by itself, once, when its words change (`system.md` 15).
+/// It is not on the screen.
+fn told_aloud(tree: &mut gpui_kit::A11ySubtreeBuilder, words: gpui_kit::SharedString) {
+    let mut node = accesskit::Node::new(Role::Status);
+    if !words.is_empty() {
+        node.set_label(words.to_string());
+    }
+    node.set_live(accesskit::Live::Polite);
+    tree.push_child(tree.synthetic_node_id("told"), node);
+}
+
 impl MainView {
+    /// The words of a new finding for the screen reader, made only when one comes: numbers that
+    /// change every second are never told again. Nothing is told while another window is active;
+    /// the message of the tray does that.
+    fn aloud(
+        &mut self,
+        snapshot: Option<&tasklumen_core::model::Snapshot>,
+        window: &Window,
+    ) -> gpui_kit::SharedString {
+        let told = now::told(&now::verdict(snapshot));
+        if told.is_some() && told != self.finding_told {
+            self.finding_told = told;
+            if window.is_a11y_active() && window.is_window_active() {
+                self.aloud = now::aloud(snapshot, &self.texts).into();
+            }
+        }
+        self.aloud.clone()
+    }
+
     /// The page on the screen.
     pub fn page(&self) -> Page {
         self.page

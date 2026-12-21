@@ -16,6 +16,9 @@ All notable changes are listed here. The format follows
 - Tasklumen also speaks Simplified Chinese and Japanese, in the faces Windows uses for them,
   Microsoft YaHei UI and Yu Gothic UI. A Windows set to Chinese in traditional letters gets the next
   language of its list instead. These were also written with the help of AI.
+- A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
+  five readings under it as meters. It says a new finding once by itself, with its reason, but not the
+  numbers that change every second, and nothing while another window is in front.
 
 ### Fixed
 

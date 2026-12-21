@@ -19,8 +19,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
-    ParentElement as _, ScrollStrategy, StatefulInteractiveElement as _, Styled as _, StyledText,
-    TextRun, Window,
+    ParentElement as _, Role, ScrollStrategy, StatefulInteractiveElement as _, Styled as _,
+    StyledText, TextRun, Window,
     component::{tooltip::Tooltip, v_flex},
     div, font, px,
 };
@@ -392,10 +392,31 @@ impl MainView {
                                     .h(px((34. * fill.clamp(0., 1.)).max(1.)))
                                     .bg(palette.column)
                             }));
-                        let detail = reading.detail.filter(|_| !space.dense);
+                        // The reader hears the reading with its detail, also where it is not shown.
+                        let heard = self.texts.text(
+                            "a11y-reading",
+                            &[
+                                ("resource", Value::Text(reading.name.clone())),
+                                ("value", Value::Text(reading.value.clone())),
+                            ],
+                        );
                         let cell = h_flex()
                             .id(("now-reading", at))
                             .debug_selector(|| format!("now-reading-{at}"))
+                            .role(Role::Meter)
+                            .aria_label(heard.unwrap_or_default())
+                            .aria_min_numeric_value(0.)
+                            .aria_max_numeric_value(100.);
+                        let cell = match reading.fill {
+                            Some(fill) => cell.aria_numeric_value(f64::from(fill * 100.).round()),
+                            None => cell,
+                        };
+                        let cell = match &reading.detail {
+                            Some(detail) => cell.aria_description(detail.clone()),
+                            None => cell,
+                        };
+                        let detail = reading.detail.filter(|_| !space.dense);
+                        let cell = cell
                             .flex_1()
                             .items_start()
                             // The ground under the pointer is wider than the words, which stay.
@@ -457,6 +478,7 @@ impl MainView {
         });
         // The words of the sentence that lead somewhere, counted over its paragraphs.
         let mut stop = 0;
+        let heading = sentence.plain();
         let page = div()
             .id("now")
             .size_full()
@@ -473,6 +495,10 @@ impl MainView {
                     .text_color(palette.ink)
                     .child(
                         v_flex()
+                            .id("now-heading")
+                            .role(Role::Heading)
+                            .aria_level(1)
+                            .aria_label(heading)
                             .w_full()
                             .items_s()
                             .font_family(words.family)
