@@ -4,6 +4,7 @@
 //! the service of Tasklumen switches it (`service.md` 7.1).
 
 use super::{MainView, pages::M, settings::switch, stops::frame};
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask},
     details::Cell,
@@ -13,7 +14,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, tooltip::Tooltip, v_flex},
+    component::{tooltip::Tooltip, v_flex},
     div,
     prelude::FluentBuilder as _,
     px,
@@ -51,7 +52,7 @@ pub(super) fn cell(
         .id(id)
         .w(px(width))
         .flex_none()
-        .pl(px(16.))
+        .ps(px(16.))
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis()
@@ -144,7 +145,7 @@ impl MainView {
         let page = v_flex()
             .relative()
             .size_full()
-            .items_start()
+            .items_s()
             .key_context(super::SWITCHES)
             .track_focus(&self.table_focus)
             .on_action(cx.listener(|this, _: &crate::Switch, window, cx| {
@@ -163,8 +164,8 @@ impl MainView {
         let heading = |text: String| {
             words(title)
                 .w_full()
-                .pl(px(M))
-                .pr(px(R))
+                .ps(px(M))
+                .pe(px(R))
                 .pt(px(24.))
                 .pb(px(24.))
                 .child(text)
@@ -193,15 +194,15 @@ impl MainView {
             words(small)
                 .w(px(width))
                 .flex_none()
-                .pl(px(16.))
+                .ps(px(16.))
                 .text_color(palette.ink_2)
                 .child(label)
         };
         let heads = h_flex()
             .w_full()
             .h(px(56.))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .items_start()
             .pt(px(8.))
             .border_b_1()
@@ -234,8 +235,8 @@ impl MainView {
                     .flex_none()
                     .h(px(48.))
                     .pt(px(12.))
-                    .pl(px(M))
-                    .pr(px(R))
+                    .ps(px(M))
+                    .pe(px(R))
                     .gap(px(8.))
                     .child(
                         words(body)
@@ -260,8 +261,8 @@ impl MainView {
         let note = self.startup.note.clone().or(note).map(|note| {
             words(small)
                 .absolute()
-                .left(px(M))
-                .right(px(R))
+                .inset_s(px(M))
+                .inset_e(px(R))
                 .bottom(px(2.))
                 .overflow_hidden()
                 .whitespace_nowrap()
@@ -308,10 +309,10 @@ impl MainView {
                 .flex_none()
                 .rounded(px(10.))
                 .px(px(4.))
-                .when(on, |track| track.justify_end().bg(palette.ink_off))
+                .when(on, |track| track.justify_flex_end().bg(palette.ink_off))
                 .when(!on, |track| {
                     track
-                        .justify_start()
+                        .justify_flex_start()
                         .border_1()
                         .border_color(palette.ink_off)
                 })
@@ -326,7 +327,7 @@ impl MainView {
             .debug_selector(|| format!("startup-switch-{}", row.name))
             .w(px(STARTS))
             .flex_none()
-            .pl(px(16.))
+            .ps(px(16.))
             .gap(px(10.))
             .child(track)
             .child(words(body).text_color(palette.ink_2).child(match row.on {
@@ -351,8 +352,8 @@ impl MainView {
             .w_full()
             .flex_none()
             .h(px(ROW))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .cursor_pointer()
             .relative()
             .when(row.selected, |line| line.bg(palette.raise))

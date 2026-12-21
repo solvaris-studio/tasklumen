@@ -4,6 +4,7 @@
 //! of something that can be clicked: Windows would take the click.
 
 use super::{MainView, stops::Stop as _};
+use crate::direction::Sides as _;
 use crate::{
     now,
     theme::{Palette, Tokens, TypeRole},
@@ -44,11 +45,12 @@ impl MainView {
         // Logo and word move the window, like the empty stretch after the finding.
         let name = div()
             .flex()
+            .reading()
             .items_center()
             .flex_none()
             .h_full()
             .min_w(px(PAGES))
-            .pl(px(14.))
+            .ps(px(14.))
             .gap(px(12.))
             .window_control_area(WindowControlArea::Drag)
             .child(logo(20.))
@@ -98,6 +100,7 @@ impl MainView {
                 div()
                     .id("finding")
                     .flex()
+                    .reading()
                     .items_center()
                     .flex_none()
                     .h(px(32.))
@@ -135,6 +138,7 @@ impl MainView {
             Some(
                 div()
                     .flex()
+                    .reading()
                     .items_center()
                     .flex_none()
                     .gap(px(4.))
@@ -151,6 +155,7 @@ impl MainView {
                             // For the tests. A release build leaves it out.
                             .debug_selector(|| "search-clear".into())
                             .flex()
+                            .reading()
                             .items_center()
                             .justify_center()
                             .size(px(24.))
@@ -173,12 +178,13 @@ impl MainView {
         };
         let search = div()
             .flex()
+            .reading()
             .items_center()
             .flex_none()
             .w(px(field))
             .h(px(32.))
-            .pl(px(10.))
-            .pr(px(6.))
+            .ps(px(10.))
+            .pe(px(6.))
             .gap(px(8.))
             .rounded(px(4.))
             .bg(palette.layer)
@@ -204,6 +210,7 @@ impl MainView {
         let maximized = window.is_maximized();
         div()
             .flex()
+            .reading()
             .items_center()
             .w_full()
             .h(px(HEIGHT))
@@ -213,7 +220,7 @@ impl MainView {
                 [admin, minute, paused]
                     .into_iter()
                     .flatten()
-                    .map(|(chip, _)| div().flex_none().pr(px(8.)).child(chip)),
+                    .map(|(chip, _)| div().flex_none().pe(px(8.)).child(chip)),
             )
             .children(finding)
             .child(
@@ -290,7 +297,10 @@ fn caption(
     };
     div()
         .id(id)
+        // For the tests. A release build leaves it out.
+        .debug_selector(move || id.to_owned())
         .flex()
+        .reading()
         .items_center()
         .justify_center()
         .flex_none()

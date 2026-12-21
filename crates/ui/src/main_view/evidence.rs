@@ -1,6 +1,7 @@
 //! What was measured: the table that opens from the line "how sure" on Now (`system.md` 7.4).
 
 use super::{MainView, now_page::text, stops::Stop as _, title_bar::measure};
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     now,
     theme::{Palette, Tokens, TypeRole},
@@ -8,7 +9,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, MouseDownEvent, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, canvas,
-    component::{Icon, IconName, h_flex, v_flex},
+    component::{Icon, IconName, v_flex},
     deferred, div,
     prelude::FluentBuilder as _,
     px,
@@ -186,6 +187,7 @@ impl MainView {
             .min_w_0()
             .max_w_full()
             .flex()
+            .reading()
             .items_end()
             .gap(px(4.))
             .cursor_pointer()
@@ -217,7 +219,7 @@ impl MainView {
                 deferred(
                     self.table_of_evidence(table, palette, cx)
                         .absolute()
-                        .left(px(left))
+                        .inset_s(px(left))
                         // Its title stands beside the words.
                         .top(px(-PAD.0 - 1.)),
                 )
@@ -237,7 +239,7 @@ impl MainView {
         // Nothing has a height here, so the rest of the page stays where it is.
         let place = div().relative().w_full().h(px(0.));
         place
-            .child(deferred(table.absolute().left_0().top(px(8.))).with_priority(1))
+            .child(deferred(table.absolute().inset_s(px(0.)).top(px(8.))).with_priority(1))
             .into_any_element()
     }
 
@@ -263,7 +265,7 @@ impl MainView {
                 .w(px(widths[column]))
                 .whitespace_nowrap()
                 .when(column == 0 && cuts_names, |cell| cell.truncate())
-                .when(column > 0, |cell| cell.pl(px(gap)).text_right())
+                .when(column > 0, |cell| cell.ps(px(gap)).text_right())
                 .child(words)
         };
         let columns = |cells: [String; 4]| {

@@ -2,6 +2,7 @@
 //! the field: Up and Down choose, Enter carries out, Esc closes and the focus goes back.
 
 use super::{MainView, title_bar};
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
     processes,
@@ -13,7 +14,7 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, ScrollStrategy,
     StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle, Window,
     component::{
-        Icon, IconName, Sizable as _, h_flex,
+        Icon, IconName, Sizable as _,
         input::{Enter, Escape, Input, InputEvent, InputState, MoveDown, MoveUp},
         v_flex,
     },
@@ -221,8 +222,8 @@ impl MainView {
         let chosen = palette::step(&list, open.chosen, 0);
         let field = h_flex()
             .h(px(40.))
-            .pl(px(10.))
-            .pr(px(10.))
+            .ps(px(10.))
+            .pe(px(10.))
             .gap(px(8.))
             .rounded(px(4.))
             .bg(palette.layer)
@@ -278,8 +279,9 @@ impl MainView {
                             .h(px(HEADING))
                             .flex_none()
                             .flex()
+                            .reading()
                             .items_end()
-                            .pl(px(12.))
+                            .ps(px(12.))
                             .pb(px(4.))
                             .font_family(small.family)
                             .text_size(small.size)
@@ -350,10 +352,11 @@ impl MainView {
             div()
                 .absolute()
                 .top(px(title_bar::HEIGHT))
-                .left_0()
-                .right_0()
+                .inset_s(px(0.))
+                .inset_e(px(0.))
                 .bottom_0()
                 .flex()
+                .reading()
                 .justify_center()
                 .items_start()
                 .pt(px(8.))
@@ -422,7 +425,7 @@ impl MainView {
             .id(("palette-entry", at))
             .h(px(ENTRY))
             .flex_none()
-            .pr(px(12.))
+            .pe(px(12.))
             .gap(px(12.))
             .rounded(px(4.))
             .font_family(body.family)

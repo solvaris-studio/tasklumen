@@ -94,6 +94,13 @@ keeps, and takes the next when it is time, when the user asks with F5 or does so
 task, or when a page that opens needs a value that the picture lacks. While it is paused, the probe reads
 as at Low, so that such a page does not begin from nothing.
 
+**A view has a start and an end, not a left and a right.** In a language that reads from right to left
+the whole window is a mirror: the pages stand at the right, a row begins at the right, a menu opens to
+the left. So the views in `crates/ui` write `ps`, `inset_s` and the other sides of `direction::Sides`,
+and take their rows from `direction::h_flex`. Left and right stay only where they mean the same in every
+language: time in a chart runs to the right, the cores count from the left, and numbers in a column stand
+at its right so that the decimal points stand under each other.
+
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes
 without it, and before the PC sleeps or the app ends. Measurements, demos and tests write nothing.

@@ -1,10 +1,11 @@
 //! The question at the first close: "Keep Tasklumen in the tray?" (`contracts.md` 12.6).
 
 use super::{MainView, pages::button};
+use crate::direction::h_flex;
 use crate::theme::Palette;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, component::h_flex, px,
+    StatefulInteractiveElement as _, Styled as _, Window, px,
 };
 
 impl MainView {

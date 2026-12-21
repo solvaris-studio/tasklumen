@@ -6,6 +6,7 @@ use super::{
     now_page::{height, text},
     performance::tube,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     now::{self, Reading},
     performance::standing,
@@ -16,7 +17,7 @@ use gpui_kit::{
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
     Pixels, Point, Render, StatefulInteractiveElement as _, Styled as _, Task, TextRun, Window,
     base::{Placement, TooltipOverlay, TooltipRequest},
-    component::{ActiveTheme as _, ElementExt as _, h_flex, tooltip::Tooltip, v_flex},
+    component::{ActiveTheme as _, ElementExt as _, tooltip::Tooltip, v_flex},
     div, font,
     prelude::FluentBuilder as _,
     px,
@@ -591,6 +592,7 @@ impl Render for Widget {
             .border_color(palette.rule_strong)
             .when(self.started.is_round, |window| window.rounded(px(8.)))
             .text_color(palette.ink)
+            .text_start()
             .on_mouse_down(MouseButton::Left, cx.listener(Self::down))
             .on_mouse_move(cx.listener(Self::moved))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::up))

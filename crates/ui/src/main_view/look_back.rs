@@ -9,6 +9,7 @@ use super::{
     settings::{segment, segments},
     stops::{Stop as _, frame},
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     Down, Open, Shut, Up,
     look_back::{self, AppNow, Row, Shown},
@@ -17,8 +18,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, MouseButton,
     NavigationDirection, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
-    assets::IconName,
-    component::{Icon, h_flex, v_flex},
+    component::{Icon, v_flex},
     div, px,
 };
 use tasklumen_core::model::{Page, RowRef, Snapshot};
@@ -237,17 +237,18 @@ impl MainView {
         let back = div()
             .id("look-back-back")
             .absolute()
-            .left(px(M - 40.))
+            .inset_s(px(M - 40.))
             .top(px(24.))
             .size(px(32.))
             .flex()
+            .reading()
             .items_center()
             .justify_center()
             .rounded(px(4.))
             .cursor_pointer()
             .hover(|style| style.bg(palette.hover))
             .child(
-                Icon::new(IconName::ArrowLeft)
+                Icon::new(crate::direction::back())
                     .size(px(16.))
                     .text_color(palette.ink),
             )
@@ -263,9 +264,9 @@ impl MainView {
 
         let mut column = v_flex()
             .w_full()
-            .items_start()
-            .pl(px(M))
-            .pr(px(R))
+            .items_s()
+            .ps(px(M))
+            .pe(px(R))
             .pb(px(24.))
             .child(heading);
         if shown.off {
@@ -327,7 +328,7 @@ impl MainView {
                         .mt(px(28.))
                         .child(list)
                         .children(
-                            said.map(|said| div().flex_1().min_w_0().pl(px(SAID_GAP)).child(said)),
+                            said.map(|said| div().flex_1().min_w_0().ps(px(SAID_GAP)).child(said)),
                         ),
                 )
             } else {
@@ -497,7 +498,7 @@ impl MainView {
                 continue;
             }
             picture = picture.child(
-                h_flex()
+                gpui_kit::component::h_flex()
                     .absolute()
                     .left(px(x(hole.first)))
                     .top(px(BAND_TOP + height / 2. - f32::from(small.line) / 2.))
@@ -677,7 +678,7 @@ impl MainView {
             v_flex()
                 .w_full()
                 .max_w(px(640.))
-                .items_start()
+                .items_s()
                 .gap(px(8.))
                 .child(
                     words(small)

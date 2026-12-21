@@ -7,6 +7,7 @@ use super::{
     pages::{M, button, button_face},
     stops::Stop as _,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     Assistants, TrayControl, assistants, copy, replacement,
     settings::{self, Ask, Copying, Pause, Picking, Row},
@@ -17,7 +18,7 @@ use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
     assets::IconName,
-    component::{Icon, h_flex, v_flex},
+    component::{Icon, v_flex},
     div,
     prelude::FluentBuilder as _,
     px,
@@ -101,11 +102,12 @@ pub(super) fn segment(
         .h_full()
         .px(px(12.))
         .flex()
+        .reading()
         .items_center()
         .font_family(body.family)
         .text_size(body.size)
         .when(id.1 > 0, |face| {
-            face.border_l_1().border_color(palette.rule)
+            face.border_s(px(1.)).border_color(palette.rule)
         })
         .font_weight(if chosen { body.strong } else { body.weight })
         .text_color(if !usable {
@@ -119,8 +121,8 @@ pub(super) fn segment(
             face.bg(palette.well).child(
                 div()
                     .absolute()
-                    .left_0()
-                    .right_0()
+                    .inset_s(px(0.))
+                    .inset_e(px(0.))
                     .bottom_0()
                     .h(px(3.))
                     .bg(palette.accent),
@@ -149,8 +151,8 @@ pub(super) fn switch(on: bool, palette: &Palette) -> gpui_kit::Div {
         .rounded(px(10.))
         .px(px(4.))
         .bg(if on { palette.accent } else { palette.ink_2 })
-        .when(on, |track| track.justify_end())
-        .when(!on, |track| track.justify_start())
+        .when(on, |track| track.justify_flex_end())
+        .when(!on, |track| track.justify_flex_start())
         .child(div().size(px(12.)).rounded(px(6.)).bg(if on {
             super::on(palette.accent)
         } else {
@@ -271,7 +273,7 @@ impl MainView {
                     .id(("settings-left-out", at))
                     .w_full()
                     .h(px(40.))
-                    .pl(px(16.))
+                    .ps(px(16.))
                     .gap(px(12.))
                     .child(
                         words(body)
@@ -347,9 +349,9 @@ impl MainView {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.page_scroll)
-            .items_start()
-            .pl(px(M))
-            .pr(px(R))
+            .items_s()
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(24.))
             .pb(px(40.))
             .child(words(title).child(word("nav-settings")))
@@ -817,7 +819,13 @@ impl MainView {
                         .overflow_y_scroll()
                         .children(lines),
                 )
-                .child(h_flex().w_full().justify_end().pt(px(4.)).child(cancel))
+                .child(
+                    h_flex()
+                        .w_full()
+                        .justify_flex_end()
+                        .pt(px(4.))
+                        .child(cancel),
+                )
                 .into_any_element(),
         )
     }

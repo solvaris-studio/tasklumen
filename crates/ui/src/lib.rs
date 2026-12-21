@@ -14,6 +14,7 @@ mod assets;
 mod assistants;
 mod copy;
 mod details;
+mod direction;
 mod find;
 mod look_back;
 mod main_view;

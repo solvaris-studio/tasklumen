@@ -10,6 +10,7 @@ use super::{
     stops::Stop as _,
     title_bar,
 };
+use crate::direction::Sides as _;
 use crate::{
     settings::{self, Ask, FirstRun},
     theme::{Palette, Tokens},
@@ -82,7 +83,7 @@ impl MainView {
             .flex_none()
             .w_full()
             .max_w(px(COLUMN))
-            .items_start()
+            .items_s()
             .child(
                 text(body)
                     .font_weight(body.strong)

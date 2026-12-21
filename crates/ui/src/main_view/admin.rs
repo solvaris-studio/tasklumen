@@ -3,15 +3,14 @@
 //! before, and the shield in the title bar while an administrator has approved.
 
 use super::{MainView, pages::button, stops::Stop as _};
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask, Outcome, Work},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, tooltip::Tooltip},
-    div, px,
+    StatefulInteractiveElement as _, Styled as _, Window, component::tooltip::Tooltip, div, px,
 };
 
 /// The shield of the font that draws the caption buttons.
@@ -205,6 +204,7 @@ impl MainView {
             .id("admin-give-up")
             .debug_selector(|| "admin-give-up".into())
             .flex()
+            .reading()
             .items_center()
             .flex_none()
             .h(px(32.))

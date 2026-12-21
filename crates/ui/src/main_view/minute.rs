@@ -2,6 +2,7 @@
 //! every page shows them. What is recorded stands in [`crate::minute`].
 
 use super::{MainView, stops::Stop as _};
+use crate::direction::Sides as _;
 use crate::{
     minute::{self, Stage},
     theme::{Palette, Tokens, TypeRole},
@@ -129,6 +130,7 @@ impl MainView {
                 .id("minute-close")
                 .debug_selector(|| "minute-close".into())
                 .flex()
+                .reading()
                 .items_center()
                 .justify_center()
                 .size(px(CLOSE))
@@ -148,6 +150,7 @@ impl MainView {
             .id("minute")
             .debug_selector(|| "minute".into())
             .flex()
+            .reading()
             .items_center()
             .flex_none()
             .h(px(32.))

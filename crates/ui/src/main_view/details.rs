@@ -6,6 +6,7 @@ use super::{
     pages::{M, button},
     stops::{Stop as _, frame},
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     details::{self, Cell, Sort, Table},
     processes,
@@ -14,7 +15,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, ClipboardItem, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     ScrollStrategy, StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, tooltip::Tooltip, v_flex},
+    component::{tooltip::Tooltip, v_flex},
     div,
     prelude::FluentBuilder as _,
     px, uniform_list,
@@ -54,7 +55,7 @@ fn cell(cell: &Cell, sort: Sort, top: bool, body: TypeRole, palette: &Palette) -
         })
         .w(px(width(sort)))
         .flex_none()
-        .pl(px(16.))
+        .ps(px(16.))
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis()
@@ -122,8 +123,8 @@ impl MainView {
             .and_then(|id| processes::target(snapshot, RowRef::Process(id), &self.texts));
         let commands = h_flex()
             .w_full()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(12.))
             .pb(px(16.))
             .gap(px(8.))
@@ -179,19 +180,19 @@ impl MainView {
                     cx.notify();
                 }));
             if column == Sort::Name {
-                face.flex_1().min_w_0().items_start()
+                face.flex_1().min_w_0().items_s()
             } else {
                 face.w(px(width(column)))
                     .flex_none()
-                    .pl(px(16.))
+                    .ps(px(16.))
                     .when(column.number(), |face| face.items_end())
             }
         };
         let heads = h_flex()
             .w_full()
             .h(px(56.))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .border_b_1()
             .border_color(palette.rule_strong)
             .child(head(
@@ -232,8 +233,8 @@ impl MainView {
                         .id(at)
                         .w_full()
                         .h(px(ROW))
-                        .pl(px(M))
-                        .pr(px(R))
+                        .ps(px(M))
+                        .pe(px(R))
                         .relative()
                         .when(row.selected, |line| line.bg(palette.raise))
                         .hover(|style| style.bg(palette.hover))
@@ -267,7 +268,7 @@ impl MainView {
         v_flex()
             .relative()
             .size_full()
-            .items_start()
+            .items_s()
             .key_context(super::TABLE)
             .track_focus(&self.table_focus)
             .on_action(cx.listener(|this, _: &crate::Up, _, cx| this.step_details(-1, cx)))
@@ -302,8 +303,8 @@ impl MainView {
             .child(
                 words(title)
                     .w_full()
-                    .pl(px(M))
-                    .pr(px(R))
+                    .ps(px(M))
+                    .pe(px(R))
                     .pt(px(24.))
                     .child(table.title.clone()),
             )
@@ -311,7 +312,7 @@ impl MainView {
             .when(none.is_none(), |page| page.child(heads))
             .children(none.map(|none| {
                 words(body)
-                    .pl(px(M))
+                    .ps(px(M))
                     .pt(px(8.))
                     .text_color(palette.ink_2)
                     .child(none)

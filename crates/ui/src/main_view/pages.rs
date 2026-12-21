@@ -4,6 +4,7 @@ use super::{
     MainView,
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     Down, First, Last, Up,
     processes::{self, Kind, Measure},
@@ -13,7 +14,7 @@ use gpui_kit::{
     Context, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle,
     Window, canvas,
-    component::{Icon, Sizable as _, h_flex, tooltip::Tooltip, v_flex},
+    component::{Icon, Sizable as _, tooltip::Tooltip, v_flex},
     div, px, uniform_list,
 };
 use std::rc::Rc;
@@ -244,7 +245,7 @@ impl MainView {
                 .children(selected.then(|| {
                     div()
                         .absolute()
-                        .left_0()
+                        .inset_s(px(0.))
                         .top(px(if rail { 12. } else { 10. }))
                         .w(px(3.))
                         .h(px(16.))
@@ -321,8 +322,8 @@ impl MainView {
         let heads = h_flex()
             .w_full()
             .h(px(56.))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .border_b_1()
             .border_color(palette.rule_strong)
             .child(
@@ -330,7 +331,7 @@ impl MainView {
                     .id("head-name")
                     .flex_1()
                     .min_w_0()
-                    .items_start()
+                    .items_s()
                     .pt(px(8.))
                     .cursor_pointer()
                     .child(
@@ -356,7 +357,7 @@ impl MainView {
                     .pt(px(8.))
                     .cursor_pointer();
                 let column = if head.sorted {
-                    column.bg(palette.well).items_start()
+                    column.bg(palette.well).items_s()
                 } else {
                     column.items_end().hover(|style| style.bg(palette.well))
                 };
@@ -415,10 +416,11 @@ impl MainView {
                         _ => h_flex()
                             .gap(px(8.))
                             .min_w_0()
-                            .pl(px(if row.kind == Kind::Process { 28. } else { 0. }))
+                            .ps(px(if row.kind == Kind::Process { 28. } else { 0. }))
                             .child(div().w(px(16.)).text_color(palette.ink_3).child(
                                 match row.open {
                                     Some(true) => "▾",
+                                    Some(false) if crate::direction::is_rtl() => "◂",
                                     Some(false) => "▸",
                                     None => "",
                                 },
@@ -472,7 +474,7 @@ impl MainView {
                             .flex_none()
                             .w(px(WIDE))
                             .h_full()
-                            .pr(px(12.))
+                            .pe(px(12.))
                             .gap(px(14.))
                             .bg(palette.well)
                             .child(number)
@@ -482,8 +484,8 @@ impl MainView {
                         .id(at)
                         .w_full()
                         .h(px(ROW))
-                        .pl(px(M))
-                        .pr(px(R))
+                        .ps(px(M))
+                        .pe(px(R))
                         .when_row_selected(row.selected, palette)
                         .when_section(row.kind == Kind::Section, palette)
                         .children(drawn)
@@ -527,7 +529,7 @@ impl MainView {
         let show_all = table.show_all.clone().map(|label| {
             div()
                 .id("show-all")
-                .ml(px(M))
+                .ms(px(M))
                 .mt(px(12.))
                 .cursor_pointer()
                 .font_family(body.family)
@@ -547,7 +549,7 @@ impl MainView {
         v_flex()
             .relative()
             .size_full()
-            .items_start()
+            .items_s()
             .key_context(super::TABLE)
             .track_focus(&self.table_focus)
             .on_action(cx.listener(Self::up))
@@ -571,9 +573,9 @@ impl MainView {
             .child(
                 text(title)
                     .w_full()
-                    .text_left()
-                    .pl(px(M))
-                    .pr(px(R))
+                    .text_start()
+                    .ps(px(M))
+                    .pe(px(R))
                     .pt(px(24.))
                     .child(table.title.clone()),
             )
@@ -603,8 +605,8 @@ impl MainView {
         let end = target.clone().filter(|target| !target.windows);
         h_flex()
             .w_full()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(12.))
             .pb(px(16.))
             .gap(px(8.))
@@ -628,6 +630,7 @@ impl MainView {
                 text(small)
                     .h(px(32.))
                     .flex()
+                    .reading()
                     .items_center()
                     .text_color(palette.ink_2)
                     .child(word("processes-part-of-windows"))
@@ -748,6 +751,7 @@ impl MainView {
             .track_focus(&self.question_focus)
             .on_action(cx.listener(Self::confirm))
             .flex()
+            .reading()
             .items_center()
             .justify_center()
             .bg(gpui_kit::hsla(0., 0., 0., 0.35))
@@ -895,6 +899,7 @@ pub(super) fn button_face(
         .h(px(32.))
         .px(px(12.))
         .flex()
+        .reading()
         .items_center()
         .rounded(px(4.))
         .font_family(body.family)

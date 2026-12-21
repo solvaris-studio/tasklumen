@@ -3,6 +3,7 @@
 //! keyboard opened it, and stays inside the window.
 
 use super::{MainView, pages::M};
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     Confirm, Down, First, Last, ShowMenu, Up,
     processes::{self, Offer},
@@ -12,7 +13,7 @@ use gpui_kit::{
     AnyElement, Bounds, ClipboardItem, Context, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window,
     anchored,
-    component::{Icon, IconName, h_flex, v_flex},
+    component::{Icon, IconName, v_flex},
     deferred, div, point, px,
 };
 use std::{cell::Cell, rc::Rc};
@@ -138,7 +139,13 @@ impl MainView {
         }
         let at = self.row_bounds.get().map_or_else(
             || window.mouse_position(),
-            |row| point(row.left() + px(M), row.bottom()),
+            |row| {
+                if crate::direction::is_rtl() {
+                    point(row.right() - px(M), row.bottom())
+                } else {
+                    point(row.left() + px(M), row.bottom())
+                }
+            },
         );
         self.open_menu(at, window, cx);
         self.step_menu(1);
@@ -330,8 +337,8 @@ impl MainView {
             let row = h_flex()
                 .id(("menu", at))
                 .h(px(32.))
-                .pl(px(10.))
-                .pr(px(12.))
+                .ps(px(10.))
+                .pe(px(12.))
                 .gap(px(12.))
                 .rounded(px(4.))
                 .font_family(body.family)
@@ -345,7 +352,7 @@ impl MainView {
                 .child(div().flex_1().child(word))
                 .children(entry.keys().map(|keys| {
                     div()
-                        .pl(px(24.))
+                        .ps(px(24.))
                         .font_family(small.family)
                         .text_size(small.size)
                         .text_color(if enabled {
@@ -398,6 +405,7 @@ impl MainView {
         Some(
             deferred(
                 anchored()
+                    .anchor(crate::direction::anchor())
                     .position(open.at)
                     .snap_to_window_with_margin(px(8.))
                     .child(panel),
