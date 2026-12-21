@@ -6,7 +6,7 @@
 [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
 
-> **Public beta.** Version 0.1.0-beta.7 is the newest one to try:
+> **Public beta.** Version 0.1.0-beta.8 is the newest one to try:
 > [download it](https://github.com/solvaris-studio/tasklumen/releases). It is not finished. The
 > [roadmap](ROADMAP.md) says what comes next.
 
@@ -45,6 +45,8 @@ for it, and what you can do. The numbers are one click away.
   that lasts until Tasklumen quits.
 - **Opens with Ctrl+Shift+Esc**, if you want: in the copy for all users, Settings > Task Manager lets Windows
   open Tasklumen in place of Task Manager. Ctrl+Alt+Esc needs no change in Windows.
+- **Speaks English and Hebrew**, as the display language of Windows is set. In Hebrew its windows read from
+  right to left.
 
 Tasklumen suggests and you decide: it never ends or changes anything on its own. A value it cannot read
 is shown as missing, never as zero. It installs no driver.

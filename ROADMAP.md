@@ -30,6 +30,8 @@ roadmap: there is no separate project board.
 - [x] **Seventh beta**, 0.1.0-beta.7: Start, Stop and Restart of services and the switches of apps that
   start for every user, through the Tasklumen service; an install only for you; and Ctrl+Shift+Esc for
   Tasklumen, if you want it
+- [x] **Eighth beta**, 0.1.0-beta.8: Hebrew, from right to left, when it is the display language of Windows;
+  and the group Updates in Settings, which waits for the keys
 
 ## Next
 
@@ -48,7 +50,8 @@ roadmap: there is no separate project board.
    in Settings, and Install in every copy but one of Scoop: through setup in the copy for all users, and by the
    app itself in a copy for one user and a portable copy. All of it starts with the first version that has the
    keys.
-6. **Languages and accessibility.** Nine languages, keyboard, screen reader. High contrast and themes.
+6. **Languages and accessibility.** Nine languages, keyboard, screen reader. High contrast and themes. Done:
+   Hebrew, from right to left, and the keyboard in the whole window.
 7. **1.0**, then winget and a code signature.
 
 Recordings of real PCs for the rules are still missing; the betas, `tl record` and "Record one
