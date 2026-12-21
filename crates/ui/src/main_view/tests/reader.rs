@@ -104,6 +104,14 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
         .collect();
     assert_eq!(lit.len(), 1, "{columns:?}");
     assert!(lit[0].contains(" GB"), "{lit:?}");
+    let labels: Vec<_> = columns
+        .iter()
+        .filter_map(|column| column["label"].as_str())
+        .collect();
+    assert!(
+        labels.iter().any(|label| label.starts_with("Free, ")),
+        "{labels:?}"
+    );
     // The main button and the quiet link have their words as names.
     let buttons = with_role(&nodes, "Button");
     let named = |node: &&Value| {
@@ -194,4 +202,54 @@ fn a_question_is_an_alert_with_its_reason_and_named_buttons(cx: &mut TestAppCont
     for words in ["Cancel", "End task"] {
         assert!(buttons.contains(&words), "{words}: {buttons:?}");
     }
+}
+
+#[gpui_kit::test]
+fn the_table_is_a_tree_grid_whose_rows_say_where_they_stand(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::CpuHog);
+    let (view, cx, _) = open(source.clone(), cx);
+    in_front(cx);
+    run_until(&source, 40);
+    view.update(cx, |view, cx| {
+        view.page = crate::Page::Processes;
+        cx.notify();
+    });
+    draw(cx);
+    let nodes = nodes(cx);
+    let grids = with_role(&nodes, "TreeGrid");
+    assert_eq!(grids.len(), 1, "{grids:?}");
+    assert_eq!(grids[0]["label"], "Processes");
+    let heads = with_role(&nodes, "ColumnHeader");
+    assert!(heads.len() >= 2, "{heads:?}");
+    assert_eq!(heads[0]["label"], "Name");
+    let sorted: Vec<_> = heads
+        .iter()
+        .filter_map(|head| head["description"].as_str())
+        .filter(|words| words.starts_with("Sorted by "))
+        .collect();
+    assert_eq!(sorted, ["Sorted by Memory, largest first"]);
+    // The rows: the sections, then the apps under them, with the finding said in words.
+    let rows = with_role(&nodes, "Row");
+    assert!(rows.len() > 3, "{rows:?}");
+    assert_eq!(rows[1]["level"], 1);
+    let lit: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row["label"].as_str())
+        .filter(|label| label.ends_with(", named in the sentence"))
+        .collect();
+    assert_eq!(lit, ["Lanternfish Video, named in the sentence"]);
+    let app = rows.iter().find(|row| row["level"] == 2).expect("an app");
+    assert!(app["position_in_set"].as_u64().is_some(), "{app}");
+    assert!(app["size_of_set"].as_u64().is_some(), "{app}");
+    // Every row has a head with its name and cells with the numbers.
+    assert!(with_role(&nodes, "RowHeader").len() >= rows.len() - 1);
+    let cells = with_role(&nodes, "Cell");
+    assert!(
+        cells.iter().any(|cell| {
+            let words = cell["label"].as_str().unwrap_or_default();
+            words.ends_with(" GB")
+        }),
+        "{cells:?}"
+    );
 }

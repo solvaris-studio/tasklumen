@@ -368,7 +368,11 @@ impl MainView {
         // The selected row tells where it is drawn this time; until then nobody knows.
         self.row_bounds.set(None);
         let row_bounds = self.row_bounds.clone();
+        // For the screen reader the heads are the first row of the tree grid (`system.md` 15).
         let heads = h_flex()
+            .id("heads")
+            .role(Role::Row)
+            .aria_row_index(0)
             .w_full()
             .h(px(56.))
             .ps(px(M))
@@ -378,6 +382,9 @@ impl MainView {
             .child(
                 v_flex()
                     .id("head-name")
+                    .role(Role::ColumnHeader)
+                    .aria_label(table.name.clone())
+                    .aria_description(table.count.clone())
                     .flex_1()
                     .min_w_0()
                     .items_s()
@@ -397,9 +404,20 @@ impl MainView {
             )
             .children(table.heads.iter().map(|head| {
                 let measure = head.measure;
+                let sorted = head.sorted.then(|| {
+                    let column = tasklumen_i18n::Value::Text(head.name.clone());
+                    self.texts.text("a11y-sorted", &[("column", column)])
+                });
                 // The sorted column writes its total where its numbers stand, on its band.
                 let column = v_flex()
                     .id(head.name.clone())
+                    .role(Role::ColumnHeader)
+                    .aria_label(head.name.clone());
+                let column = match sorted.flatten() {
+                    Some(sorted) => column.aria_description(sorted),
+                    None => column,
+                };
+                let column = column
                     .flex_none()
                     .h_full()
                     .w(px(if head.sorted { WIDE } else { NARROW }))
@@ -443,6 +461,21 @@ impl MainView {
         let rows_table = table.clone();
         let colours = palette.clone();
         let focus = self.table_focus.clone();
+        let places = Rc::new(processes::places(&table.rows));
+        // What the reader hears of a row: its name, and that the sentence names it.
+        let heard: Rc<Vec<String>> = Rc::new(
+            table
+                .rows
+                .iter()
+                .map(|row| {
+                    let name = tasklumen_i18n::Value::Text(row.name.clone());
+                    row.lit
+                        .then(|| self.texts.text("a11y-row-lit", &[("name", name)]))
+                        .flatten()
+                        .unwrap_or_else(|| row.name.clone())
+                })
+                .collect(),
+        );
         let rows = uniform_list("processes", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -486,7 +519,13 @@ impl MainView {
                                 }),
                             ),
                     };
-                    let cells = row.cells.iter().zip(&rows_table.heads).map(|(cell, head)| {
+                    let cells = row.cells.iter().zip(&rows_table.heads).enumerate();
+                    let cells = cells.map(|(column, (cell, head))| {
+                        let words = if cell.partial {
+                            format!("{}+", cell.text)
+                        } else {
+                            cell.text.clone()
+                        };
                         let number = text(body)
                             .w(px(if head.sorted { NUMBER } else { NARROW }))
                             .flex_none()
@@ -497,13 +536,14 @@ impl MainView {
                             } else {
                                 palette.ink
                             })
-                            .child(if cell.partial {
-                                format!("{}+", cell.text)
-                            } else {
-                                cell.text.clone()
-                            });
+                            .child(words.clone());
+                        // The bar has no text of its own (`system.md` 15).
+                        let place = h_flex()
+                            .id(("cell", column))
+                            .role(Role::Cell)
+                            .aria_label(words);
                         if !head.sorted {
-                            return h_flex().flex_none().w(px(NARROW)).child(number);
+                            return place.flex_none().w(px(NARROW)).child(number);
                         }
                         let bar = cell.bar.map(|share| {
                             let face = if row.lit {
@@ -519,7 +559,7 @@ impl MainView {
                             face.h(px(if row.kind == Kind::Process { 6. } else { 12. }))
                                 .w(px(((WIDE - NUMBER - 40.) * share).max(1.)))
                         });
-                        h_flex()
+                        place
                             .flex_none()
                             .w(px(WIDE))
                             .h_full()
@@ -529,16 +569,41 @@ impl MainView {
                             .child(number)
                             .child(h_flex().flex_1().children(bar))
                     });
-                    h_flex()
+                    let place = places[at];
+                    let line = h_flex()
                         .id(at)
-                        .w_full()
+                        .role(Role::Row)
+                        .aria_label(heard[at].clone())
+                        .aria_row_index(at + 1)
+                        .aria_level(place.level)
+                        .aria_position_in_set(place.at)
+                        .aria_size_of_set(place.of)
+                        .aria_selected(row.selected);
+                    let line = match row.open {
+                        Some(open) => line.aria_expanded(open),
+                        None => line,
+                    };
+                    let line = match &row.detail {
+                        Some(detail) => line.aria_description(detail.clone()),
+                        None => line,
+                    };
+                    line.w_full()
                         .h(px(ROW))
                         .ps(px(M))
                         .pe(px(R))
                         .when_row_selected(row.selected, palette)
                         .when_section(row.kind == Kind::Section, palette)
                         .children(drawn)
-                        .child(h_flex().flex_1().min_w_0().overflow_hidden().child(name))
+                        .child(
+                            h_flex()
+                                .id("name")
+                                .role(Role::RowHeader)
+                                .aria_label(heard[at].clone())
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(name),
+                        )
                         .children(cells)
                         .on_click(move |_, window, cx| {
                             let _ = view.update(cx, |this, cx| {
@@ -574,6 +639,22 @@ impl MainView {
                 .min_h_0()
         } else {
             rows.flex_1()
+        };
+        // The heads and the rows are one tree grid; its rows say where they stand.
+        let grid = v_flex()
+            .id("table")
+            .role(Role::TreeGrid)
+            .aria_label(self.texts.text("nav-processes", &[]).unwrap_or_default())
+            .aria_row_count(table.rows.len() + 1)
+            .aria_column_count(table.heads.len() + 1)
+            .w_full()
+            .min_h_0()
+            .child(heads)
+            .child(rows);
+        let grid = if table.show_all.is_some() {
+            grid.flex_shrink(1.)
+        } else {
+            grid.flex_1()
         };
         let show_all = table.show_all.clone().map(|label| {
             div()
@@ -629,8 +710,7 @@ impl MainView {
                     .child(table.title.clone()),
             )
             .child(commands)
-            .child(heads)
-            .child(rows)
+            .child(grid)
             .children(show_all)
             .children(question)
             .into_any_element()

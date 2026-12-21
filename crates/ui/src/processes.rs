@@ -162,6 +162,50 @@ pub(crate) struct Row {
     pub(crate) found: Option<Range<usize>>,
 }
 
+/// Where a row stands in the tree, for the screen reader (`system.md` 15).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Place {
+    /// 1 for the outermost rows.
+    pub(crate) level: usize,
+    /// From 1, among the rows of the same level under the same row.
+    pub(crate) at: usize,
+    pub(crate) of: usize,
+}
+
+/// The place of every row: a process stands under its app, and an app under its section if the
+/// table has sections.
+pub(crate) fn places(rows: &[Row]) -> Vec<Place> {
+    let sections = rows.iter().any(|row| row.kind == Kind::Section);
+    let level = |row: &Row| match row.kind {
+        Kind::Section => 1,
+        Kind::App => 1 + usize::from(sections),
+        Kind::Process => 2 + usize::from(sections),
+    };
+    // A row starts new sets for every level under its own.
+    let mut counts = [0; 4];
+    let mut places: Vec<Place> = rows
+        .iter()
+        .map(|row| {
+            let level = level(row);
+            counts[level + 1..].fill(0);
+            counts[level] += 1;
+            Place {
+                level,
+                at: counts[level],
+                of: 0,
+            }
+        })
+        .collect();
+    // Backwards, the last of each set says how many it has.
+    let mut last = [None; 4];
+    for place in places.iter_mut().rev() {
+        let of = *last[place.level].get_or_insert(place.at);
+        place.of = of;
+        last[place.level + 1..].fill(None);
+    }
+    places
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Head {
     pub(crate) measure: Measure,

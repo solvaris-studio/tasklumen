@@ -635,21 +635,7 @@ impl MainView {
         };
         // For the screen reader every column is an item with one text (`system.md` 15).
         let heard: Vec<String> = match &chart {
-            Chart::Columns(bars) => bars
-                .iter()
-                .map(|bar| {
-                    let id = if bar.lit {
-                        "a11y-column-lit"
-                    } else {
-                        "a11y-column"
-                    };
-                    let args = [
-                        ("app", Value::Text(bar.name.clone())),
-                        ("value", Value::Text(bar.value.clone())),
-                    ];
-                    self.texts.text(id, &args).unwrap_or_default()
-                })
-                .collect(),
+            Chart::Columns(bars) => bars.iter().map(|bar| bar.heard.clone()).collect(),
             Chart::Series { .. } => Vec::new(),
         };
         let drawn = picture(chart, plot, least, room, outlined, palette, press);
