@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::fs::{self, File};
 use std::process::{Child, Command};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tasklumen_ipc::instance::{AppReply, AppRequest, Surface};
 use tasklumen_ipc::names::object;
@@ -28,6 +29,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MOUSEMOVE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 use windows::core::{PCWSTR, w};
+
+/// Each test opens windows, and the small window at the icon closes when another one takes the focus.
+/// So the tests take turns.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn take_turn() -> MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The app with an entry, files and an icon of its own.
 struct App {
@@ -277,6 +286,7 @@ fn the_taskbar_takes_icons() -> bool {
 #[test]
 #[ignore = "opens a window and puts an icon into the tray; CI runs this"]
 fn the_window_closes_into_the_tray_and_comes_back() {
+    let _turn = take_turn();
     if !the_taskbar_takes_icons() {
         return;
     }
@@ -323,6 +333,7 @@ fn places(window: HWND) -> ([i32; 4], [i32; 4]) {
 #[test]
 #[ignore = "opens a window and puts an icon into the tray; CI runs this"]
 fn a_click_on_the_icon_opens_the_small_window() {
+    let _turn = take_turn();
     if !the_taskbar_takes_icons() {
         return;
     }
@@ -396,6 +407,7 @@ fn until(app: &App, what: &str, mut is_so: impl FnMut() -> bool) {
 #[test]
 #[ignore = "opens a window and puts an icon into the tray; CI runs this"]
 fn the_widget_stays_where_the_user_left_it() {
+    let _turn = take_turn();
     if !the_taskbar_takes_icons() {
         return;
     }
@@ -469,6 +481,7 @@ fn the_widget_stays_where_the_user_left_it() {
 #[test]
 #[ignore = "opens a window and puts an icon into the tray; CI runs this"]
 fn the_first_close_only_asks() {
+    let _turn = take_turn();
     if !the_taskbar_takes_icons() {
         return;
     }
@@ -495,6 +508,7 @@ fn the_first_close_only_asks() {
 #[test]
 #[ignore = "opens a window; CI runs this"]
 fn who_wants_no_icon_quits_with_the_window() {
+    let _turn = take_turn();
     let app = App::start("quits", r#"{ "tray": { "stay": false } }"#, &[]);
     app.comes_to(Surface::Visible);
     app.close_the_window();
@@ -508,6 +522,7 @@ fn who_wants_no_icon_quits_with_the_window() {
 #[test]
 #[ignore = "opens a window; CI runs this"]
 fn without_an_icon_it_quits_with_the_window() {
+    let _turn = take_turn();
     for settings in [r#"{ "tray": { "stay": true } }"#, "{}"] {
         let app = App::start_with("refused", "refused", settings, &["--tray"]);
         app.comes_to(Surface::Hidden);
