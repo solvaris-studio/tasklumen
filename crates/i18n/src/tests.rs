@@ -130,38 +130,18 @@ fn hebrew_says_it_with_the_same_values_and_marks_in_every_form() {
     }
 }
 
+/// English and Hebrew are exact (`system.md` 16): a new English text needs its Hebrew.
 #[test]
-fn every_sentence_reason_and_button_is_in_hebrew() {
-    let hebrew = messages(&[HE_VERDICTS]);
-    let missing: Vec<String> = messages(&[EN_VERDICTS])
-        .into_keys()
-        .filter(|id| !hebrew.contains_key(id))
-        .collect();
-    assert!(missing.is_empty(), "{missing:?}");
-    // The texts of the interface follow; until then they are shown in English. The list only gets
-    // shorter.
-    let hebrew = messages(&[HE_INTERFACE]);
-    let missing = messages(&[EN_INTERFACE])
-        .into_keys()
-        .filter(|id| !hebrew.contains_key(id))
-        .count();
-    assert!(
-        missing <= 523,
-        "{missing} texts of the interface have no Hebrew"
-    );
-}
-
-#[test]
-fn a_text_without_hebrew_yet_is_shown_as_in_english() {
-    let (english, hebrew) = (Texts::english(), Texts::hebrew());
-    let translated = messages(&[HE_VERDICTS, HE_INTERFACE]);
-    for id in messages(&[EN_INTERFACE]).into_keys() {
-        if !translated.contains_key(&id) {
-            assert_eq!(hebrew.text(&id, &[]), english.text(&id, &[]), "{id}");
-        }
+fn every_text_is_in_hebrew() {
+    for (english, hebrew) in [(EN_VERDICTS, HE_VERDICTS), (EN_INTERFACE, HE_INTERFACE)] {
+        let hebrew = messages(&[hebrew]);
+        let missing: Vec<String> = messages(&[english])
+            .into_keys()
+            .filter(|id| !hebrew.contains_key(id))
+            .collect();
+        assert!(missing.is_empty(), "no Hebrew for {missing:?}");
     }
 }
-
 #[test]
 fn hebrew_keeps_every_value_in_its_own_direction_on_the_screen_only() {
     let args = Args::from([

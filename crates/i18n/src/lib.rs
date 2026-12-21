@@ -75,7 +75,8 @@ impl Texts {
         Self::of("en-US", &[])
     }
 
-    /// Hebrew. A message without Hebrew yet is shown in English, and a test lists such messages.
+    /// Hebrew. A test makes sure that every message has its Hebrew; should one be missing, it is
+    /// shown in English.
     pub fn hebrew() -> Self {
         Self::of("he-IL", &[HE_VERDICTS, HE_INTERFACE])
     }
@@ -153,7 +154,7 @@ impl Texts {
 
     /// The text for the screen: the marks of direction where the values and the lines begin.
     fn screen(&self, text: &str) -> String {
-        // A text still in English, because it has no Hebrew yet, stays as English is shown.
+        // A text without Hebrew letters, such as "PID", stays as English shows it.
         if !self.rtl || !has_rtl_letters(text) {
             return unmarked(text);
         }

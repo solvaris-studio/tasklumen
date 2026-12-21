@@ -16,8 +16,7 @@ All notable changes are listed here. The format follows
   place of the old files, without an administrator. The new version starts and has to show real data within
   30 seconds; otherwise its files go again, and the old version comes back with its window and says so.
 - When the display language of Windows is Hebrew, Tasklumen speaks Hebrew and its windows read from right to
-  left. Every sentence, reason and button is in Hebrew; the other texts still show in English for now. The Hebrew
-  was written with the help of AI, so corrections in an issue are welcome.
+  left. The Hebrew was written with the help of AI, so corrections in an issue are welcome.
 
 ### Fixed
 
