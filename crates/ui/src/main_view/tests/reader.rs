@@ -3,7 +3,9 @@
 use super::{draw, open, run_until, sentence_of, sim};
 use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::Value;
+use tasklumen_core::model::{ProbeSource as _, RowRef};
 use tasklumen_core::sim::Story;
+use tasklumen_i18n::Texts;
 
 /// What the screen reader was given with the last frame: the role, name and states of each node.
 fn nodes(cx: &mut VisualTestContext) -> Vec<Value> {
@@ -79,9 +81,43 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     let full = memory["numeric_value"].as_f64().expect("how full");
     assert!((0. ..=100.).contains(&full), "{memory}");
     assert_eq!(memory["max_numeric_value"], 100.);
+    // The value is the number that the name says.
+    for meter in &meters {
+        if let Some(value) = meter["numeric_value"].as_f64() {
+            let label = meter["label"].as_str().unwrap();
+            assert!(label.ends_with(&format!(", {value}%")), "{meter}");
+        }
+    }
     assert!(
         memory["description"].as_str().unwrap().contains(" GB"),
         "{memory}"
+    );
+
+    // The picture is a figure in which every column says what it is.
+    assert_eq!(with_role(&nodes, "Figure").len(), 1);
+    let columns = with_role(&nodes, "ListItem");
+    assert!(columns.len() >= 3, "{columns:?}");
+    let lit: Vec<_> = columns
+        .iter()
+        .filter_map(|column| column["label"].as_str())
+        .filter(|label| label.ends_with(", named in the sentence"))
+        .collect();
+    assert_eq!(lit.len(), 1, "{columns:?}");
+    assert!(lit[0].contains(" GB"), "{lit:?}");
+    // The main button and the quiet link have their words as names.
+    let buttons = with_role(&nodes, "Button");
+    let named = |node: &&Value| {
+        node["label"]
+            .as_str()
+            .is_some_and(|label| label.starts_with("Ask "))
+    };
+    assert!(buttons.iter().any(named), "{buttons:?}");
+    let links = with_role(&nodes, "Link");
+    assert!(
+        links.iter().any(|link| link["label"]
+            .as_str()
+            .is_some_and(|label| !label.is_empty())),
+        "{links:?}"
     );
 
     // The finding is told once, the sentence and then the reason.
@@ -116,4 +152,46 @@ fn nothing_is_told_while_another_window_is_active(cx: &mut TestAppContext) {
     run_until(&source, 60);
     draw(cx);
     assert_eq!(told(&nodes(cx)), None);
+}
+
+#[gpui_kit::test]
+fn a_question_is_an_alert_with_its_reason_and_named_buttons(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::CpuHog);
+    let (view, cx, _) = open(source.clone(), cx);
+    in_front(cx);
+    run_until(&source, 40);
+    let texts = Texts::english();
+    let snapshot = source.latest();
+    let hog = snapshot
+        .as_ref()
+        .and_then(|snapshot| snapshot.apps.data.value())
+        .and_then(|apps| {
+            let hog = apps
+                .iter()
+                .find(|group| texts.title(&group.title) == "Lanternfish Video");
+            hog.map(|group| group.id)
+        })
+        .unwrap();
+    let target = crate::processes::target(snapshot.as_deref(), RowRef::App(hog), &texts).unwrap();
+    view.update(cx, |view, cx| {
+        view.page = crate::Page::Processes;
+        view.table.selected = Some(RowRef::App(hog));
+        view.question = Some(target);
+        cx.notify();
+    });
+    draw(cx);
+    let nodes = nodes(cx);
+    let alerts = with_role(&nodes, "AlertDialog");
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    let title = alerts[0]["label"].as_str().unwrap();
+    assert!(title.contains("Lanternfish Video"), "{title}");
+    assert!(!alerts[0]["description"].as_str().unwrap().is_empty());
+    let buttons: Vec<_> = with_role(&nodes, "Button")
+        .into_iter()
+        .filter_map(|button| button["label"].as_str())
+        .collect();
+    for words in ["Cancel", "End task"] {
+        assert!(buttons.contains(&words), "{words}: {buttons:?}");
+    }
 }

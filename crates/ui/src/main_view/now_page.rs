@@ -407,8 +407,9 @@ impl MainView {
                             .aria_label(heard.unwrap_or_default())
                             .aria_min_numeric_value(0.)
                             .aria_max_numeric_value(100.);
+                        // In f64, as the words on the screen, so that the value is their number.
                         let cell = match reading.fill {
-                            Some(fill) => cell.aria_numeric_value(f64::from(fill * 100.).round()),
+                            Some(fill) => cell.aria_numeric_value((f64::from(fill) * 100.).round()),
                             None => cell,
                         };
                         let cell = match &reading.detail {
@@ -632,10 +633,37 @@ impl MainView {
                 .children(frame.map(|frame| around.child(frame)))
                 .into_any_element()
         };
+        // For the screen reader every column is an item with one text (`system.md` 15).
+        let heard: Vec<String> = match &chart {
+            Chart::Columns(bars) => bars
+                .iter()
+                .map(|bar| {
+                    let id = if bar.lit {
+                        "a11y-column-lit"
+                    } else {
+                        "a11y-column"
+                    };
+                    let args = [
+                        ("app", Value::Text(bar.name.clone())),
+                        ("value", Value::Text(bar.value.clone())),
+                    ];
+                    self.texts.text(id, &args).unwrap_or_default()
+                })
+                .collect(),
+            Chart::Series { .. } => Vec::new(),
+        };
         let drawn = picture(chart, plot, least, room, outlined, palette, press);
         let picture = div()
             .id("now-picture")
             .debug_selector(|| "now-picture".to_owned())
+            .role(Role::Figure)
+            .a11y_synthetic_children(move |tree| {
+                for (at, words) in heard.into_iter().enumerate() {
+                    let mut column = gpui_kit::accesskit::Node::new(Role::ListItem);
+                    column.set_label(words);
+                    tree.push_child(tree.synthetic_node_id(("column", at)), column);
+                }
+            })
             .flex_1()
             .min_w_0()
             .child(drawn);
@@ -947,6 +975,8 @@ impl MainView {
             words = words.child(
                 face.id("now-button")
                     .debug_selector(|| "now-button".to_owned())
+                    .role(Role::Button)
+                    .aria_label(button.label.clone())
                     .mt(px(gaps.button))
                     .h(px(36.))
                     .max_w_full()
@@ -983,6 +1013,8 @@ impl MainView {
                 text(body)
                     .id("now-link")
                     .debug_selector(|| "now-link".to_owned())
+                    .role(Role::Link)
+                    .aria_label(second.label.clone())
                     .cursor_pointer()
                     .hover(|style| style.text_color(palette.ink).underline())
                     .stop(palette)

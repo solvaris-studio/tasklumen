@@ -806,6 +806,11 @@ impl MainView {
             .bg(gpui_kit::hsla(0., 0., 0., 0.35))
             .child(
                 v_flex()
+                    // The screen reader says the question and its reason when it opens.
+                    .id("question")
+                    .role(Role::AlertDialog)
+                    .aria_label(title.clone())
+                    .aria_description(reason.clone())
                     .w(px(440.))
                     .p(px(24.))
                     .rounded(px(8.))
@@ -930,7 +935,9 @@ pub(super) fn button(
     main: bool,
     palette: &Palette,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
-    button_face(id, enabled, main, palette).child(label)
+    button_face(id, enabled, main, palette)
+        .aria_label(label.clone())
+        .child(label)
 }
 
 /// The same without its words, for a button that has an icon before them.
@@ -945,6 +952,8 @@ pub(super) fn button_face(
         .id(id)
         // For the tests. A release build leaves it out.
         .debug_selector(|| id.to_owned())
+        .role(Role::Button)
+        .aria_disabled(!enabled)
         .h(px(32.))
         .px(px(12.))
         .flex()
