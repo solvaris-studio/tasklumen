@@ -294,11 +294,7 @@ impl Pc for ThisPc {
     type Machine = Hive;
 
     fn is_installed_copy(&self) -> bool {
-        let this = std::env::current_exe().ok();
-        let install = Install::of_this_pc().ok();
-        this.zip(install)
-            .and_then(|(this, install)| install.version_of(&this, &[file::APP]))
-            .is_some()
+        is_installed_copy()
     }
 
     fn machine(&self) -> &Hive {
@@ -340,3 +336,12 @@ impl Pc for ThisPc {
 
 #[cfg(test)]
 mod tests;
+
+/// Whether this program is the app of the copy that setup installed for all users.
+pub(crate) fn is_installed_copy() -> bool {
+    let this = std::env::current_exe().ok();
+    let install = Install::of_this_pc().ok();
+    this.zip(install)
+        .and_then(|(this, install)| install.version_of(&this, &[file::APP]))
+        .is_some()
+}

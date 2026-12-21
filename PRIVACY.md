@@ -16,7 +16,9 @@ files and users, for a file of yours; it sends nothing either. "Record one minut
 does the same: the recording is in the memory of the window, and reaches the disk only if you save it. If you
 let AI assistants ask Tasklumen, which is off until you turn it on in Settings, `tl mcp` answers an assistant
 on this PC that you connected yourself: with what `tl why` and `tl ps` say, so also with the names of your apps
-and processes, and after a second switch with the history. Version 0.1.0-beta.1 stored nothing but what setup installs. The settings for the update check and crash reports come in later versions.
+and processes, and after a second switch with the history. Version 0.1.0-beta.1 stored nothing but what setup installs. Settings has the switch for the update check:
+until a version has the keys to check a new one with, it asks nobody, whatever the switch says. The settings
+for crash reports come in a later version.
 
 These rules apply to every release:
 
@@ -33,8 +35,10 @@ These rules apply to every release:
 - **Find** keeps nothing of what you look for. If the path leads to another computer, the app asks you
   first, each time. Only after your yes does Windows open the path there, and it signs in to that
   computer with your name, as Explorer does.
-- **Update check:** the app asks GitHub for the newest version. GitHub sees your IP address, as with any
-  download. You can turn the check off.
+- **Update check:** once a day, and only after you said yes in setup or in Settings, the app asks GitHub for
+  the newest version. GitHub sees your IP address, as with any download. The app keeps the date of the last
+  answer in its settings, and what that answer said in a folder `update` next to them. You can turn the check
+  off.
 - **Crash reports** are sent only after you agree, each time or always. They contain the version, the
   version of Windows and the place in the code, and no names of processes, files or users.
 

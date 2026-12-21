@@ -30,6 +30,8 @@ mod startup;
 mod tray;
 #[cfg(windows)]
 mod uninstall;
+#[cfg(windows)]
+mod updates;
 
 #[cfg(windows)]
 fn main() {
