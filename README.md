@@ -45,8 +45,8 @@ for it, and what you can do. The numbers are one click away.
   that lasts until Tasklumen quits.
 - **Opens with Ctrl+Shift+Esc**, if you want: in the copy for all users, Settings > Task Manager lets Windows
   open Tasklumen in place of Task Manager. Ctrl+Alt+Esc needs no change in Windows.
-- **Speaks English, Hebrew and German**, as the display language of Windows is set. In Hebrew its windows
-  read from right to left.
+- **Speaks English, Hebrew, German, Spanish, French, Portuguese and Russian**, as the display language of
+  Windows is set. In Hebrew its windows read from right to left.
 
 Tasklumen suggests and you decide: it never ends or changes anything on its own. A value it cannot read
 is shown as missing, never as zero. It installs no driver.
@@ -54,7 +54,7 @@ is shown as missing, never as zero. It installs no driver.
 ## What comes next
 
 - More commands for the command line.
-- More languages besides English, Hebrew and German, and updates that install themselves.
+- Chinese and Japanese, and updates that install themselves.
 
 ## Install
 
