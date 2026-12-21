@@ -10,6 +10,8 @@ All notable changes are listed here. The format follows
 
 - Settings has a group Updates: a switch for the check once a day, a button that checks at once, and the page of
   the releases. A version asks only after a yes, and only once it has the keys to check a new version with.
+- In the copy that setup installs for all users, Install in Settings downloads a newer version and lets setup put it
+  in place, after the approval of Windows.
 
 ## [0.1.0-beta.7] - 2026-12-21
 
