@@ -416,6 +416,9 @@ pub(crate) struct Bar {
     pub(crate) hollow: bool,
     /// The app of the column. The bundle, free memory and the like have none.
     pub(crate) app: Option<GroupId>,
+    /// What the screen reader says of it (`system.md` 15): "Northwind Browser, 4.1 GB, named in
+    /// the sentence", "All others together, 5.8 GB", "Free, 0.9 GB".
+    pub(crate) heard: String,
 }
 
 /// Whether the picture is drawn as outlines only: early, or ended (`system.md` 8.5).
@@ -433,13 +436,29 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
     let lights = verdict.state == VerdictState::Finding;
     let proof = verdict.proof.as_ref()?;
     let text = |id: &str| texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-    let bar = |name: String, arg: &Arg, lit: bool, hollow: bool| Bar {
-        name,
-        value: texts.arg(arg),
-        height: size(arg).unwrap_or(0.),
-        lit,
-        hollow,
-        app: None,
+    let heard = |id: &str, name: &str, value: &str| {
+        let args = [
+            ("app", Value::Text(name.to_owned())),
+            ("value", Value::Text(value.to_owned())),
+        ];
+        texts.text(id, &args).unwrap_or_default()
+    };
+    let bar = |name: String, arg: &Arg, lit: bool, hollow: bool| {
+        let value = texts.arg(arg);
+        let heard = match (name.is_empty(), lit) {
+            (true, _) => value.clone(),
+            (false, true) => heard("a11y-column-lit", &name, &value),
+            (false, false) => heard("a11y-column", &name, &value),
+        };
+        Bar {
+            name,
+            value,
+            height: size(arg).unwrap_or(0.),
+            lit,
+            hollow,
+            app: None,
+            heard,
+        }
     };
     let mut bars = match &proof.picture {
         Picture::None => return None,
@@ -484,10 +503,16 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
                 } else {
                     text("now-others")
                 };
-                drawn.push(bar(name, &bundle, false, false));
+                let mut bundle = bar(name, &bundle, false, false);
+                if !only_no_app {
+                    bundle.heard = heard("a11y-others", "", &bundle.value);
+                }
+                drawn.push(bundle);
             }
             if let Some(free) = free {
-                drawn.push(bar(text("now-free"), free, false, true));
+                let mut free = bar(text("now-free"), free, false, true);
+                free.heard = heard("a11y-free", "", &free.value);
+                drawn.push(free);
             }
             drawn
         }

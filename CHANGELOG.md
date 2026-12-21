@@ -24,6 +24,10 @@ All notable changes are listed here. The format follows
 - A screen reader says a question as an alert, with its reason, and the name of every button in it. On
   Now it finds the picture as a figure whose columns say the app and the amount, and which of them the
   sentence names, and the main button and the link under the reason by their words.
+- A screen reader finds the table of Processes as a tree grid: the heads, with the sorted one said in
+  words, and rows that say their level, their place among the rows beside them, whether they are open
+  or selected, and that the sentence names their app. In the picture on Now the bundle is "All others
+  together" and free memory "Free".
 
 ### Fixed
 

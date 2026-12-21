@@ -869,6 +869,7 @@ theme-refused = הקובץ הזה הוא לא ערכת נושא של Tasklumen.
 
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, מוזכרת במשפט
+a11y-row-lit = { $name }, מוזכרת במשפט
 a11y-others = כל השאר יחד, { $value }
 a11y-free = פנוי, { $value }
 a11y-reading = { $resource }, { $value }

@@ -1,4 +1,4 @@
-use super::{Kind, Measure, View, find, offer, table, target};
+use super::{Kind, Measure, Place, View, find, offer, places, table, target};
 use tasklumen_core::model::{Actions, Mono, ProbeSource, RowRef, Section};
 use tasklumen_core::sim::{SimProbe, Story};
 use tasklumen_i18n::{Texts, Units};
@@ -60,6 +60,78 @@ fn an_opened_app_shows_its_processes_and_a_selection_changes_the_title() {
         "{}",
         table.title
     );
+}
+
+/// For the screen reader a process stands under its app and an app under its section, each with
+/// its place among the rows beside it.
+#[test]
+fn every_row_knows_its_level_and_place_in_the_tree() {
+    let texts = Texts::english();
+    let source = after(Story::MemoryPressure, 10);
+    let snapshot = source.latest();
+    let apps = snapshot.as_ref().unwrap().apps.data.value().unwrap();
+    let group = apps.iter().find(|group| group.members.len() > 1).unwrap();
+    let mut view = View::default();
+    view.open.insert(group.id);
+    let table = table(snapshot.as_deref(), &view, &texts).unwrap();
+    let places = places(&table.rows);
+    assert_eq!(places.len(), table.rows.len());
+    let sections: Vec<_> = table
+        .rows
+        .iter()
+        .zip(&places)
+        .filter(|(row, _)| row.kind == Kind::Section)
+        .map(|(_, place)| *place)
+        .collect();
+    let count = sections.len();
+    assert!(count > 1);
+    for (at, place) in sections.iter().enumerate() {
+        assert_eq!(
+            *place,
+            Place {
+                level: 1,
+                at: at + 1,
+                of: count
+            }
+        );
+    }
+    // The apps of the first section.
+    let apps = table.rows[1..]
+        .iter()
+        .take_while(|row| row.kind != Kind::Section)
+        .filter(|row| row.kind == Kind::App)
+        .count();
+    assert_eq!(
+        places[1],
+        Place {
+            level: 2,
+            at: 1,
+            of: apps
+        }
+    );
+    // The processes of the opened app.
+    let at = table
+        .rows
+        .iter()
+        .position(|row| row.id == Some(RowRef::App(group.id)))
+        .unwrap();
+    let members = group.members.len();
+    for step in 1..=members {
+        assert_eq!(
+            places[at + step],
+            Place {
+                level: 3,
+                at: step,
+                of: members
+            }
+        );
+    }
+    // The app after it is again beside the opened one.
+    if table.rows.get(at + members + 1).map(|row| row.kind) == Some(Kind::App) {
+        let opened = places[at];
+        assert_eq!(places[at + members + 1].at, opened.at + 1);
+        assert_eq!(places[at + members + 1].of, opened.of);
+    }
 }
 
 #[test]
