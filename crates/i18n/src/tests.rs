@@ -235,13 +235,17 @@ fn the_language_of_windows_chooses_the_texts() {
         Texts::for_languages(&["he-IL", "en-US"]).language(),
         "he-IL"
     );
-    assert_eq!(Texts::for_languages(&["fr-FR", "he"]).language(), "he-IL");
+    assert_eq!(Texts::for_languages(&["nl-NL", "he"]).language(), "he-IL");
     assert_eq!(Texts::for_languages(&["iw-IL"]).language(), "he-IL");
     assert_eq!(
         Texts::for_languages(&["en-GB", "he-IL"]).language(),
         "en-US"
     );
     assert_eq!(Texts::for_languages(&["de-AT", "he"]).language(), "de-DE");
+    assert_eq!(Texts::for_languages(&["fr-CA", "he"]).language(), "fr-FR");
+    assert_eq!(Texts::for_languages(&["es-MX"]).language(), "es-ES");
+    assert_eq!(Texts::for_languages(&["pt-PT"]).language(), "pt-BR");
+    assert_eq!(Texts::for_languages(&["ru-RU"]).language(), "ru-RU");
     assert_eq!(Texts::for_languages(&["nl-NL"]).language(), "en-US");
     assert_eq!(Texts::for_languages::<&str>(&[]).language(), "en-US");
     assert!(!Texts::english().is_rtl());
@@ -376,6 +380,39 @@ fn german_writes_its_numbers_with_a_comma() {
     assert_eq!(hung(3), "3 Apps reagieren nicht.");
 }
 
+/// French keeps a space that does not break before a colon, so a line never begins with one, and
+/// Russian has a form for one, for a few and for many.
+#[test]
+fn french_and_russian_write_as_they_do() {
+    let args = Args::from([
+        (ArgName::Free, Arg::Bytes(300 << 20)),
+        (ArgName::Total, Arg::Bytes(8 << 30)),
+        (ArgName::App, arg(ArgName::App)),
+        (ArgName::Size, Arg::Bytes(3 << 30)),
+    ]);
+    assert_eq!(
+        Texts::for_languages(&["fr-FR"])
+            .sentence(VariantId::MemLowNamed, &args)
+            .plain(),
+        "Votre PC manque de mémoire\u{A0}: 300 MB libres sur 8,0 GB. App<lit>A en utilise le plus, 3,0 GB."
+    );
+    assert_eq!(
+        Texts::for_languages(&["es-ES"])
+            .sentence(VariantId::MemLowNamed, &args)
+            .plain(),
+        "Tu PC tiene poca memoria: 300 MB libres de 8,0 GB. App<lit>A es la que más usa, 3,0 GB."
+    );
+    let russian = Texts::for_languages(&["ru-RU"]);
+    let hung = |count| {
+        let args = Args::from([(ArgName::Count, Arg::Count(count))]);
+        russian.sentence(VariantId::HungMany, &args).plain()
+    };
+    assert_eq!(hung(1), "1 приложение не отвечает.");
+    assert_eq!(hung(3), "3 приложения не отвечают.");
+    assert_eq!(hung(5), "5 приложений не отвечают.");
+    assert_eq!(hung(21), "21 приложение не отвечает.");
+}
+
 #[test]
 fn the_parts_of_windows_have_names_too() {
     let texts = Texts::english();
@@ -435,6 +472,10 @@ fn the_texts_say_their_language() {
     assert_eq!(super::Texts::english().language(), "en-US");
     assert_eq!(super::Texts::hebrew().language(), "he-IL");
     assert_eq!(super::Texts::of(GERMAN).language(), "de-DE");
+    assert_eq!(super::Texts::of(SPANISH).language(), "es-ES");
+    assert_eq!(super::Texts::of(FRENCH).language(), "fr-FR");
+    assert_eq!(super::Texts::of(PORTUGUESE).language(), "pt-BR");
+    assert_eq!(super::Texts::of(RUSSIAN).language(), "ru-RU");
 }
 
 #[test]

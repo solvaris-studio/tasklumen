@@ -10,6 +10,9 @@ All notable changes are listed here. The format follows
 
 - When the display language of Windows is German, Tasklumen speaks German and writes numbers as German does:
   4,1 GB and 25 %. The German was written with the help of AI, so corrections in an issue are welcome.
+- Tasklumen also speaks Spanish, French, Portuguese (of Brazil) and Russian, as Windows does, each with its
+  own numbers: a decimal comma, and in French and Russian a space before "%". These were also written with
+  the help of AI, and corrections are welcome.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

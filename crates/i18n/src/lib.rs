@@ -3,8 +3,8 @@
 //! The rest of the program knows a message only by its id. The text is made here, at the moment
 //! when somebody reads it.
 //!
-//! English, Hebrew and German so far. Hebrew reads from right to left, and Unicode isolates have no effect in
-//! the text engine of the window, so there every paragraph begins with U+200F and every value stands
+//! English, Hebrew, German, Spanish, French, Portuguese and Russian so far. Hebrew reads from right to
+//! left, and Unicode isolates have no effect in the text engine of the window, so there every paragraph begins with U+200F and every value stands
 //! between two U+200E: a name in Latin letters or a number with its unit keeps its own direction.
 //! These marks are for the screen only. Whatever leaves the window, such as copied text, goes through
 //! [`unmarked`]; the command line and its JSON use English, which has none.
@@ -31,6 +31,14 @@ const HE_VERDICTS: &str = include_str!("../texts/he-verdicts.ftl");
 const HE_INTERFACE: &str = include_str!("../texts/he-interface.ftl");
 const DE_VERDICTS: &str = include_str!("../texts/de-verdicts.ftl");
 const DE_INTERFACE: &str = include_str!("../texts/de-interface.ftl");
+const ES_VERDICTS: &str = include_str!("../texts/es-verdicts.ftl");
+const ES_INTERFACE: &str = include_str!("../texts/es-interface.ftl");
+const FR_VERDICTS: &str = include_str!("../texts/fr-verdicts.ftl");
+const FR_INTERFACE: &str = include_str!("../texts/fr-interface.ftl");
+const PT_VERDICTS: &str = include_str!("../texts/pt-verdicts.ftl");
+const PT_INTERFACE: &str = include_str!("../texts/pt-interface.ftl");
+const RU_VERDICTS: &str = include_str!("../texts/ru-verdicts.ftl");
+const RU_INTERFACE: &str = include_str!("../texts/ru-interface.ftl");
 
 /// A language of Tasklumen: its texts over the English ones, and how it writes numbers.
 #[derive(Clone, Copy)]
@@ -62,7 +70,34 @@ const GERMAN: Language = Language {
     files: &[DE_VERDICTS, DE_INTERFACE],
     units: Units::CommaSpace,
 };
-const LANGUAGES: [Language; 3] = [ENGLISH, HEBREW, GERMAN];
+const SPANISH: Language = Language {
+    code: "es",
+    tag: "es-ES",
+    files: &[ES_VERDICTS, ES_INTERFACE],
+    units: Units::Comma,
+};
+const FRENCH: Language = Language {
+    code: "fr",
+    tag: "fr-FR",
+    files: &[FR_VERDICTS, FR_INTERFACE],
+    units: Units::CommaSpace,
+};
+/// The Portuguese of Brazil, also for a Windows set to Portugal.
+const PORTUGUESE: Language = Language {
+    code: "pt",
+    tag: "pt-BR",
+    files: &[PT_VERDICTS, PT_INTERFACE],
+    units: Units::Comma,
+};
+const RUSSIAN: Language = Language {
+    code: "ru",
+    tag: "ru-RU",
+    files: &[RU_VERDICTS, RU_INTERFACE],
+    units: Units::CommaSpace,
+};
+const LANGUAGES: [Language; 7] = [
+    ENGLISH, HEBREW, GERMAN, SPANISH, FRENCH, PORTUGUESE, RUSSIAN,
+];
 
 /// Around a value while a text is made, until the marks for the screen take their place.
 const VALUE_BEGIN: char = '\u{E003}';

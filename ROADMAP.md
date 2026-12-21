@@ -51,7 +51,8 @@ roadmap: there is no separate project board.
    app itself in a copy for one user and a portable copy. All of it starts with the first version that has the
    keys.
 6. **Languages and accessibility.** Nine languages, keyboard, screen reader. High contrast and themes. Done:
-   Hebrew, from right to left, German, and the keyboard in the whole window.
+   Hebrew, from right to left, German, Spanish, French, Portuguese and Russian, and the keyboard in the
+   whole window.
 7. **1.0**, then winget and a code signature.
 
 Recordings of real PCs for the rules are still missing; the betas, `tl record` and "Record one
