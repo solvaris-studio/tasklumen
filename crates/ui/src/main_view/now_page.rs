@@ -11,6 +11,7 @@ use super::{
     stops::{self, Stop as _},
     title_bar,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     now::{self, Block, Button, Chart, Said},
     processes::Measure,
@@ -20,7 +21,7 @@ use gpui_kit::{
     AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
     ParentElement as _, ScrollStrategy, StatefulInteractiveElement as _, Styled as _, StyledText,
     TextRun, Window,
-    component::{h_flex, tooltip::Tooltip, v_flex},
+    component::{tooltip::Tooltip, v_flex},
     div, font, px,
 };
 use tasklumen_core::history::UserMark;
@@ -464,8 +465,8 @@ impl MainView {
             .child(
                 v_flex()
                     .min_h(px(space.height - 1.))
-                    .items_start()
-                    .text_left()
+                    .items_s()
+                    .text_start()
                     .pt(px(space.top))
                     .px(px(SIDE))
                     .pb(px(space.bottom))
@@ -473,7 +474,7 @@ impl MainView {
                     .child(
                         v_flex()
                             .w_full()
-                            .items_start()
+                            .items_s()
                             .font_family(words.family)
                             .font_weight(words.weight)
                             .text_size(words.size)
@@ -587,7 +588,7 @@ impl MainView {
         let press = |app, column: gpui_kit::Div| {
             // Around the column and its words, which stand at the edge.
             let around = div().absolute().top(px(-4.)).bottom(px(-4.));
-            let around = around.left(px(-6.)).right(px(6.));
+            let around = around.inset_s(px(-6.)).inset_e(px(6.));
             let frame = (chosen == Some(app)).then(|| stops::frame(&self.picture_focus, palette));
             let name = format!(
                 "now-column-{}",
@@ -836,10 +837,7 @@ impl MainView {
             Some(table) if table.place == Place::Below => (None, Some(table)),
             table => (table, None),
         };
-        let mut words = v_flex()
-            .flex_none()
-            .items_start()
-            .w(px(space.block(beside)));
+        let mut words = v_flex().flex_none().items_s().w(px(space.block(beside)));
         if let Some(state) = &block.state {
             let line = Line {
                 words: state.clone(),
@@ -928,6 +926,7 @@ impl MainView {
                     .max_w_full()
                     .px(px(16.))
                     .flex()
+                    .reading()
                     .items_center()
                     .rounded(px(4.))
                     .font_family(body.family)
@@ -967,6 +966,7 @@ impl MainView {
                     .mt(px(gaps.link))
                     .h(px(32.))
                     .flex()
+                    .reading()
                     .items_center()
                     .text_color(palette.ink_2)
                     .child(second.label.clone()),
@@ -1091,7 +1091,7 @@ fn picture(
         } else if lit {
             column
                 .bg(palette.lit)
-                .border_r(px(2.))
+                .border_e(px(2.))
                 .border_color(palette.lit_edge)
         } else {
             column.bg(palette.column)
@@ -1126,7 +1126,7 @@ fn picture(
                     )
                     .child(
                         text(small)
-                            .pr(px(12.))
+                            .pe(px(12.))
                             .line_clamp(2)
                             .text_ellipsis()
                             .text_color(palette.ink_2)
@@ -1142,7 +1142,7 @@ fn picture(
             let last = values.len().saturating_sub(1);
             let pitch = ((room - 6.) / last.max(1) as f32).floor();
             let wide = pitch.clamp(PITCH.0, PITCH.1) - 2.;
-            let columns = h_flex()
+            let columns = gpui_kit::component::h_flex()
                 .h(px(plot))
                 .items_end()
                 .gap(px(wide))

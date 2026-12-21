@@ -7,6 +7,7 @@ use super::{
     paragraph,
     stops::{Stop as _, frame},
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     find::{self, Asked, Cell, Column, Meaning, Search, Shown, Table, What},
     processes,
@@ -17,7 +18,7 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, ScrollStrategy,
     StatefulInteractiveElement as _, Styled as _, Window,
     component::{
-        Icon, IconName, Sizable as _, h_flex,
+        Icon, IconName, Sizable as _,
         input::{Input, InputEvent, InputState},
         tooltip::Tooltip,
         v_flex,
@@ -51,7 +52,7 @@ fn cell(column: Column, cell: &Cell, body: TypeRole, palette: &Palette) -> AnyEl
         .id(column.label())
         .w(px(column.width()))
         .flex_none()
-        .pl(px(GAP))
+        .ps(px(GAP))
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis()
@@ -331,10 +332,11 @@ impl MainView {
         let back = div()
             .id("find-back")
             .absolute()
-            .left(px(M - 40.))
+            .inset_s(px(M - 40.))
             .top(px(24.))
             .size(px(32.))
             .flex()
+            .reading()
             .items_center()
             .justify_center()
             .rounded(px(4.))
@@ -342,7 +344,7 @@ impl MainView {
             .hover(|style| style.bg(palette.hover))
             .tooltip(move |window, cx| Tooltip::new(back_tip.clone()).build(window, cx))
             .child(
-                Icon::new(IconName::ArrowLeft)
+                Icon::new(crate::direction::back())
                     .size(px(16.))
                     .text_color(palette.ink),
             )
@@ -353,8 +355,8 @@ impl MainView {
         let heading =
             words(title)
                 .w_full()
-                .pl(px(M))
-                .pr(px(R))
+                .ps(px(M))
+                .pe(px(R))
                 .pt(px(24.))
                 .children(
                     shown.title.paragraphs.iter().map(|spans| {
@@ -372,7 +374,7 @@ impl MainView {
             .w_full()
             .flex_1()
             .min_h_0()
-            .items_start()
+            .items_s()
             .key_context(context)
             .track_focus(&self.table_focus)
             .on_action(cx.listener(|this, _: &crate::Up, _, cx| this.step_find(-1, cx)))
@@ -428,8 +430,8 @@ impl MainView {
             v_flex()
                 .flex_none()
                 .max_w(px(LINE + M + R))
-                .pl(px(M))
-                .pr(px(R))
+                .ps(px(M))
+                .pe(px(R))
                 .pt(px(if rows { 16. } else { 4. }))
                 .pb(px(16.))
                 .gap(px(8.))
@@ -447,7 +449,7 @@ impl MainView {
                 .unwrap_or_default();
             rest = rest.child(
                 h_flex()
-                    .pl(px(M))
+                    .ps(px(M))
                     .gap(px(8.))
                     .child(
                         button(
@@ -477,7 +479,7 @@ impl MainView {
             rest = rest.child(
                 h_flex()
                     .flex_none()
-                    .pl(px(M))
+                    .ps(px(M))
                     .pb(px(24.))
                     .gap(px(8.))
                     .child(
@@ -512,7 +514,7 @@ impl MainView {
         v_flex()
             .relative()
             .size_full()
-            .items_start()
+            .items_s()
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.drop_paths(paths, window, cx);
             }))
@@ -546,8 +548,8 @@ impl MainView {
         let focused = field.is_some_and(|field| field.focus_handle(cx).is_focused(window));
         v_flex()
             .w_full()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(12.))
             .pb(px(16.))
             .gap(px(8.))
@@ -561,8 +563,8 @@ impl MainView {
                             .min_w_0()
                             .max_w(px(520.))
                             .h(px(32.))
-                            .pl(px(10.))
-                            .pr(px(4.))
+                            .ps(px(10.))
+                            .pe(px(4.))
                             .gap(px(8.))
                             .rounded(px(4.))
                             .bg(palette.layer)
@@ -641,8 +643,8 @@ impl MainView {
         v_flex()
             .w_full()
             .max_w(px(LINE + M + R))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(4.))
             .gap(px(16.))
             .child(hint(
@@ -686,8 +688,8 @@ impl MainView {
             .w_full()
             .flex_none()
             .flex_wrap()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pb(px(16.))
             .gap(px(8.))
             .child(
@@ -710,6 +712,7 @@ impl MainView {
                 words(small)
                     .h(px(32.))
                     .flex()
+                    .reading()
                     .items_center()
                     .text_color(palette.ink_2)
                     .child(word("processes-part-of-windows"))
@@ -780,8 +783,8 @@ impl MainView {
             .w_full()
             .flex_none()
             .h(px(56.))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .items_start()
             .border_b_1()
             .border_color(palette.rule_strong)
@@ -801,7 +804,7 @@ impl MainView {
                 words(small)
                     .w(px(column.width()))
                     .flex_none()
-                    .pl(px(GAP))
+                    .ps(px(GAP))
                     .pt(px(8.))
                     .text_color(palette.ink_2)
                     .when(*column == Column::Pid, |head| head.text_right())
@@ -846,8 +849,8 @@ impl MainView {
                         .id(at)
                         .w_full()
                         .h(px(ROW))
-                        .pl(px(M))
-                        .pr(px(R))
+                        .ps(px(M))
+                        .pe(px(R))
                         .relative()
                         .when(row.selected, |line| line.bg(palette.raise))
                         .hover(|style| style.bg(palette.hover))

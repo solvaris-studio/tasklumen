@@ -7,6 +7,7 @@ use super::{
     settings::{segment, segments},
     startup_apps::cell,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     app_history::{self, Row},
     settings::Ask,
@@ -14,11 +15,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px,
+    StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    prelude::FluentBuilder as _, px,
 };
 use tasklumen_core::{history::Deletion, model::Page};
 
@@ -153,8 +151,8 @@ impl MainView {
         };
         let commands = h_flex()
             .w_full()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pb(px(16.))
             .gap(px(12.))
             .child(ranges)
@@ -165,15 +163,15 @@ impl MainView {
             words(small)
                 .w(px(width))
                 .flex_none()
-                .pl(px(16.))
+                .ps(px(16.))
                 .text_color(palette.ink_2)
                 .child(label)
         };
         let heads = h_flex()
             .w_full()
             .h(px(56.))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .items_start()
             .pt(px(8.))
             .border_b_1()
@@ -206,8 +204,8 @@ impl MainView {
         let lines = [shown.net_note.clone(), shown.since.clone()];
         let foot = v_flex()
             .w_full()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(16.))
             .pb(px(24.))
             .gap(px(4.))
@@ -226,12 +224,12 @@ impl MainView {
 
         let column = v_flex()
             .size_full()
-            .items_start()
+            .items_s()
             .child(
                 words(title)
                     .w_full()
-                    .pl(px(M))
-                    .pr(px(R))
+                    .ps(px(M))
+                    .pe(px(R))
                     .pt(px(24.))
                     .pb(px(16.))
                     .child(word("nav-history")),
@@ -271,8 +269,8 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
         .w_full()
         .flex_none()
         .h(px(ROW))
-        .pl(px(M))
-        .pr(px(R))
+        .ps(px(M))
+        .pe(px(R))
         .text_color(if row.rest { palette.ink_2 } else { palette.ink })
         .child(
             words(body)
@@ -287,7 +285,7 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
             h_flex()
                 .w(px(CPU))
                 .flex_none()
-                .pl(px(16.))
+                .ps(px(16.))
                 .gap(px(8.))
                 .child(
                     words(body)
@@ -315,7 +313,7 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
                 words(body)
                     .w(px(IO))
                     .flex_none()
-                    .pl(px(16.))
+                    .ps(px(16.))
                     .child(row.io.clone()),
             )
         })
@@ -325,7 +323,7 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
                 words(body)
                     .w(px(NET))
                     .flex_none()
-                    .pl(px(16.))
+                    .ps(px(16.))
                     .child(row.net.text.clone())
                     .into_any_element()
             } else {

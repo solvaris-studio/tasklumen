@@ -1,10 +1,11 @@
+use crate::direction::{Sides as _, h_flex};
 use crate::{now, processes, theme::Tokens};
 use gpui_kit::{
     AppContext as _, Context, Entity, FocusHandle, FontWeight, HighlightStyle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, StyledText,
     Subscription, Task, UnderlineStyle, UniformListScrollHandle, Window,
     component::{
-        ActiveTheme as _, Theme, h_flex,
+        ActiveTheme as _, Theme,
         input::{InputEvent, InputState},
         v_flex,
     },
@@ -200,7 +201,10 @@ pub use widget::{Widget, WidgetSize, WidgetStarted};
 fn begin<V: 'static>(texts: &Texts, window: &mut Window, cx: &mut Context<V>) {
     // Left or right to left as the texts read, not as the language of Windows: until the
     // translations come, a Hebrew Windows shows English texts from left to right.
-    gpui_kit::base::LayoutDirection::from_locale(&texts.language()).set_global(cx);
+    crate::direction::set(
+        gpui_kit::base::LayoutDirection::from_locale(&texts.language()),
+        cx,
+    );
     // Light or dark as chosen in Windows, also when that changes while the window is open.
     Theme::sync_system_appearance(Some(window), cx);
     cx.observe_window_appearance(window, |_, window, cx| {
@@ -490,6 +494,7 @@ impl Render for MainView {
             }))
             .bg(palette.mica_flat)
             .text_color(palette.ink)
+            .text_start()
             .child(self.title_bar(snapshot, hits, &palette, window, cx))
             .child(
                 h_flex()
@@ -500,15 +505,17 @@ impl Render for MainView {
                     .child(self.pages(&palette, window, cx))
                     .child(
                         div()
+                            // For the tests. A release build leaves it out.
+                            .debug_selector(|| "page".to_owned())
                             .relative()
                             .flex_1()
                             .h_full()
                             .overflow_hidden()
                             .bg(palette.layer)
                             .border_t_1()
-                            .border_l_1()
+                            .border_s(px(1.))
                             .border_color(palette.rule)
-                            .rounded_tl(px(8.))
+                            .rounded_ts(px(8.))
                             .capture_action(to_rows::<crate::Up>(cx))
                             .capture_action(to_rows::<crate::Down>(cx))
                             .capture_action(to_rows::<crate::First>(cx))

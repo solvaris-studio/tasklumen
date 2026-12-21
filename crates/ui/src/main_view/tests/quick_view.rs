@@ -78,6 +78,13 @@ fn english_texts_read_from_left_to_right_on_any_windows(cx: &mut TestAppContext)
     assert!(!cx.update(|_, cx| LayoutDirection::global(cx).is_rtl()));
 }
 
+/// From right to left the small window is its own mirror too.
+#[gpui_kit::test]
+fn from_right_to_left_the_small_window_is_its_mirror(cx: &mut TestAppContext) {
+    let (_, _, cx, _) = after(Story::CpuHog, 60, cx);
+    super::direction::is_mirror(&["quick-words", "quick-button", "quick-readings"], cx);
+}
+
 fn click(what: &'static str, cx: &mut VisualTestContext) {
     let bounds = cx.debug_bounds(what).unwrap();
     cx.simulate_click(bounds.center(), Modifiers::default());

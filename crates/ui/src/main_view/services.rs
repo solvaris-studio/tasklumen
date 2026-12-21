@@ -6,6 +6,7 @@ use super::{
     pages::{M, button},
     stops::frame,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask, ServiceOp},
     services::{self, Cell, Columns, List, Row},
@@ -14,7 +15,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, ScrollStrategy,
     StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, tooltip::Tooltip, v_flex},
+    component::{tooltip::Tooltip, v_flex},
     div,
     prelude::FluentBuilder as _,
     px, uniform_list,
@@ -87,8 +88,8 @@ impl MainView {
             List::Failed { title, text } => {
                 return v_flex()
                     .size_full()
-                    .pl(px(M))
-                    .pr(px(R))
+                    .ps(px(M))
+                    .pe(px(R))
                     .pt(px(24.))
                     .child(words(title_role()).child(title))
                     .child(
@@ -141,8 +142,8 @@ impl MainView {
         }
         let commands = h_flex()
             .w_full()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(12.))
             .pb(px(16.))
             .gap(px(8.))
@@ -151,7 +152,7 @@ impl MainView {
                 words(small)
                     .flex_1()
                     .min_w_0()
-                    .pl(px(8.))
+                    .ps(px(8.))
                     .text_color(palette.ink_2)
                     .children(admin::note(
                         &self.admin_now,
@@ -171,8 +172,8 @@ impl MainView {
         let heads = h_flex()
             .w_full()
             .h(px(56.))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .items_start()
             .border_b_1()
             .border_color(palette.rule_strong)
@@ -196,13 +197,13 @@ impl MainView {
                     .min_w_0()
                     .pt(px(8.))
                     .when(columns.what, |row| {
-                        row.child(head(word("services-what"), None, false).pl(px(GAP)))
+                        row.child(head(word("services-what"), None, false).ps(px(GAP)))
                     })
-                    .child(head(word("services-state"), Some(services::STATE), false).pl(px(GAP)))
+                    .child(head(word("services-state"), Some(services::STATE), false).ps(px(GAP)))
                     .when(columns.starts, |row| {
                         row.child(
                             head(word("services-starts"), Some(services::STARTS), false)
-                                .pl(px(GAP)),
+                                .ps(px(GAP)),
                         )
                     })
                     .when(columns.pid, |row| {
@@ -233,8 +234,8 @@ impl MainView {
                             .id(at)
                             .w_full()
                             .h(px(ROW))
-                            .pl(px(M))
-                            .pr(px(R))
+                            .ps(px(M))
+                            .pe(px(R))
                             .relative()
                             .when(row.selected, |row| row.bg(palette.raise))
                             .hover(|style| style.bg(palette.hover))
@@ -259,7 +260,7 @@ impl MainView {
                                     .min_w_0()
                                     .when(columns.what, |line| {
                                         line.child(
-                                            div().flex_1().min_w_0().pl(px(GAP)).child(cell(
+                                            div().flex_1().min_w_0().ps(px(GAP)).child(cell(
                                                 "what", &row.what, body, true, palette,
                                             )),
                                         )
@@ -268,7 +269,7 @@ impl MainView {
                                         h_flex()
                                             .w(px(services::STATE))
                                             .flex_none()
-                                            .pl(px(GAP))
+                                            .ps(px(GAP))
                                             .gap(px(8.))
                                             .child(mark)
                                             .child(words(body).child(row.state.clone())),
@@ -278,7 +279,7 @@ impl MainView {
                                             div()
                                                 .w(px(services::STARTS))
                                                 .flex_none()
-                                                .pl(px(GAP))
+                                                .ps(px(GAP))
                                                 .child(cell(
                                                     "starts",
                                                     &row.starts,
@@ -293,7 +294,7 @@ impl MainView {
                                             h_flex()
                                                 .w(px(services::PID))
                                                 .flex_none()
-                                                .justify_end()
+                                                .justify_flex_end()
                                                 .child(cell("pid", &row.pid, body, false, palette)),
                                         )
                                     }),
@@ -315,7 +316,7 @@ impl MainView {
 
         v_flex()
             .size_full()
-            .items_start()
+            .items_s()
             .key_context(super::TABLE)
             .track_focus(&self.table_focus)
             .on_action(cx.listener(|this, _: &crate::Up, _, cx| this.step_service(-1, cx)))
@@ -331,8 +332,8 @@ impl MainView {
             .child(
                 words(title)
                     .w_full()
-                    .pl(px(M))
-                    .pr(px(R))
+                    .ps(px(M))
+                    .pe(px(R))
                     .pt(px(24.))
                     .child(heading),
             )

@@ -6,6 +6,7 @@ use super::{
     pages::{M, button},
     stops::frame,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     details::Cell,
     theme::{Palette, Tokens, TypeRole},
@@ -14,7 +15,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, tooltip::Tooltip, v_flex},
+    component::{tooltip::Tooltip, v_flex},
     div,
     prelude::FluentBuilder as _,
     px,
@@ -116,8 +117,8 @@ impl MainView {
         let later = word("users-later");
         let commands = h_flex()
             .w_full()
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .pt(px(12.))
             .pb(px(16.))
             .gap(px(8.))
@@ -149,10 +150,11 @@ impl MainView {
             let label = format!("{}", (scale.step * at as f32 * 100.).round() / 100.);
             div()
                 .absolute()
-                .left(px(x - 20.))
+                .inset_s(px(x - 20.))
                 .w(px(40.))
                 .top(px(30.))
                 .flex()
+                .reading()
                 .justify_center()
                 .child(words(small).text_color(palette.ink_2).child(label))
         });
@@ -165,7 +167,7 @@ impl MainView {
             .child(
                 div()
                     .relative()
-                    .ml(px(RULER_GAP))
+                    .ms(px(RULER_GAP))
                     .w(px(ruler))
                     .h_full()
                     .children(ticks),
@@ -173,8 +175,8 @@ impl MainView {
         let heads = h_flex()
             .w_full()
             .h(px(64.))
-            .pl(px(M))
-            .pr(px(R))
+            .ps(px(M))
+            .pe(px(R))
             .items_end()
             .pb(px(8.))
             .border_b_1()
@@ -200,7 +202,7 @@ impl MainView {
                     v_flex()
                         .w(px(SIGNED_IN))
                         .flex_none()
-                        .pl(px(12.))
+                        .ps(px(12.))
                         .child(
                             words(small)
                                 .text_color(palette.ink_2)
@@ -245,7 +247,7 @@ impl MainView {
         v_flex()
             .relative()
             .size_full()
-            .items_start()
+            .items_s()
             .key_context(super::TABLE)
             .track_focus(&self.table_focus)
             .on_action(cx.listener(|this, _: &crate::Up, _, cx| this.step_user(-1, cx)))
@@ -261,8 +263,8 @@ impl MainView {
             .child(
                 words(title)
                     .w_full()
-                    .pl(px(M))
-                    .pr(px(R))
+                    .ps(px(M))
+                    .pe(px(R))
                     .pt(px(24.))
                     .child(table.title.clone()),
             )
@@ -305,7 +307,7 @@ impl MainView {
             .flex_1()
             .min_w_0()
             .gap(px(8.))
-            .when(child, |name| name.pl(px(INDENT)))
+            .when(child, |name| name.ps(px(INDENT)))
             .child(
                 words(body)
                     .w(px(16.))
@@ -354,12 +356,13 @@ impl MainView {
             ))
             .child(
                 div()
-                    .ml(px(RULER_GAP))
+                    .ms(px(RULER_GAP))
                     .w(px(ruler))
                     .h_full()
                     .flex()
+                    .reading()
                     .items_center()
-                    .border_l_1()
+                    .border_s(px(1.))
                     .border_color(palette.rule_strong)
                     .child(
                         div()
@@ -377,8 +380,8 @@ impl MainView {
             .w_full()
             .flex_none()
             .h(px(ROW))
-            .pl(px(M - 24.))
-            .pr(px(R))
+            .ps(px(M - 24.))
+            .pe(px(R))
             .relative()
             .when(line.selected, |row| row.bg(palette.raise))
             .when(!child, |row| {
@@ -391,7 +394,7 @@ impl MainView {
                     div()
                         .w(px(SIGNED_IN))
                         .flex_none()
-                        .pl(px(12.))
+                        .ps(px(12.))
                         .children(cell.map(|cell| {
                             number(
                                 ("signed-in", at),

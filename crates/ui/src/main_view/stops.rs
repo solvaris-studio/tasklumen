@@ -174,9 +174,21 @@ fn parts(layout: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
     let around = px(AWAY + THICK);
     let mut found = Vec::new();
     let mut top = from.y;
+    // From right to left a line begins at the right edge of the text. A name in Latin letters
+    // inside it still runs from left to right, so the two ends of a line are sorted.
+    let (begin, end) = if crate::direction::is_rtl() {
+        (text.right(), text.left())
+    } else {
+        (text.left(), text.right())
+    };
     while top <= to.y {
-        let left = if top == from.y { from.x } else { text.left() };
-        let right = if top == to.y { to.x } else { text.right() };
+        let first = if top == from.y { from.x } else { begin };
+        let last = if top == to.y { to.x } else { end };
+        let (left, right) = if first <= last {
+            (first, last)
+        } else {
+            (last, first)
+        };
         if right > left {
             found.push(Bounds {
                 origin: point(left - around, top),

@@ -7,6 +7,7 @@ use super::{
     now_page::{clicks, height, lines, plain, text},
     on, paragraph,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     look_back,
     now::{self, Block, Button, Said},
@@ -16,7 +17,7 @@ use gpui_kit::{
     App, AppContext as _, Context, FocusHandle, InteractiveElement as _, InteractiveText,
     IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task,
     Window,
-    component::{ActiveTheme as _, h_flex, v_flex},
+    component::{ActiveTheme as _, v_flex},
     div,
     prelude::FluentBuilder as _,
     px,
@@ -365,6 +366,7 @@ impl QuickView {
             .max_w_full()
             .px(px(16.))
             .flex()
+            .reading()
             .items_center()
             .rounded(px(4.))
             .text_size(body.size)
@@ -535,8 +537,8 @@ impl Render for QuickView {
             .child(
                 v_flex()
                     .w_full()
-                    .items_start()
-                    .text_left()
+                    .items_s()
+                    .text_start()
                     .px(px(SIDE))
                     .pt(px(TOP))
                     .children(state)

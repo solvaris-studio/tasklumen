@@ -3,6 +3,7 @@
 //! [`crate::speed`].
 
 use super::{MainView, look_back::Look, stops::Stop as _};
+use crate::direction::Sides as _;
 use crate::{
     find::What,
     performance::Recent,
@@ -210,6 +211,7 @@ impl MainView {
             .id("speed-go-on")
             .debug_selector(|| "speed-go-on".into())
             .flex()
+            .reading()
             .items_center()
             .flex_none()
             .h(px(32.))

@@ -8,6 +8,7 @@ use super::{
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
     title_bar::measure,
 };
+use crate::direction::{Sides as _, h_flex};
 use crate::{
     Down, First, Last, Up,
     performance::{self, Busy, Chart, Cores, Entry, Fact, Map},
@@ -16,7 +17,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, tooltip::Tooltip, v_flex},
+    component::{tooltip::Tooltip, v_flex},
     div, px, rgb,
 };
 use tasklumen_core::model::{Page, PerfView, Section, Snapshot};
@@ -110,8 +111,8 @@ impl MainView {
         let head = performance::head(view, snapshot, &statics, texts);
         let sentence = v_flex()
             .pt(px(24.))
-            .pl(px(M))
-            .pr(px(40.))
+            .ps(px(M))
+            .pe(px(40.))
             .font_family(title.family)
             .font_weight(title.weight)
             .text_size(title.size)
@@ -164,7 +165,7 @@ impl MainView {
                     h_flex()
                         .items_start()
                         .pt(px(12.))
-                        .pl(px(LIST_X))
+                        .ps(px(LIST_X))
                         .child(list)
                         .child(div().flex_none().w(px(layout.start - LIST_X - LIST)))
                         .child(block),
@@ -189,8 +190,8 @@ impl MainView {
             .id(id)
             .min_h(px(52.))
             .py(px(6.))
-            .pl(px(12.))
-            .pr(px(8.))
+            .ps(px(12.))
+            .pe(px(8.))
             .gap(px(12.))
             .rounded(px(4.))
             .cursor_pointer()
@@ -239,6 +240,7 @@ impl MainView {
                     .h(px(24.))
                     .px(px(10.))
                     .flex()
+                    .reading()
                     .items_center()
                     .rounded(px(4.));
                 if at == 0 {
@@ -367,7 +369,8 @@ impl MainView {
                                 .child(row.name),
                         )
                         .child(
-                            div().w(px((width * 0.22).floor())).flex_none().child(
+                            // The bar grows from the start.
+                            h_flex().w(px((width * 0.22).floor())).flex_none().child(
                                 div()
                                     .h(px(8.))
                                     .w(px((width * 0.22 * row.share).max(1.).floor()))
@@ -654,6 +657,7 @@ fn chart_view(
                 .child(heading.clone()),
         );
     }
+    // The names of the two series are words, so they follow the direction. Time does not.
     if two {
         chart_box = chart_box.child(h_flex().gap(px(24.)).pb(px(12.)).children(
             chart.lines.iter().enumerate().map(|(index, line)| {
@@ -684,7 +688,8 @@ fn chart_view(
     } else {
         (String::new(), Some(stat))
     };
-    let foot = h_flex()
+    // Under the time: a minute ago at the left, now at the right, in every language.
+    let foot = gpui_kit::component::h_flex()
         .pt(px(4.))
         .gap(px(12.))
         .child(words(small).text_color(palette.ink_2).child(ago))
@@ -734,7 +739,7 @@ fn cores_view(
         .chunks(cores.threads)
         .enumerate()
         .map(|(core, loads)| {
-            let columns = h_flex()
+            let columns = gpui_kit::component::h_flex()
                 .gap(px(2.))
                 .items_end()
                 .h(px(HIGH))
@@ -800,7 +805,12 @@ fn cores_view(
                 )
                 .child(words(scale).text_color(palette.ink_2).child("100%")),
         )
-        .child(h_flex().flex_wrap().gap_y(px(8.)).children(groups))
+        .child(
+            gpui_kit::component::h_flex()
+                .flex_wrap()
+                .gap_y(px(8.))
+                .children(groups),
+        )
         .child(words(small).text_color(palette.ink_2).child(note))
         .into_any_element()
 }
@@ -907,7 +917,7 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
         heads = heads.child(
             v_flex()
                 .absolute()
-                .left(px(left))
+                .inset_s(px(left))
                 .top_0()
                 .max_w(px((width - left).max(0.)))
                 .overflow_hidden()
@@ -922,7 +932,7 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
     }
     if from + measure(window, &map.free.1, small) <= width {
         heads = heads.child(
-            v_flex().absolute().right_0().top_0().items_end().child(
+            v_flex().absolute().inset_e(px(0.)).top_0().items_e().child(
                 words(small)
                     .text_color(palette.ink_2)
                     .child(map.free.1.clone()),
@@ -936,7 +946,7 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
         .child(
             div()
                 .absolute()
-                .left_0()
+                .inset_s(px(0.))
                 .top_0()
                 .w(px(map.free.0))
                 .h_full()
@@ -945,9 +955,9 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
         .child(
             div()
                 .absolute()
-                .left(px(map.free.0))
+                .inset_s(px(map.free.0))
                 .top_0()
-                .right_0()
+                .inset_e(px(0.))
                 .h_full()
                 .border_1()
                 .border_color(palette.rule),
@@ -962,7 +972,7 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
             }
             let mut face = v_flex()
                 .absolute()
-                .left(px(at.x.round()))
+                .inset_s(px(at.x.round()))
                 .top(px(at.y.round()))
                 .w(px(w.round()))
                 .h(px(h.round()))
@@ -1013,7 +1023,7 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
     ruler = ruler.child(
         div()
             .absolute()
-            .left_0()
+            .inset_s(px(0.))
             .top_0()
             .w(px(width))
             .h(px(1.))
@@ -1024,7 +1034,7 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
         ruler = ruler.child(
             div()
                 .absolute()
-                .left(px(x.round().min(width - 1.)))
+                .inset_s(px(x.round().min(width - 1.)))
                 .top_0()
                 .w(px(1.))
                 .h(px(if long { 7. } else { 4. }))
@@ -1034,7 +1044,7 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
             ruler = ruler.child(
                 words(scale)
                     .absolute()
-                    .left(px((x - 12.).clamp(0., width - 40.)))
+                    .inset_s(px((x - 12.).clamp(0., width - 40.)))
                     .top(px(9.))
                     .text_color(palette.ink_2)
                     .whitespace_nowrap()
