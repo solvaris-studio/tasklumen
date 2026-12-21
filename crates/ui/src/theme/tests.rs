@@ -41,6 +41,12 @@ fn the_tokens_of_the_program_can_be_read_and_have_every_theme_with_colours() {
     assert_eq!(sentence.family, "Segoe UI Variable Display");
     assert_eq!(f32::from(sentence.size), 40.);
     assert_eq!(tokens.role("value").family, "Bahnschrift");
+    // Hebrew speaks in Segoe UI, at the same sizes; numbers keep their face.
+    let hebrew = &tokens.hebrew_roles;
+    assert_eq!(hebrew["sentence-40"].family, "Segoe UI");
+    assert_eq!(f32::from(hebrew["sentence-40"].size), 40.);
+    assert_eq!(hebrew["body"].family, "Segoe UI");
+    assert_eq!(hebrew["value"].family, "Bahnschrift");
 }
 
 #[test]

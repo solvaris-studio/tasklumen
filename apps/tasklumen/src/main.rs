@@ -17,6 +17,8 @@ mod history;
 #[cfg(windows)]
 mod instance;
 #[cfg(windows)]
+mod language;
+#[cfg(windows)]
 mod main_window;
 #[cfg(windows)]
 mod marks;

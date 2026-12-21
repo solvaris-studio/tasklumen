@@ -199,8 +199,8 @@ pub use widget::{Widget, WidgetSize, WidgetStarted};
 
 /// What every window does first. Any of them can be the first one that opens.
 fn begin<V: 'static>(texts: &Texts, window: &mut Window, cx: &mut Context<V>) {
-    // Left or right to left as the texts read, not as the language of Windows: until the
-    // translations come, a Hebrew Windows shows English texts from left to right.
+    // Left or right to left as the texts read, not as the language of Windows: Hebrew texts from
+    // right to left, English texts from left to right in any Windows.
     crate::direction::set(
         gpui_kit::base::LayoutDirection::from_locale(&texts.language()),
         cx,

@@ -226,7 +226,7 @@ impl Shell {
             service,
             replacement,
             updates: (keeps_history || has_icon).then(Arc::default),
-            texts: Arc::new(Texts::english()),
+            texts: Arc::new(crate::language::texts()),
             keeps_history,
             has_icon,
             settle: Rc::new(|| {}),

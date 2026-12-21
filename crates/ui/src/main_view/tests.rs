@@ -57,6 +57,20 @@ fn open_parts(
     updates: Arc<dyn crate::UpdatesControl>,
     cx: &mut TestAppContext,
 ) -> (Entity<MainView>, &mut VisualTestContext, Reports) {
+    let texts = Arc::new(Texts::english());
+    open_in(texts, source, history, admin, replacement, updates, cx)
+}
+
+/// The same, with the texts of a language.
+fn open_in(
+    texts: Arc<Texts>,
+    source: Arc<SimProbe>,
+    history: Arc<NoFile>,
+    admin: Arc<dyn crate::AdminControl>,
+    replacement: Arc<dyn crate::ReplacementControl>,
+    updates: Arc<dyn crate::UpdatesControl>,
+    cx: &mut TestAppContext,
+) -> (Entity<MainView>, &mut VisualTestContext, Reports) {
     let reports = Reports::default();
     let (first, settled) = (reports.clone(), reports.clone());
     let started = Started {
@@ -72,7 +86,6 @@ fn open_parts(
         replacement,
         updates,
     };
-    let texts = Arc::new(Texts::english());
     let (view, cx) = cx.add_window_view(|window, cx| {
         MainView::new(source.clone(), source, history, texts, started, window, cx)
     });
