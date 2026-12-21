@@ -11,7 +11,9 @@
 //! users, the setup beside this app then checks the package again and puts it in place, after the
 //! approval of Windows. It closes this app on the way. Copies of the user install with
 //! [`tasklumen_update::win::exchange`] in a later version; until then Settings points to setup on
-//! the page of the releases.
+//! the page of the releases. What an exchange leaves, also one of setup, goes at the start ([`exchanged`]).
+
+mod exchanged;
 
 use crate::{files, replacement, settings, uninstall};
 use parking_lot::{Condvar, Mutex};
@@ -124,6 +126,7 @@ impl Shared {
 impl Control {
     /// Begins to ask, on a thread of its own. Once the start is settled.
     pub(crate) fn settled(&self) {
+        exchanged::settled();
         let shared = self.shared.clone();
         let spawned = thread::Builder::new()
             .name("updates".into())

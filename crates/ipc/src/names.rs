@@ -112,6 +112,9 @@ pub mod registry {
     /// versions. Setup cannot write the settings of the app, so the app reads this until it has an
     /// answer of its own.
     pub const UPDATE_CHECK: &str = "UpdateCheck";
+    /// `REG_SZ` in [`UNINSTALL`], the version that Settings > Apps shows. A per-user copy corrects
+    /// it at its start, if an update could not.
+    pub const DISPLAY_VERSION: &str = "DisplayVersion";
 
     /// The source of [`super::event`] in the application log.
     pub const EVENT_SOURCE: &str =

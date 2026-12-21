@@ -8,9 +8,6 @@ use tasklumen_ipc::win::error::Result;
 use tasklumen_ipc::win::registry::{Lasting, Registry, Value};
 use windows::Win32::System::Registry::REG_EXPAND_SZ;
 
-/// The version that is installed.
-pub const VERSION: &str = "DisplayVersion";
-
 /// The same as in the list of winget, which recognises an installed program by it.
 const PUBLISHER: &str = "Solvaris";
 
@@ -44,7 +41,7 @@ pub fn write(root: &impl Registry, entry: &Entry) -> Result<()> {
     let kilobytes = u32::try_from(entry.size.div_ceil(1024)).unwrap_or(u32::MAX);
     let mut values = vec![
         ("DisplayName", text(PRODUCT)),
-        (VERSION, text(entry.version.as_str())),
+        (registry::DISPLAY_VERSION, text(entry.version.as_str())),
         ("Publisher", text(PUBLISHER)),
         ("InstallLocation", path(entry.folder)),
         ("EstimatedSize", Value::from_number(kilobytes)),
