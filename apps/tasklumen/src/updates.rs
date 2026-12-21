@@ -9,13 +9,14 @@
 //!
 //! Only a click on Install downloads the newer version. In the copy that setup installed for all
 //! users, the setup beside this app then checks the package again and puts it in place, after the
-//! approval of Windows. It closes this app on the way. Copies of the user install with
-//! [`tasklumen_update::win::exchange`] in a later version; until then Settings points to setup on
-//! the page of the releases. What an exchange leaves, also one of setup, goes at the start ([`exchanged`]).
+//! approval of Windows. It closes this app on the way. A copy for one user and a portable copy put
+//! the package in place themselves ([`own`]). What such an exchange leaves, also one of setup, goes
+//! at the start ([`exchanged`]).
 
 mod exchanged;
+mod own;
 
-use crate::{files, replacement, settings, uninstall};
+use crate::{files, replacement, settings, startup, uninstall};
 use parking_lot::{Condvar, Mutex};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,11 +27,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tasklumen_ipc::names::{arg, exit, file, registry};
 use tasklumen_ipc::win::registry::{Hive, Registry};
 use tasklumen_ipc::win::shell::start::Start;
-use tasklumen_ui::{Found, Install, NotInstalled, Updates, UpdatesControl};
+use tasklumen_ui::{Found, Install, Installer, NotInstalled, Updates, UpdatesControl};
 use tasklumen_update::UpdateError;
-use tasklumen_update::order::{Installed, Offer, Order};
+use tasklumen_update::order::{self, Installed, Offer, Order};
 use tasklumen_update::release::{Channel, KeyId, Kind};
-use tasklumen_update::verify::{KEYS, Verified, revoked_from_bytes};
+use tasklumen_update::verify::{KEYS, Verified, revoked_from_bytes, verify};
 use tasklumen_update::win::{self as update, FetchError, Known, copy, store};
 use windows::{
     Win32::{
@@ -227,7 +228,7 @@ impl<R> Memory<R> {
 fn step<P: Pc>(pc: &P, shared: &Shared, memory: &mut Memory<P::Release>, ask: bool) -> Option<i64> {
     let allowed = pc.answer();
     let keys = pc.has_keys();
-    let installs = pc.installs();
+    let installs = pc.installer();
     shared.change(|now| {
         now.allowed = allowed;
         now.installs = installs;
@@ -270,15 +271,15 @@ fn step<P: Pc>(pc: &P, shared: &Shared, memory: &mut Memory<P::Release>, ask: bo
     Some(due.saturating_sub(now))
 }
 
-/// Downloads the newer release, once more if it came damaged, and lets setup install it. Returns
-/// whether to ask again, because setup found nothing to install.
+/// Downloads the newer release, once more if it came damaged, and lets setup install it, or puts it
+/// in place of this copy. Returns whether to ask again, because setup found nothing to install.
 fn install<P: Pc>(pc: &P, shared: &Shared, memory: &mut Memory<P::Release>) -> bool {
     let Some(release) = &memory.offer else {
         return false;
     };
-    if !pc.installs() {
+    let Some(installer) = pc.installer() else {
         return false;
-    }
+    };
     let package = match memory.package.clone() {
         Some(package) => package,
         None => {
@@ -291,7 +292,7 @@ fn install<P: Pc>(pc: &P, shared: &Shared, memory: &mut Memory<P::Release>) -> b
                     shared.change(|now| now.install = Some(Install::Downloading { percent }));
                     !shared.cancel.load(Ordering::Relaxed)
                 };
-                match pc.download(release, &mut progress) {
+                match pc.download(release, installer, &mut progress) {
                     Got::Package(package) => break package,
                     Got::Cancelled => {
                         shared.change(|now| now.install = None);
@@ -305,6 +306,24 @@ fn install<P: Pc>(pc: &P, shared: &Shared, memory: &mut Memory<P::Release>) -> b
         }
     };
     memory.package = Some(package.clone());
+    if installer == Installer::App {
+        shared.change(|now| now.install = Some(Install::Exchanging));
+        // It returns only if the new version is not in place: otherwise this process has ended.
+        let why = match pc.put_in_place(&package) {
+            // The newest release has changed since the check.
+            Placed::Again => {
+                shared.change(|now| now.install = None);
+                return true;
+            }
+            Placed::Damaged => {
+                memory.package = None;
+                NotInstalled::Damaged
+            }
+            Placed::NotExchanged => NotInstalled::Exchange,
+            Placed::NotProven => NotInstalled::NotProven,
+        };
+        return failed(shared, why);
+    }
     shared.change(|now| now.install = Some(Install::Setup));
     match pc.setup(&package) {
         // This app still runs, so setup has found nothing to install. Perhaps the newest release
@@ -385,6 +404,19 @@ enum Got {
     Failed,
 }
 
+/// Why a package is not in place of this copy. When it is, this process has ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Placed {
+    /// The release is not one to install any more: the time of its answer has passed.
+    Again,
+    /// It does not match a release of ours. It is deleted.
+    Damaged,
+    /// Nothing was changed.
+    NotExchanged,
+    /// The new version did not work, and this one is back.
+    NotProven,
+}
+
 fn got(result: Result<PathBuf, FetchError>) -> Got {
     match result {
         Ok(package) => Got::Package(package),
@@ -407,17 +439,25 @@ trait Pc {
     fn checked(&self) -> Option<i64>;
     fn note_checked(&self, at: i64);
     fn is_from_scoop(&self) -> bool;
-    /// Whether this copy installs a newer version itself.
-    fn installs(&self) -> bool;
+    /// Who puts a newer version in place of this copy, if anybody.
+    fn installer(&self) -> Option<Installer>;
     /// Asks the server, and keeps what it answered if that counts. The newest release, its
     /// version, and what follows from it for this copy.
     fn check(&self, now: i64) -> Result<(Self::Release, String, Offer), FetchError>;
-    /// Gets the package of `release`. `progress` gets the bytes so far and all bytes, and returns
-    /// whether to go on.
-    fn download(&self, release: &Self::Release, progress: &mut dyn FnMut(u64, u64) -> bool) -> Got;
+    /// Gets the package of `release` for `installer`. `progress` gets the bytes so far and all
+    /// bytes, and returns whether to go on.
+    fn download(
+        &self,
+        release: &Self::Release,
+        installer: Installer,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Got;
     /// Lets the setup of this copy install the package, and waits for it. Its exit code, or `None`
     /// if it could not start.
     fn setup(&self, package: &Path) -> Option<u32>;
+    /// Checks the package again and puts it in place of this copy, for [`Installer::App`]. Returns
+    /// only if the new version is not in place.
+    fn put_in_place(&self, package: &Path) -> Placed;
     /// Deletes the packages that are not newer than this version.
     fn tidy(&self);
 }
@@ -512,8 +552,14 @@ impl Pc for ThisPc {
         folder.is_some_and(|folder| copy::is_from_scoop(folder).unwrap_or(false))
     }
 
-    fn installs(&self) -> bool {
-        replacement::is_installed_copy() && !self.is_from_scoop()
+    fn installer(&self) -> Option<Installer> {
+        if self.is_from_scoop() {
+            None
+        } else if replacement::is_installed_copy() {
+            Some(Installer::Setup)
+        } else {
+            exchanged::this_copy().map(|_| Installer::App)
+        }
     }
 
     fn check(&self, now: i64) -> Result<(Verified, String, Offer), FetchError> {
@@ -543,7 +589,12 @@ impl Pc for ThisPc {
         Ok((release, version, offer))
     }
 
-    fn download(&self, release: &Verified, progress: &mut dyn FnMut(u64, u64) -> bool) -> Got {
+    fn download(
+        &self,
+        release: &Verified,
+        installer: Installer,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Got {
         let Some(folder) = Self::folder() else {
             return Got::Failed;
         };
@@ -551,8 +602,13 @@ impl Pc for ThisPc {
             eprintln!("The folder for the new version could not be made: {error}");
             return Got::Failed;
         }
-        let to = store::package(&folder, release, Kind::Installed);
-        let result = update::download(release, Kind::Installed, &to, progress);
+        // A copy of the user gets the files of the portable one, without its marker.
+        let kind = match installer {
+            Installer::Setup => Kind::Installed,
+            Installer::App => Kind::Portable,
+        };
+        let to = store::package(&folder, release, kind);
+        let result = update::download(release, kind, &to, progress);
         if let Err(error) = &result {
             eprintln!("The new version was not downloaded: {error}");
         }
@@ -575,6 +631,47 @@ impl Pc for ThisPc {
             eprintln!("Setup could not install the new version: {error}");
             None
         })
+    }
+
+    fn put_in_place(&self, package: &Path) -> Placed {
+        let Some((folder, _)) = exchanged::this_copy() else {
+            return Placed::NotExchanged;
+        };
+        // The file lay on the disk of the user since the check: it counts only what it says now.
+        let opened = update::open(package).map_err(|error| error.to_string());
+        let checked = opened.and_then(|package| {
+            let (installed, revoked) = Self::installed().map_err(|error| error.to_string())?;
+            let release = package
+                .signed()
+                .and_then(|signed| verify(&signed, &revoked))
+                .map_err(|error| error.to_string())?;
+            Ok((package, installed, release))
+        });
+        let (package, installed, release) = match checked {
+            Ok(checked) => checked,
+            Err(error) => {
+                eprintln!("The package of the new version is not ours: {error}");
+                return Placed::Damaged;
+            }
+        };
+        match order::judge(&release, &installed, self.now()) {
+            Ok(Offer::Install) => {}
+            Ok(_) | Err(_) => return Placed::Again,
+        }
+        let payload = match release.payload(&package, Kind::Portable) {
+            Ok(payload) => payload,
+            Err(error) => {
+                eprintln!("The package of the new version is not ours: {error}");
+                return Placed::Damaged;
+            }
+        };
+        let version = release.release().version.to_string();
+        let desktop = own::ThisApp::default();
+        match own::put_in_place(&desktop, &folder, payload.files(), &version) {
+            own::Outcome::Proven | own::Outcome::Ends => startup::end_process(exit::OK),
+            own::Outcome::NotExchanged => Placed::NotExchanged,
+            own::Outcome::Back => Placed::NotProven,
+        }
     }
 
     fn tidy(&self) {

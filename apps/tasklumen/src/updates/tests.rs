@@ -10,7 +10,7 @@ struct Fake {
     answer: Option<bool>,
     checked: Cell<Option<i64>>,
     scoop: bool,
-    installs: bool,
+    installer: Option<Installer>,
     server: RefCell<Option<Result<(String, Offer), FetchError>>>,
     asked: Cell<usize>,
     downloads: RefCell<VecDeque<Got>>,
@@ -19,6 +19,8 @@ struct Fake {
     /// The user presses Cancel after the first progress of a download.
     user_cancels: Option<Arc<Shared>>,
     setup: Cell<Option<u32>>,
+    /// What becomes of the package in a copy of the user. Without one, the process ends.
+    placed: Cell<Option<Placed>>,
     calls: RefCell<Vec<String>>,
 }
 
@@ -30,13 +32,14 @@ impl Fake {
             answer,
             checked: Cell::new(None),
             scoop: false,
-            installs: true,
+            installer: Some(Installer::Setup),
             server: RefCell::new(None),
             asked: Cell::new(0),
             downloads: RefCell::new(VecDeque::new()),
             progress: Vec::new(),
             user_cancels: None,
             setup: Cell::new(Some(exit::FAILED_AND_UNDONE)),
+            placed: Cell::new(Some(Placed::NotProven)),
             calls: RefCell::new(Vec::new()),
         }
     }
@@ -82,8 +85,8 @@ impl Pc for Fake {
         self.scoop
     }
 
-    fn installs(&self) -> bool {
-        self.installs
+    fn installer(&self) -> Option<Installer> {
+        self.installer
     }
 
     fn check(&self, _: i64) -> Result<(String, String, Offer), FetchError> {
@@ -93,8 +96,17 @@ impl Pc for Fake {
         Ok((version.clone(), version, offer))
     }
 
-    fn download(&self, release: &String, progress: &mut dyn FnMut(u64, u64) -> bool) -> Got {
-        self.calls.borrow_mut().push(format!("download {release}"));
+    fn download(
+        &self,
+        release: &String,
+        installer: Installer,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Got {
+        let call = match installer {
+            Installer::Setup => format!("download {release}"),
+            Installer::App => format!("download {release} for this copy"),
+        };
+        self.calls.borrow_mut().push(call);
         for (step, (done, all)) in self.progress.iter().enumerate() {
             if step == 1
                 && let Some(shared) = &self.user_cancels
@@ -116,6 +128,12 @@ impl Pc for Fake {
         let call = format!("setup {}", package.display());
         self.calls.borrow_mut().push(call);
         self.setup.get()
+    }
+
+    fn put_in_place(&self, package: &Path) -> Placed {
+        let call = format!("put in place {}", package.display());
+        self.calls.borrow_mut().push(call);
+        self.placed.get().expect("the process has ended")
     }
 
     fn tidy(&self) {}
@@ -243,7 +261,7 @@ fn it_waits_for_its_time_unless_the_user_asks() {
     assert_eq!(pc.asked.get(), 1);
     assert_eq!(pc.checked.get(), Some(START + AFTER_START));
     assert_eq!(shared.state.lock().found, Found::Newer(NEWER.into()));
-    assert!(shared.state.lock().installs);
+    assert_eq!(shared.state.lock().installs, Some(Installer::Setup));
 
     // An hour later the day has not passed, but "Check now" asks.
     pc.now.set(START + AFTER_START + RETRY);
@@ -370,9 +388,9 @@ fn only_a_newer_version_for_this_copy_is_installed() {
     assert!(!install(&pc, &shared, &mut memory));
     assert!(pc.calls().is_empty());
 
-    // A copy of the user, so far.
+    // A build of the source, for example.
     let (mut pc, shared, mut memory) = found_newer();
-    pc.installs = false;
+    pc.installer = None;
     assert!(!install(&pc, &shared, &mut memory));
     assert!(pc.calls().is_empty());
     assert_eq!(install_now(&shared), None);
@@ -390,6 +408,46 @@ fn setup_that_finds_nothing_to_install_leads_to_a_new_check() {
     step(&pc, &shared, &mut memory, true);
     assert_eq!(memory.package, None);
     assert_eq!(memory.offer.as_deref(), Some(NEWER));
+}
+
+#[test]
+fn a_copy_of_the_user_puts_the_package_in_place_itself() {
+    let (mut pc, shared, mut memory) = found_newer();
+    pc.installer = Some(Installer::App);
+    let (wake, waiting) = async_channel::unbounded();
+    shared.subscribers.lock().push(wake);
+    pc.downloads([Got::Package(package())]);
+    assert!(!install(&pc, &shared, &mut memory));
+    let wanted = [
+        format!("download {NEWER} for this copy"),
+        format!("put in place {}", package().display()),
+    ];
+    assert_eq!(pc.calls(), wanted, "never to setup");
+    // The new version did not work here, and this one is back.
+    let back = Some(Install::Failed(NotInstalled::NotProven));
+    assert_eq!(install_now(&shared), back);
+    // 0 percent, the exchange, and its end.
+    assert_eq!(waiting.len(), 3);
+
+    // The files could not change places: the next try needs no download.
+    pc.placed.set(Some(Placed::NotExchanged));
+    assert!(!install(&pc, &shared, &mut memory));
+    assert_eq!(pc.calls()[2], wanted[1]);
+    let not_exchanged = Some(Install::Failed(NotInstalled::Exchange));
+    assert_eq!(install_now(&shared), not_exchanged);
+
+    // A package that is not ours any more goes, and the next try downloads again.
+    pc.placed.set(Some(Placed::Damaged));
+    assert!(!install(&pc, &shared, &mut memory));
+    let damaged = Some(Install::Failed(NotInstalled::Damaged));
+    assert_eq!(install_now(&shared), damaged);
+    assert_eq!(memory.package, None);
+
+    // The answer of the server has passed its time meanwhile: a new check comes.
+    pc.downloads([Got::Package(package())]);
+    pc.placed.set(Some(Placed::Again));
+    assert!(install(&pc, &shared, &mut memory));
+    assert_eq!(install_now(&shared), None);
 }
 
 #[test]

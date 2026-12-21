@@ -662,12 +662,16 @@ settings-updates-here = Version { $version } is out, and this copy can install i
 # The row of a newer version that this copy installs. { $percent } is a whole number from 0 to 100.
 settings-update = Version { $version }
 settings-update-ready = Install downloads it from GitHub, and setup puts it in place after the approval of Windows. Tasklumen closes for a moment and opens again.
+settings-update-ready-app = Install downloads it from GitHub and puts it in place of this copy. Tasklumen closes for a moment and opens again with the new version.
 settings-update-downloading = Downloading: { $percent } % is there.
 settings-update-setup = Setup is installing it. Windows asks for an administrator first, and the window of setup shows the rest.
+settings-update-exchanging = The new files take the place of the old ones, and the new version starts. Its window comes in place of this one.
 settings-update-download-failed = The download did not finish, and nothing was changed. Install tries again.
 settings-update-damaged = The download did not match the release, also the second time, so it was deleted and nothing was changed.
 settings-update-no-setup = The setup of this copy is missing or does not start. Setup from the releases page repairs Tasklumen and installs the new version.
 settings-update-not-installed = Setup did not install it, and nothing was changed: its window said why, or nobody approved in Windows.
+settings-update-not-exchanged = The new files could not take the place of the old ones, and nothing was changed: the folder may be read-only, the disk full, or a file in use. The releases page has the new version too.
+settings-update-not-proven = The new version did not show its data here in time, so its files went again and this version came back. Nothing else was changed.
 settings-update-install = Install
 settings-update-cancel = Cancel
 settings-releases = Releases

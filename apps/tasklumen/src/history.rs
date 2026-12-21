@@ -445,6 +445,20 @@ pub(crate) fn close(by_user: bool, at_most: Duration) {
     }
 }
 
+/// After a new version of this copy that did not work: takes the file again, which [`close`] let
+/// go of. Meanwhile the history went on in memory. Only if the user keeps one.
+pub(crate) fn take_back() {
+    let (Some(store), Some(file)) = (STORE.get(), file()) else {
+        return;
+    };
+    if !settings::current().history.keep {
+        return;
+    }
+    if let Err(error) = store.attach(&file, may_convert()) {
+        eprintln!("The history is only in memory: {error}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
