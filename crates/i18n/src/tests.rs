@@ -133,10 +133,16 @@ fn same_values_and_marks(
 ) {
     let code = language.code;
     for (id, (forms, selectors)) in messages(language.files) {
-        let Some((theirs, _)) = english.get(&id) else {
+        let Some((theirs, chosen_by)) = english.get(&id) else {
             panic!("{code}: {id} is not in English");
         };
-        let every: BTreeSet<String> = theirs.iter().flat_map(|(_, names)| names.clone()).collect();
+        // A value that English only chooses by, such as the number of a month, may be written as
+        // it is: Chinese and Japanese say "12 月".
+        let every: BTreeSet<String> = theirs
+            .iter()
+            .flat_map(|(_, names)| names.clone())
+            .chain(chosen_by.iter().cloned())
+            .collect();
         // A form for one or two may say the number in a word, as English does for one.
         let always = theirs
             .iter()
@@ -246,6 +252,20 @@ fn the_language_of_windows_chooses_the_texts() {
     assert_eq!(Texts::for_languages(&["es-MX"]).language(), "es-ES");
     assert_eq!(Texts::for_languages(&["pt-PT"]).language(), "pt-BR");
     assert_eq!(Texts::for_languages(&["ru-RU"]).language(), "ru-RU");
+    assert_eq!(Texts::for_languages(&["zh-CN"]).language(), "zh-CN");
+    assert_eq!(Texts::for_languages(&["zh-SG"]).language(), "zh-CN");
+    assert_eq!(Texts::for_languages(&["zh-Hans-CN"]).language(), "zh-CN");
+    assert_eq!(Texts::for_languages(&["ja-JP"]).language(), "ja-JP");
+    // Chinese in traditional letters goes on to the next language of the list.
+    assert_eq!(
+        Texts::for_languages(&["zh-TW", "en-US"]).language(),
+        "en-US"
+    );
+    assert_eq!(
+        Texts::for_languages(&["zh-Hant-HK", "ja-JP"]).language(),
+        "ja-JP"
+    );
+    assert_eq!(Texts::for_languages(&["zh-MO"]).language(), "en-US");
     assert_eq!(Texts::for_languages(&["nl-NL"]).language(), "en-US");
     assert_eq!(Texts::for_languages::<&str>(&[]).language(), "en-US");
     assert!(!Texts::english().is_rtl());
@@ -413,6 +433,73 @@ fn french_and_russian_write_as_they_do() {
     assert_eq!(hung(21), "21 приложение не отвечает.");
 }
 
+/// Chinese and Japanese put no space between two sentences, so the plain text joins the
+/// paragraphs without one. U+2060 keeps 占用 and 最多 on one line.
+#[test]
+fn chinese_and_japanese_join_their_sentences_without_a_space() {
+    let calm = |language| {
+        Texts::for_languages(&[language])
+            .sentence(VariantId::Calm, &Args::default())
+            .plain()
+    };
+    assert_eq!(
+        calm("ja-JP"),
+        "PC は正常に動作しています。測定できる範囲で、遅くしているものはありません。"
+    );
+    assert_eq!(
+        calm("zh-CN"),
+        "你的电脑运行正常。我们能测量到的一切都没有拖慢它。"
+    );
+    assert_eq!(
+        calm("en-US"),
+        "Your PC is running normally. Nothing we can measure is slowing it down."
+    );
+    let args = Args::from([
+        (ArgName::Free, Arg::Bytes(300 << 20)),
+        (ArgName::Total, Arg::Bytes(8 << 30)),
+        (ArgName::App, arg(ArgName::App)),
+        (ArgName::Size, Arg::Bytes(3 << 30)),
+    ]);
+    assert_eq!(
+        Texts::for_languages(&["zh-CN"])
+            .sentence(VariantId::MemLowNamed, &args)
+            .plain(),
+        "你的电脑内存不足：可用 300 MB，共 8.0 GB。App<lit>A 占\u{2060}用最\u{2060}多，3.0 GB。"
+    );
+}
+
+/// On the screen a line never parts a number from its unit; the plain text has the space alone.
+#[test]
+fn a_number_keeps_its_unit_on_the_screen() {
+    let args = Args::from([
+        (ArgName::Free, Arg::Bytes(300 << 20)),
+        (ArgName::Total, Arg::Bytes(16 << 30)),
+    ]);
+    let sentence = Texts::english().sentence(VariantId::MemLow, &args);
+    let screen: String = sentence
+        .paragraphs
+        .iter()
+        .flatten()
+        .map(|span| span.text.as_str())
+        .collect();
+    assert!(screen.contains("300\u{A0}MB of 16.0\u{A0}GB"), "{screen}");
+    assert_eq!(
+        sentence.plain(),
+        "Your PC is low on memory: 300 MB of 16.0 GB is free."
+    );
+    let german = Texts::for_languages(&["de-DE"]);
+    let args = Args::from([(ArgName::Pct, arg(ArgName::Pct))]);
+    let busy: String = german
+        .sentence(VariantId::CpuBusy, &args)
+        .paragraphs
+        .iter()
+        .flatten()
+        .map(|span| span.text.as_str())
+        .collect();
+    // German has a space that does not break before "%" already.
+    assert!(busy.contains("25\u{A0}%"), "{busy}");
+}
+
 #[test]
 fn the_parts_of_windows_have_names_too() {
     let texts = Texts::english();
@@ -476,6 +563,8 @@ fn the_texts_say_their_language() {
     assert_eq!(super::Texts::of(FRENCH).language(), "fr-FR");
     assert_eq!(super::Texts::of(PORTUGUESE).language(), "pt-BR");
     assert_eq!(super::Texts::of(RUSSIAN).language(), "ru-RU");
+    assert_eq!(super::Texts::of(CHINESE).language(), "zh-CN");
+    assert_eq!(super::Texts::of(JAPANESE).language(), "ja-JP");
 }
 
 #[test]

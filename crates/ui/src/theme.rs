@@ -2,7 +2,7 @@
 
 use gpui_kit::{FontWeight, Hsla, Pixels, Rgba, px};
 use serde::Deserialize;
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::{cell::Cell, collections::BTreeMap, sync::OnceLock};
 
 const TOKENS: &str = include_str!("../tokens.json");
 
@@ -71,15 +71,63 @@ pub struct TypeRole {
     pub strong: FontWeight,
 }
 
+/// The face of the words, chosen once by the language of the texts (`system.md` 4.1). Segoe UI
+/// Variable has no Hebrew, Chinese or Japanese letters, so these languages speak in a voice of their
+/// own; numbers keep their face in every language.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Voice {
+    #[default]
+    Latin,
+    Hebrew,
+    Japanese,
+    Chinese,
+}
+
+thread_local! {
+    static VOICE: Cell<Voice> = const { Cell::new(Voice::Latin) };
+}
+
+impl Voice {
+    /// The voice of a language such as "zh-CN".
+    pub(crate) fn of(language: &str) -> Self {
+        match language.split(['-', '_']).next() {
+            Some("he") => Self::Hebrew,
+            Some("ja") => Self::Japanese,
+            Some("zh") => Self::Chinese,
+            _ => Self::Latin,
+        }
+    }
+
+    /// Every window sets it together with the direction, before it draws. Like the direction, it
+    /// lives on the thread of the windows.
+    pub(crate) fn set(self) {
+        VOICE.set(self);
+    }
+
+    fn now() -> Self {
+        VOICE.get()
+    }
+
+    /// Its family in `tokens.json`, and whether that face has the weight 350. Microsoft YaHei UI
+    /// has not: the sentence takes 300 in its place.
+    fn family(self) -> Option<(&'static str, bool)> {
+        match self {
+            Self::Latin => None,
+            Self::Hebrew => Some(("voice-hebrew", true)),
+            Self::Japanese => Some(("voice-japanese", true)),
+            Self::Chinese => Some(("voice-chinese", false)),
+        }
+    }
+}
+
 /// Everything of `tokens.json` that the views use so far.
 pub struct Tokens {
     /// The themes with their own colours, in the order of the settings. The two of high contrast take
     /// the colours of Windows and come with the accessibility work.
     pub palettes: Vec<Palette>,
     roles: BTreeMap<String, TypeRole>,
-    /// The same roles for Hebrew, the one language from right to left so far. Segoe UI Variable has
-    /// no Hebrew letters, so the voice of Hebrew takes its place; numbers keep their own face.
-    hebrew_roles: BTreeMap<String, TypeRole>,
+    /// The same roles in the voices of Hebrew, Japanese and Chinese, at the same sizes.
+    voices: BTreeMap<Voice, BTreeMap<String, TypeRole>>,
     pub space: Vec<f32>,
 }
 
@@ -106,11 +154,7 @@ impl Tokens {
 
     /// A type role such as `sentence-40`, `body` or `value`.
     pub fn role(&self, name: &str) -> TypeRole {
-        let roles = if crate::direction::is_rtl() {
-            &self.hebrew_roles
-        } else {
-            &self.roles
-        };
+        let roles = self.voices.get(&Voice::now()).unwrap_or(&self.roles);
         roles.get(name).copied().unwrap_or(TypeRole {
             family: "Segoe UI",
             size: px(14.),
@@ -182,24 +226,42 @@ impl From<File> for Tokens {
                 (name.clone(), role)
             })
             .collect::<BTreeMap<_, _>>();
-        let hebrew = file
-            .kind
-            .families
-            .get("voice-hebrew")
-            .and_then(|names| names.first())
-            .map_or("Segoe UI", |name| leak(name));
-        let hebrew_roles = roles
-            .iter()
-            .map(|(name, role)| {
-                let voice = file.kind.roles[name].family.starts_with("voice-");
-                let family = if voice { hebrew } else { role.family };
-                (name.clone(), TypeRole { family, ..*role })
+        let voices = [Voice::Hebrew, Voice::Japanese, Voice::Chinese]
+            .into_iter()
+            .filter_map(|voice| {
+                let (family, has_350) = voice.family()?;
+                let face = file
+                    .kind
+                    .families
+                    .get(family)
+                    .and_then(|names| names.first())
+                    .map_or("Segoe UI", |name| leak(name));
+                let roles = roles
+                    .iter()
+                    .map(|(name, role)| {
+                        if !file.kind.roles[name].family.starts_with("voice-") {
+                            return (name.clone(), *role);
+                        }
+                        let weight = if !has_350 && role.weight == FontWeight(350.) {
+                            FontWeight::LIGHT
+                        } else {
+                            role.weight
+                        };
+                        let role = TypeRole {
+                            family: face,
+                            weight,
+                            ..*role
+                        };
+                        (name.clone(), role)
+                    })
+                    .collect();
+                Some((voice, roles))
             })
             .collect();
         Self {
             palettes,
             roles,
-            hebrew_roles,
+            voices,
             space: file.space,
         }
     }

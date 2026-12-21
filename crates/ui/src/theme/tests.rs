@@ -1,5 +1,5 @@
-use super::{Palette, Tokens};
-use gpui_kit::{Hsla, Rgba};
+use super::{Palette, Tokens, Voice};
+use gpui_kit::{FontWeight, Hsla, Rgba};
 
 /// WCAG 2 contrast of two opaque colours.
 fn contrast(a: Hsla, b: Hsla) -> f32 {
@@ -42,11 +42,37 @@ fn the_tokens_of_the_program_can_be_read_and_have_every_theme_with_colours() {
     assert_eq!(f32::from(sentence.size), 40.);
     assert_eq!(tokens.role("value").family, "Bahnschrift");
     // Hebrew speaks in Segoe UI, at the same sizes; numbers keep their face.
-    let hebrew = &tokens.hebrew_roles;
+    let hebrew = &tokens.voices[&Voice::Hebrew];
     assert_eq!(hebrew["sentence-40"].family, "Segoe UI");
     assert_eq!(f32::from(hebrew["sentence-40"].size), 40.);
     assert_eq!(hebrew["body"].family, "Segoe UI");
     assert_eq!(hebrew["value"].family, "Bahnschrift");
+}
+
+/// Japanese and Chinese speak in their own faces. Microsoft YaHei UI has no weight 350, so the
+/// sentence of Chinese is set in 300 (`system.md` 4.1).
+#[test]
+fn every_language_speaks_in_its_voice() {
+    let tokens = Tokens::get();
+    let japanese = &tokens.voices[&Voice::Japanese];
+    assert_eq!(japanese["sentence-40"].family, "Yu Gothic UI");
+    assert_eq!(japanese["sentence-40"].weight, FontWeight(350.));
+    assert_eq!(japanese["body"].family, "Yu Gothic UI");
+    assert_eq!(japanese["value"].family, "Bahnschrift");
+    let chinese = &tokens.voices[&Voice::Chinese];
+    assert_eq!(chinese["sentence-40"].family, "Microsoft YaHei UI");
+    assert_eq!(chinese["sentence-40"].weight, FontWeight::LIGHT);
+    assert_eq!(chinese["body"].weight, FontWeight::NORMAL);
+    assert_eq!(chinese["value"].family, "Bahnschrift");
+    assert_eq!(Voice::of("zh-CN"), Voice::Chinese);
+    assert_eq!(Voice::of("ja-JP"), Voice::Japanese);
+    assert_eq!(Voice::of("he-IL"), Voice::Hebrew);
+    assert_eq!(Voice::of("de-DE"), Voice::Latin);
+    // The voice of the thread chooses the roles.
+    Voice::Japanese.set();
+    assert_eq!(tokens.role("body").family, "Yu Gothic UI");
+    Voice::Latin.set();
+    assert_eq!(tokens.role("body").family, "Segoe UI Variable Text");
 }
 
 #[test]

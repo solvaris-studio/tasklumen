@@ -10,6 +10,9 @@ const VALUE_BEGIN: char = '\u{E003}';
 const VALUE_END: char = '\u{E004}';
 /// The left-to-right mark, which takes the place of the marks around a value.
 const LTR_MARK: char = '\u{200E}';
+/// Joins a number to its unit, which a line never parts (`system.md` 7.2): a space that does not
+/// break, as wide as any other.
+const JOIN: char = '\u{A0}';
 
 /// The name of an app, ready to stand in a sentence.
 pub(crate) fn app(name: &str) -> String {
@@ -77,6 +80,9 @@ impl Sentence {
             }
         }
         sentence.paragraphs.retain(|spans| !spans.is_empty());
+        for span in sentence.paragraphs.iter_mut().flatten() {
+            span.text = with_units_joined(&span.text);
+        }
         sentence
     }
 
@@ -110,28 +116,86 @@ impl Sentence {
     }
 
     /// Without the marks of the layout, for a tooltip or the screen reader. The marks of direction
-    /// stay: [`crate::unmarked`] takes them away for the clipboard.
+    /// stay: [`crate::unmarked`] takes them away for the clipboard. A space joins the paragraphs,
+    /// but none where Chinese or Japanese meets them, which have no spaces between sentences.
     pub fn plain(&self) -> String {
-        self.parts().join(" ")
+        let mut plain = String::new();
+        for part in self.parts() {
+            let wide = plain.chars().next_back().is_some_and(is_wide)
+                || part.chars().next().is_some_and(is_wide);
+            if !plain.is_empty() && !wide {
+                plain.push(' ');
+            }
+            plain.push_str(&part);
+        }
+        plain
     }
 
     /// The same, one text for each paragraph.
     pub fn parts(&self) -> Vec<String> {
         let paragraphs = self.paragraphs.iter();
         paragraphs
-            .map(|spans| spans.iter().map(|span| span.text.as_str()).collect())
+            .map(|spans| {
+                let text: String = spans.iter().map(|span| span.text.as_str()).collect();
+                with_units_apart(&text)
+            })
             .collect()
     }
 
     /// The text of the subject. A headline has exactly one.
     pub fn lit(&self) -> String {
-        self.paragraphs
+        let lit: String = self
+            .paragraphs
             .iter()
             .flatten()
             .filter(|span| span.lit)
             .map(|span| span.text.as_str())
-            .collect()
+            .collect();
+        with_units_apart(&lit)
     }
+}
+
+/// The text with a number and the unit or word after it joined: "16.0 GB", "3 apps". Only for
+/// the screen; [`Sentence::plain`] gives the space back. A space before "%" that does not break is
+/// part of the language and stays everywhere.
+fn with_units_joined(text: &str) -> String {
+    between_number_and_word(text, ' ', JOIN)
+}
+
+fn with_units_apart(text: &str) -> String {
+    between_number_and_word(text, JOIN, ' ')
+}
+
+/// `text` with `from` changed to `to` where it stands between a digit and a Latin letter.
+fn between_number_and_word(text: &str, from: char, to: char) -> String {
+    let mut changed = String::with_capacity(text.len());
+    let mut letters = text.chars().peekable();
+    let mut last = None;
+    while let Some(letter) = letters.next() {
+        let after_number = last.is_some_and(|last: char| last.is_ascii_digit());
+        let word = letters.peek().is_some_and(char::is_ascii_alphabetic);
+        changed.push(if letter == from && after_number && word {
+            to
+        } else {
+            letter
+        });
+        last = Some(letter);
+    }
+    changed
+}
+
+/// A letter or a mark of Chinese or Japanese, which take the width of two Latin letters. Korean is
+/// not among them: it puts spaces between words.
+fn is_wide(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{2E80}'..='\u{A4CF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FE30}'..='\u{FE4F}'
+            | '\u{FF00}'..='\u{FF60}'
+            | '\u{FFE0}'..='\u{FFE6}'
+            | '\u{20000}'..='\u{3FFFD}'
+    )
 }
 
 enum Tag {

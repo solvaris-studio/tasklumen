@@ -205,6 +205,8 @@ fn begin<V: 'static>(texts: &Texts, window: &mut Window, cx: &mut Context<V>) {
         gpui_kit::base::LayoutDirection::from_locale(&texts.language()),
         cx,
     );
+    // The face of the words, by the same texts: Hebrew, Japanese and Chinese have their own.
+    crate::theme::Voice::of(&texts.language()).set();
     // Light or dark as chosen in Windows, also when that changes while the window is open.
     Theme::sync_system_appearance(Some(window), cx);
     cx.observe_window_appearance(window, |_, window, cx| {

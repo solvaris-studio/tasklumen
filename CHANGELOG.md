@@ -13,6 +13,14 @@ All notable changes are listed here. The format follows
 - Tasklumen also speaks Spanish, French, Portuguese (of Brazil) and Russian, as Windows does, each with its
   own numbers: a decimal comma, and in French and Russian a space before "%". These were also written with
   the help of AI, and corrections are welcome.
+- Tasklumen also speaks Simplified Chinese and Japanese, in the faces Windows uses for them,
+  Microsoft YaHei UI and Yu Gothic UI. A Windows set to Chinese in traditional letters gets the next
+  language of its list instead. These were also written with the help of AI.
+
+### Fixed
+
+- In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
+  as "16.0" and "GB".
 
 ## [0.1.0-beta.8] - 2026-12-21
 
