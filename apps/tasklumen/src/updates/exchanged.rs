@@ -1,6 +1,6 @@
 //! What a copy of the user finishes after its files were exchanged (`service.md` 11.6, P5). Setup
-//! exchanges them when it installs over a per-user copy, and the app will do it when it updates
-//! itself. Both may be interrupted, and the version before may still wait for this one to prove
+//! exchanges them when it installs over a per-user copy, and the app when it updates itself
+//! ([`super::own`]). Both may be interrupted, and the version before may still wait for this one to prove
 //! itself.
 //!
 //! Once the version before has ended, what is left of it goes, or the old files come back after an
@@ -15,6 +15,7 @@ use tasklumen_ipc::names::registry;
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::error::Result;
 use tasklumen_ipc::win::registry::{Hive, Registry, Value};
+use tasklumen_ipc::win::token::Token;
 use tasklumen_update::win::{copy, exchange};
 
 /// How often to look whether the version before has ended, once a second. It waits at most 30
@@ -25,7 +26,7 @@ const PAUSE: Duration = Duration::from_secs(1);
 
 /// A copy that changes its own files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     /// It has an entry in Settings > Apps.
     ForOneUser,
     Portable,
@@ -53,7 +54,15 @@ pub(super) fn settled() {
 
 /// The folder of this program and its kind. Setup updates the installed copy, and Scoop those that
 /// it has installed.
-fn this_copy() -> Option<(PathBuf, Kind)> {
+///
+/// `None` also while this program has administrator rights: the folder belongs to the user, so any of
+/// his programs could lead the renames somewhere else. The next normal start does the work.
+pub(super) fn this_copy() -> Option<(PathBuf, Kind)> {
+    // Unknown counts as yes.
+    let facts = Token::of_this_process().and_then(|token| token.facts());
+    if facts.ok().is_none_or(|facts| facts.elevated) {
+        return None;
+    }
     let program = std::env::current_exe().ok()?;
     let folder = program.parent()?.to_owned();
     if copy::is_from_scoop(&folder).unwrap_or(true) {

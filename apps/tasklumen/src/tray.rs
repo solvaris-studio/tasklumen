@@ -48,6 +48,8 @@ static THERE: AtomicBool = AtomicBool::new(false);
 static SHORTCUT: Mutex<Shortcut> = Mutex::new(Shortcut::Off);
 /// What the registry said the last time.
 static START: Mutex<Start> = Mutex::new(Start::Off);
+/// A new version of this copy proves itself, with an icon and a shortcut of its own.
+static ASIDE: AtomicBool = AtomicBool::new(false);
 
 /// Whether this start has an icon. A measurement and a demo have none, and a test only if it asks
 /// for one.
@@ -99,6 +101,24 @@ pub(crate) fn has_to_ask() -> bool {
 pub(crate) fn gone() {
     if let Some(tray) = TRAY.lock().as_ref() {
         tray.remove_icon();
+    }
+}
+
+/// The icon goes, and the shortcut Ctrl+Alt+Esc is free, until [`come_back`].
+pub(crate) fn step_aside() {
+    ASIDE.store(true, Ordering::Relaxed);
+    if let Some(tray) = TRAY.lock().as_ref() {
+        tray.remove_icon();
+        // Its thread lets go of the shortcut, and forgets that the icon was there.
+        tray.look_again();
+    }
+}
+
+/// The new version did not work: the icon comes again, as before.
+pub(crate) fn come_back() {
+    ASIDE.store(false, Ordering::Relaxed);
+    if let Some(tray) = TRAY.lock().as_ref() {
+        tray.look_again();
     }
 }
 
@@ -274,7 +294,7 @@ fn refresh(
     texts: &Texts,
     chooser: &mut Chooser,
 ) -> bool {
-    let there = if wants_icon() {
+    let there = if wants_icon() && !ASIDE.load(Ordering::Relaxed) {
         let snapshot = source.latest();
         tray.show(Look {
             picture: chooser.next(snapshot.as_deref()),

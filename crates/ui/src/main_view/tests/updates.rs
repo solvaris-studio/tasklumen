@@ -3,7 +3,7 @@
 
 use super::{draw, open_parts, sim};
 use crate::{
-    Found, Install, NoAdmin, NoReplacement, NotInstalled, Page, Updates, UpdatesControl,
+    Found, Install, Installer, NoAdmin, NoReplacement, NotInstalled, Page, Updates, UpdatesControl,
     main_view::MainView,
 };
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -147,7 +147,7 @@ fn install_downloads_and_hands_over_to_setup(cx: &mut TestAppContext) {
     let (_view, cx) = settings(fake.clone(), cx);
     // This copy does not install itself: setup on the releases page does.
     assert!(cx.debug_bounds("settings-update-install").is_none());
-    fake.change(|now| now.installs = true);
+    fake.change(|now| now.installs = Some(Installer::Setup));
     draw(cx);
 
     press("settings-update-install", cx);

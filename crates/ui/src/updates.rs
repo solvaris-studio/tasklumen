@@ -1,6 +1,6 @@
 //! Updates in Settings: whether Tasklumen may ask for a new version once a day, and what it found
-//! (`service.md` 11.2, `contracts.md` [C53]), and the button that installs it (10.3). The app does the
-//! work; this only shows it.
+//! (`service.md` 11.2, `contracts.md` [C53]), and the button that installs it (10.3, 11.6). The app
+//! does the work; this only shows it.
 
 use crate::settings::Row;
 use tasklumen_i18n::{Texts, Value};
@@ -32,11 +32,19 @@ pub struct Updates {
     /// Whether the user allows the check. `None`: nobody has asked yet, so nothing is checked.
     pub allowed: Option<bool>,
     pub found: Found,
-    /// Whether this copy installs a newer version itself. So far only the copy that setup installed
-    /// for all users does, with its setup.
-    pub installs: bool,
+    /// Who puts a newer version in place of this copy. `None`: nobody here, for example in a copy of
+    /// Scoop or in a build of the source.
+    pub installs: Option<Installer>,
     /// The install in this run, if the user has pressed the button.
     pub install: Option<Install>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Installer {
+    /// The setup beside the copy that it installed for all users, after the approval of Windows.
+    Setup,
+    /// The app itself, in a copy for one user and in a portable one.
+    App,
 }
 
 /// How the install of a newer version goes.
@@ -47,6 +55,9 @@ pub enum Install {
     /// Setup has the package. Windows asks for an administrator, the window of setup shows the
     /// rest, and Tasklumen closes and opens again.
     Setup,
+    /// The app puts the new files in place of its own, and the new version starts. Its window comes
+    /// in place of this one.
+    Exchanging,
     /// Nothing was changed.
     Failed(NotInstalled),
 }
@@ -61,6 +72,11 @@ pub enum NotInstalled {
     NoSetup,
     /// Setup has not installed it. Its window has said why, or nobody approved in Windows.
     Setup,
+    /// The new files could not be put in place of the old ones: the folder is read-only, the disk
+    /// is full, or a file is in use.
+    Exchange,
+    /// The new version did not work here, so its files went again and this version came back.
+    NotProven,
 }
 
 /// Where the app reads and changes it.
@@ -79,7 +95,7 @@ pub trait UpdatesControl: Send + Sync {
     /// Opens the page with the releases in the browser.
     fn open_releases(&self);
 
-    /// Downloads the newer version and lets setup install it.
+    /// Downloads the newer version and puts it in place, with setup or by itself.
     fn install(&self);
 
     /// Stops the download.
@@ -152,7 +168,7 @@ pub(crate) fn group(now: &Updates, texts: &Texts) -> Group {
         (Found::Nothing, Some(true)) => word("settings-updates-on"),
         (Found::Asking, Some(true)) => word("settings-updates-asking"),
         (Found::Newest, Some(true)) => word("settings-updates-newest"),
-        (Found::Newer(number), Some(true)) if now.installs => {
+        (Found::Newer(number), Some(true)) if now.installs.is_some() => {
             version("settings-updates-here", number)
         }
         (Found::Newer(number), Some(true)) => version("settings-updates-newer", number),
@@ -163,11 +179,13 @@ pub(crate) fn group(now: &Updates, texts: &Texts) -> Group {
     };
     let busy = matches!(
         now.install,
-        Some(Install::Downloading { .. } | Install::Setup)
+        Some(Install::Downloading { .. } | Install::Setup | Install::Exchanging)
     );
     let can_ask = on && !busy && !matches!(now.found, Found::NoKeys | Found::Asking);
-    let update = match &now.found {
-        Found::Newer(number) if on && now.installs => Some(update(number, now.install, texts)),
+    let update = match (&now.found, now.installs) {
+        (Found::Newer(number), Some(installer)) if on => {
+            Some(update(number, installer, now.install, texts))
+        }
         _ => None,
     };
     Group {
@@ -187,24 +205,22 @@ pub(crate) fn group(now: &Updates, texts: &Texts) -> Group {
     }
 }
 
-fn update(version: &str, install: Option<Install>, texts: &Texts) -> Update {
+fn update(version: &str, installer: Installer, install: Option<Install>, texts: &Texts) -> Update {
     let word = |id: &str| texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-    let explains = match install {
-        None => word("settings-update-ready"),
-        Some(Install::Downloading { percent }) => {
-            let percent = [("percent", Value::Number(f64::from(percent)))];
-            let text = texts.text("settings-update-downloading", &percent);
-            text.unwrap_or_else(|| "settings-update-downloading".to_owned())
-        }
-        Some(Install::Setup) => word("settings-update-setup"),
-        Some(Install::Failed(NotInstalled::Download)) => word("settings-update-download-failed"),
-        Some(Install::Failed(NotInstalled::Damaged)) => word("settings-update-damaged"),
-        Some(Install::Failed(NotInstalled::NoSetup)) => word("settings-update-no-setup"),
-        Some(Install::Failed(NotInstalled::Setup)) => word("settings-update-not-installed"),
+    let explains = match (install, installer) {
+        (None, Installer::Setup) => word("settings-update-ready"),
+        (None, Installer::App) => word("settings-update-ready-app"),
+        (Some(install), _) => explains(install, texts),
     };
     let button = match install {
         Some(Install::Downloading { .. }) => Some(Button::Cancel(word("settings-update-cancel"))),
-        Some(Install::Setup | Install::Failed(NotInstalled::NoSetup)) => None,
+        // Nothing to press while the files change hands, and after a version that did not work only
+        // a new check brings the release back.
+        Some(
+            Install::Setup
+            | Install::Exchanging
+            | Install::Failed(NotInstalled::NoSetup | NotInstalled::NotProven),
+        ) => None,
         None | Some(Install::Failed(_)) => Some(Button::Install(word("settings-update-install"))),
     };
     let name = [("version", Value::Text(version.to_owned()))];
@@ -217,6 +233,25 @@ fn update(version: &str, install: Option<Install>, texts: &Texts) -> Update {
         },
         button,
     }
+}
+
+fn explains(install: Install, texts: &Texts) -> String {
+    let id = match install {
+        Install::Downloading { percent } => {
+            let percent = [("percent", Value::Number(f64::from(percent)))];
+            let text = texts.text("settings-update-downloading", &percent);
+            return text.unwrap_or_else(|| "settings-update-downloading".to_owned());
+        }
+        Install::Setup => "settings-update-setup",
+        Install::Exchanging => "settings-update-exchanging",
+        Install::Failed(NotInstalled::Download) => "settings-update-download-failed",
+        Install::Failed(NotInstalled::Damaged) => "settings-update-damaged",
+        Install::Failed(NotInstalled::NoSetup) => "settings-update-no-setup",
+        Install::Failed(NotInstalled::Setup) => "settings-update-not-installed",
+        Install::Failed(NotInstalled::Exchange) => "settings-update-not-exchanged",
+        Install::Failed(NotInstalled::NotProven) => "settings-update-not-proven",
+    };
+    texts.text(id, &[]).unwrap_or_else(|| id.to_owned())
 }
 
 #[cfg(test)]
@@ -237,7 +272,7 @@ mod tests {
 
     fn newer(install: Option<Install>) -> Updates {
         Updates {
-            installs: true,
+            installs: Some(Installer::Setup),
             install,
             ..with(Some(true), Found::Newer("0.1.0-beta.9".into()))
         }
@@ -303,6 +338,8 @@ mod tests {
         let downloading = Some(Install::Downloading { percent: 5 });
         assert_eq!(group(&newer(downloading), &texts()).now, None);
         assert_eq!(group(&newer(Some(Install::Setup)), &texts()).now, None);
+        let exchanging = Some(Install::Exchanging);
+        assert_eq!(group(&newer(exchanging), &texts()).now, None);
     }
 
     #[test]
@@ -310,7 +347,7 @@ mod tests {
         let texts = texts();
         assert!(group(&newer(None), &texts).update.is_some());
         let elsewhere = Updates {
-            installs: false,
+            installs: None,
             ..newer(None)
         };
         assert_eq!(group(&elsewhere, &texts).update, None);
@@ -330,6 +367,11 @@ mod tests {
     #[test]
     fn each_step_of_the_install_has_its_words_and_button() {
         let texts = texts();
+        let by_app = Updates {
+            installs: Some(Installer::App),
+            ..newer(None)
+        };
+        let by_app = group(&by_app, &texts).update.unwrap();
         let steps = [
             None,
             Some(Install::Downloading { percent: 42 }),
@@ -338,11 +380,17 @@ mod tests {
             Some(Install::Failed(NotInstalled::Damaged)),
             Some(Install::Failed(NotInstalled::NoSetup)),
             Some(Install::Failed(NotInstalled::Setup)),
+            Some(Install::Exchanging),
+            Some(Install::Failed(NotInstalled::Exchange)),
+            Some(Install::Failed(NotInstalled::NotProven)),
         ];
-        let updates: Vec<Update> = steps
+        let mut updates: Vec<Update> = steps
             .iter()
             .map(|step| group(&newer(*step), &texts).update.unwrap())
             .collect();
+        // The app says that it does the work itself.
+        assert!(by_app.row.text.contains("this copy"), "{by_app:?}");
+        updates.push(by_app);
         for (step, update) in steps.iter().zip(&updates) {
             assert_eq!(update.row.name, "Version 0.1.0-beta.9", "{step:?}");
             assert!(!update.row.text.starts_with("settings-"), "{step:?}");
@@ -356,7 +404,8 @@ mod tests {
         let cancel = Some(Button::Cancel("Cancel".into()));
         let buttons: Vec<_> = updates.into_iter().map(|update| update.button).collect();
         let wanted = [
-            &install, &cancel, &None, &install, &install, &None, &install,
+            &install, &cancel, &None, &install, &install, &None, &install, &None, &install, &None,
+            &install,
         ];
         assert_eq!(buttons.iter().collect::<Vec<_>>(), wanted);
     }

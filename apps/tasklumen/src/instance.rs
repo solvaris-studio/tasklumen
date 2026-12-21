@@ -41,7 +41,10 @@ pub(crate) fn claim_or_hand_over(args: &Args) -> Option<Instance> {
     let name = name(args);
     for _ in 0..TRIES {
         match claim_at(&name, &version) {
-            Ok(Some(instance)) => return Some(instance),
+            Ok(Some(instance)) => {
+                *NAME.lock() = Some(name);
+                return Some(instance);
+            }
             Ok(None) => {}
             Err(error) => {
                 eprintln!("This start cannot be the one Tasklumen: {error}");
@@ -107,8 +110,17 @@ impl Pending {
     }
 }
 
-/// It stays the one until the process ends.
+/// It stays the one until the process ends, or until a new version of this copy proves itself.
 static HELD: Mutex<Option<Instance>> = Mutex::new(None);
+/// The name of its entry, and what answers: for [`take_back`].
+static NAME: Mutex<Option<String>> = Mutex::new(None);
+static SERVED: Mutex<Option<Served>> = Mutex::new(None);
+
+#[derive(Clone)]
+struct Served {
+    window: async_channel::Sender<Show>,
+    source: Arc<dyn ProbeSource>,
+}
 
 /// The start is settled: tells the launcher, then answers other programs. Not on the thread of the
 /// window.
@@ -133,6 +145,10 @@ fn serve(pending: Pending, source: Arc<dyn ProbeSource>) {
         mut instance,
         window,
     } = pending;
+    *SERVED.lock() = Some(Served {
+        window: window.clone(),
+        source: source.clone(),
+    });
     let answer = move |request| match request {
         AppRequest::Show { page, ready } => show(&window, page, ready),
         AppRequest::Status => Some(AppReply::Status(status(
@@ -146,6 +162,46 @@ fn serve(pending: Pending, source: Arc<dyn ProbeSource>) {
         eprintln!("Other programs cannot reach this Tasklumen: {error}");
     }
     HELD.lock().replace(instance);
+}
+
+/// What this program says about itself now, as it would answer [`AppRequest::Status`].
+pub(crate) fn status_now() -> AppStatus {
+    let source = SERVED.lock().as_ref().map(|served| served.source.clone());
+    let snapshot = source.and_then(|source| source.latest());
+    status(snapshot.as_deref(), *SURFACE.lock())
+}
+
+/// Gives up the place as the one Tasklumen, for a new version of this copy that has to prove
+/// itself (`service.md` 11.6, P4). Other programs find nobody until it is there, or until
+/// [`take_back`].
+pub(crate) fn release() {
+    drop(HELD.lock().take());
+}
+
+/// After a new version that did not work: becomes the one Tasklumen again, and answers as before.
+/// False: another program is the one now.
+pub(crate) fn take_back() -> bool {
+    let (Some(name), Some(served)) = (NAME.lock().clone(), SERVED.lock().clone()) else {
+        return false;
+    };
+    let Ok(version) = AppVersion::this() else {
+        return false;
+    };
+    // The entry of the new version may stay a moment after its end.
+    for _ in 0..TRIES {
+        match claim_at(&name, &version) {
+            Ok(Some(instance)) => {
+                serve(Pending::new(instance, served.window), served.source);
+                return true;
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(500)),
+            Err(error) => {
+                eprintln!("This program cannot be the one Tasklumen again: {error}");
+                return false;
+            }
+        }
+    }
+    false
 }
 
 /// A request that the thread of the window answers.
