@@ -727,6 +727,7 @@ theme-refused = このファイルは Tasklumen のテーマではありませ�
 a11y-column = { $app }、{ $value }
 a11y-column-lit = { $app }、{ $value }、文中で言及
 a11y-row-lit = { $name }、文中で言及
+a11y-show-in = { $words }、{ $page }で表示
 a11y-others = その他すべての合計、{ $value }
 a11y-free = 空き、{ $value }
 a11y-reading = { $resource }、{ $value }

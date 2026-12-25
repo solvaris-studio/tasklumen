@@ -728,6 +728,7 @@ theme-refused = 这个文件不是 Tasklumen 主题。
 a11y-column = { $app }，{ $value }
 a11y-column-lit = { $app }，{ $value }，句中提到
 a11y-row-lit = { $name }，句中提到
+a11y-show-in = { $words }，在{ $page }中显示
 a11y-others = 其他所有加起来，{ $value }
 a11y-free = 可用，{ $value }
 a11y-reading = { $resource }，{ $value }
