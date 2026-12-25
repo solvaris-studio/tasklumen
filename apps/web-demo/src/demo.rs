@@ -15,8 +15,8 @@ use tasklumen_core::{
     sim::SimProbe,
 };
 use tasklumen_ui::{
-    Found, MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed, NoTray, NoUpdates, Replacement,
-    ReplacementControl, Started, Texts, Updates, UpdatesControl,
+    Found, MainView, NoAdmin, NoAssistants, NoCrashReports, NoReplacement, NoSpeed, NoTray,
+    NoUpdates, Replacement, ReplacementControl, Started, Texts, Updates, UpdatesControl,
     gpui_kit::{
         self, App, AppContext as _, Application, WindowOptions,
         component::Theme,
@@ -129,6 +129,8 @@ fn open(cx: &mut App) {
         admin: Arc::new(NoAdmin),
         replacement: Arc::new(NoTaskManager),
         updates: Arc::new(InventedUpdates::default()),
+        // Settings says that there is no address for them, which is true here.
+        crash_reports: Arc::new(NoCrashReports::default()),
     };
     let options = WindowOptions {
         window_min_size: Some(size(px(720.), px(480.))),

@@ -1,5 +1,6 @@
 //! New versions of Tasklumen: what a release is, whether it is ours, whether it may be installed,
-//! and what is in its package.
+//! and what is in its package. Also what a report about a crash holds, because it goes the same way
+//! through the network ([`report`]).
 //!
 //! The app asks these questions to offer an update. Setup asks them again with administrator
 //! rights and believes nothing that the app has found out.
@@ -26,6 +27,8 @@ pub mod order;
 pub mod package;
 #[forbid(unsafe_code)]
 pub mod release;
+#[forbid(unsafe_code)]
+pub mod report;
 #[cfg(any(test, feature = "test-support"))]
 #[forbid(unsafe_code)]
 pub mod testing;

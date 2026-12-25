@@ -24,12 +24,13 @@ Today the window uses every crate in the picture. The command line, `apps/cli`, 
 | `crates/history` | local history | network access |
 | `crates/i18n` | texts and numbers; more languages, right-to-left text (*planned*) | I/O |
 | `crates/ipc` | messages between the app, the service and the helpers; the one app of a user | views |
-| `crates/update` | signed updates: the check, the order of releases, the package | views |
+| `crates/update` | signed updates: the check, the order of releases, the package; what a crash report holds, and sending it | views |
 | `apps/tasklumen` | the app: the window, the icon in the tray and the widget | |
 | `apps/cli` | the `tl` command | actions |
 | `apps/service`, `apps/launcher`, `apps/elevate` | the parts with administrator rights, installed only on request | |
 | `apps/setup` | installs, updates and removes | |
 | `apps/web-demo` | the views with an invented PC, in a browser | Windows calls, network access |
+| `worker` | the server that counts crash reports: a Cloudflare Worker, not a part of the app | the address of a sender, logs |
 
 `core` has no I/O so that the rules can be tested with recorded data, and so that the app, the command
 line and the browser demo cannot disagree.
@@ -55,6 +56,12 @@ back, another thread goes on with the rest and leaves out that one disk or card.
 **Whoever asks for a task manager gets one.** If the window is not there after 5 s, or cannot open at all,
 Windows Task Manager opens instead. A start that still hangs after 30 s ends itself, so that the next one
 begins from scratch.
+
+**A crash leaves one small file.** It is written while the program ends. If there was no panic, our own code
+takes no memory from the heap for it; Windows may, when it opens the file, and then a damaged heap can cost the
+record. It holds only typed fields: no text of a panic, no path of the PC and no name fits into them. The next
+start reads it once real data is on the screen, and then the setting decides. The app and the server check a
+report with the same examples, `worker/test/reports.json`.
 
 **One app per user.** A second start hands its request to the running app over a pipe and ends: the
 window comes to the front with the page that was asked for. If the running app does not answer in 2 s,
