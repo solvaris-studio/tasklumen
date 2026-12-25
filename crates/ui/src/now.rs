@@ -4,7 +4,7 @@
 use crate::{performance, processes};
 use tasklumen_core::model::{
     Actions, GpuKind, GroupId, Page, PageRef, PerfView, ProbeSource, ProcId, Ratio, Refused,
-    RowRef, Sig, Snapshot, Why,
+    RowRef, Sig, SignalId, Snapshot, Why,
 };
 use tasklumen_core::rules::{
     ActionId, Arg, ArgName, Args, Basis, Finding, RuleId, VariantId, Verdict, VerdictState,
@@ -139,7 +139,7 @@ fn is_there(action: &ActionId) -> bool {
 }
 
 /// The app that the sentence names.
-fn app_of(headline: &Args) -> Option<GroupId> {
+pub(crate) fn app_of(headline: &Args) -> Option<GroupId> {
     match headline.get(ArgName::App) {
         Some(Arg::App { group, .. }) => Some(*group),
         _ => None,
@@ -282,6 +282,19 @@ pub(crate) fn also_links(snapshot: Option<&Snapshot>) -> Vec<Links> {
         .iter()
         .map(|found| leads(snapshot, &found.args, Some(found.variant), &[found.action]));
     links.collect()
+}
+
+/// The devices that the page names, that of the sentence first.
+pub(crate) fn devices(snapshot: Option<&Snapshot>) -> Vec<PerfView> {
+    let all = std::iter::once(links(snapshot)).chain(also_links(snapshot));
+    all.filter_map(|(_, device)| match device {
+        Some(ActionId::OpenPage(PageRef {
+            page: Page::Performance(view),
+            ..
+        })) => Some(view),
+        _ => None,
+    })
+    .collect()
 }
 
 fn leads(
@@ -583,6 +596,85 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
         bar.height /= tallest;
     }
     Some(Chart::Columns(bars))
+}
+
+/// What the screen reader calls the picture (`system.md` 15): "Memory by app" over its columns, which
+/// say the rest, and all of a reading over time in one text.
+pub(crate) fn heard_picture(snapshot: Option<&Snapshot>, texts: &Texts) -> String {
+    use tasklumen_core::{model::Column, rules::Picture};
+    let verdict = verdict(snapshot);
+    let Some(proof) = &verdict.proof else {
+        return String::new();
+    };
+    let args = verdict.args();
+    let of = |name| Value::Text(args.get(name).map(|arg| texts.arg(arg)).unwrap_or_default());
+    let text = |id: &str, args: &[(&str, Value)]| texts.text(id, args).unwrap_or_default();
+    match &proof.picture {
+        Picture::None => String::new(),
+        Picture::Apps { by, .. } => {
+            let resource = match by {
+                Column::Cpu => "resource-processor",
+                Column::Disk => "resource-disk",
+                Column::Network => "resource-network",
+                Column::Gpu => "resource-graphics",
+                _ => "resource-memory",
+            };
+            let resource = Value::Text(text(resource, &[]));
+            text("a11y-by-app", &[("resource", resource)])
+        }
+        Picture::Pair { .. } => text("chart-space", &[("drive", of(ArgName::Drive))]),
+        Picture::Full { .. } => text("chart-graphics-memory", &[]),
+        Picture::Series {
+            signal,
+            step_s,
+            values,
+            now,
+            limit,
+        } => {
+            let title = match signal {
+                SignalId::CpuInterrupts => text("chart-interrupts", &[]),
+                SignalId::DiskLatency => text("chart-latency", &[]),
+                SignalId::DiskActive => text("chart-disk", &[]),
+                SignalId::ThermalLimit | SignalId::CpuLimit => text("chart-speed", &[]),
+                SignalId::GpuLoad => text("chart-graphics", &[]),
+                SignalId::NicRx | SignalId::NicTx => text("chart-network", &[]),
+                SignalId::TcpResent => text("chart-network-loss", &[]),
+                // The memory of one app over hours. Only the time in which it was followed is in the
+                // values, so nobody can count back from now to a time of the clock.
+                _ => {
+                    let long = i64::from(*step_s) * values.len() as i64;
+                    // Whole hours from two on, as the sentence says it.
+                    let long = if long < 7200 {
+                        long
+                    } else {
+                        long - long % 3600
+                    };
+                    let time = Value::Text(texts.long_length(long));
+                    let args = [("app", of(ArgName::App)), ("time", time)];
+                    text("chart-memory-over", &args)
+                }
+            };
+            // The columns can be the mean of some minutes: what is now counts too, so that it is
+            // never above the highest.
+            let mut values = values.clone();
+            values.push(size(now));
+            let write = |value| like(now, value).map_or(String::new(), |arg| texts.arg(&arg));
+            let limit = limit.as_ref().map(|limit| texts.arg(limit));
+            performance::heard_series(texts, title, &values, Some(texts.arg(now)), limit, write)
+        }
+    }
+}
+
+/// A value of the same kind as another one.
+fn like(arg: &Arg, value: f32) -> Option<Arg> {
+    Some(match arg {
+        Arg::Bytes(_) => Arg::Bytes(value as u64),
+        Arg::Speed(_) => Arg::Speed(value),
+        Arg::Bits(_) => Arg::Bits(value),
+        Arg::Latency(_) => Arg::Latency(value),
+        Arg::Share(_) => Arg::Share(Ratio::try_from(value.clamp(0., 1.)).ok()?),
+        _ => return None,
+    })
 }
 
 /// The size of a value, to compare it with others of the same kind.

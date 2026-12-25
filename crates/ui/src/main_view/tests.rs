@@ -1242,6 +1242,7 @@ mod minute;
 mod now;
 mod quick_view;
 mod reader;
+mod reader_performance;
 mod replacement;
 mod services;
 mod startup;
