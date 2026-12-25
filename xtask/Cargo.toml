@@ -14,6 +14,7 @@ clap.workspace = true
 flate2 = "1.1.11"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+tasklumen-build.workspace = true
 tasklumen-core.workspace = true
 tasklumen-ipc.workspace = true
 tasklumen-release = { path = "../tools/release" }
