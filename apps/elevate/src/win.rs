@@ -14,7 +14,6 @@ use tasklumen_ipc::win::client::{Client, ClientError};
 use tasklumen_ipc::win::harden;
 use tasklumen_ipc::win::install::Install;
 use tasklumen_ipc::win::process::Process;
-use tasklumen_ipc::win::server::version_of_client;
 use tasklumen_ipc::win::token::with_privilege;
 use windows::Win32::Foundation::ERROR_NOT_ALL_ASSIGNED;
 use windows::Win32::Security::SE_DEBUG_NAME;
@@ -89,7 +88,9 @@ impl World for Connected {
     }
 
     fn is_tasklumen(&self, client: &Process) -> bool {
-        version_of_client(&self.install, client, &[file::APP, file::CLI]).is_some()
+        let names = [file::APP, file::CLI];
+        let image = client.image();
+        image.is_ok_and(|image| self.install.version_of(&image, &names).is_some())
     }
 
     fn approve(&mut self, request: GrantRequestId) -> Result<(), Refused> {

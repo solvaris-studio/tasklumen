@@ -3,6 +3,7 @@
 //! With two of them an old version would come back one day.
 
 use super::disk::exists;
+use super::{OpenError, local};
 use std::path::Path;
 use tasklumen_ipc::names::file::PORTABLE;
 use tasklumen_ipc::win::error::Result;
@@ -23,6 +24,12 @@ pub fn is_from_scoop(folder: &Path) -> Result<bool> {
 /// traces in Windows. One that Scoop has installed can be portable too.
 pub fn is_portable(folder: &Path) -> Result<bool> {
     exists(&folder.join(PORTABLE))
+}
+
+/// The same for a program that somebody else has started. An error if its folder is not on a disk
+/// of this PC: whoever opens a path to another one signs in there.
+pub fn is_portable_of_others(folder: &Path) -> std::result::Result<bool, OpenError> {
+    local::exists(&folder.join(PORTABLE))
 }
 
 #[cfg(test)]
