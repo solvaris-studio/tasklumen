@@ -9,8 +9,8 @@ use std::path::Path;
 use tasklumen_ipc::names::{arg, exit, object};
 use tasklumen_ipc::win::error::Result;
 use tasklumen_ipc::win::event::Event;
-use tasklumen_ipc::win::file::FileId;
 use tasklumen_ipc::win::instance::{self, Found, Handover};
+use tasklumen_ipc::win::place::leads_to;
 use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::random;
 use tasklumen_ipc::win::shell::{self, Speed};
@@ -64,13 +64,8 @@ fn believed(found: Found, app: &Path) -> Found {
 }
 
 fn is_same_program(running: &instance::Running, app: &Path) -> bool {
-    let id = |path: &Path| FileId::of_path(path).ok();
-    running
-        .process
-        .image()
-        .ok()
-        .and_then(|image| Some(id(&image)? == id(app)?))
-        .unwrap_or(false)
+    let image = running.process.image();
+    image.is_ok_and(|image| leads_to(&image, app))
 }
 
 fn start_and_wait(

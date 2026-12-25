@@ -15,7 +15,7 @@ use tasklumen_ipc::win::event::Event;
 use tasklumen_ipc::win::install::Install;
 use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::server::channel::{Channel, Ended};
-use tasklumen_ipc::win::server::{Peer, Pipe, identify, version_of_client};
+use tasklumen_ipc::win::server::{Peer, Pipe, identify};
 use tasklumen_ipc::win::wait::wait_any;
 use windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS;
 
@@ -119,7 +119,8 @@ fn welcome<P: Probe>(
 
 /// What the service knows about a client from here on.
 pub(super) fn client_of(peer: &Peer, install: &Install, process: &Arc<Process>) -> Client<Process> {
-    let version = version_of_client(install, process, &[file::APP, file::CLI]);
+    let image = process.image().ok();
+    let version = image.and_then(|image| install.version_of(&image, &[file::APP, file::CLI]));
     Client {
         process: process.clone(),
         id: peer.process,

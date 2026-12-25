@@ -67,7 +67,7 @@ impl Writer {
         let delete = |db: &Connection| erase::delete_unused_apps(db, before);
         if erase::thoroughly(&file.db, &self.shared.gate, delete, |_| {})? > 0 {
             file.ids.forget();
-            self.erase_later(Erase::OldState);
+            self.erase_later(Erase::OldState, false);
         }
         if let Some(wanted) = &self.wanted {
             for (time, bad) in recovery::bad_files(&wanted.path) {
