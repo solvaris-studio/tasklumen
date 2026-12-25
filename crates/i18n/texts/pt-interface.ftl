@@ -100,7 +100,7 @@ chart-interrupts = Sinais do hardware no último minuto
 chart-latency = Tempo de cada solicitação no último minuto
 chart-graphics = A placa de vídeo no último minuto
 chart-graphics-memory = Memória de vídeo
-chart-memory-since = Memória de { $app } desde { $time }
+chart-memory-over = Memória de { $app } em { $time }
 chart-space = Espaço livre na unidade { $drive }
 line-normal-speed = Velocidade normal
 line-interrupts = Demais a partir daqui: { $limit }
@@ -226,6 +226,7 @@ performance-cores-fast = { $cores } núcleos rápidos
 performance-cores-efficient = { $cores } núcleos eficientes
 performance-cores-note = A linha acima de uma coluna é a carga mais alta do último minuto.
 performance-nothing = Nenhuma medição neste período
+performance-minute = { $name } no último minuto
 performance-network-service = Qual aplicativo usa a rede, só o serviço do Tasklumen consegue mostrar.
 performance-wifi = Mostrar o nome e o sinal do Wi-Fi
 performance-map = O que está na memória
@@ -831,12 +832,23 @@ a11y-reading-of = { $resource }, { $pct }, { $value } de { $total }
 a11y-reading-over = { $resource }, { $value }, acima da marca de { $limit }
 a11y-series = { $title }. Agora { $now }, mínimo { $low }, máximo { $high }.
 a11y-series-limit = { $title }. Agora { $now }, mínimo { $low }, máximo { $high }. A marca está em { $limit }.
+a11y-series-none = { $title }. Nenhuma medição neste período.
+a11y-no-reading = sem medição
 a11y-hour = A última hora. { $count ->
     [0] Nenhum minuto ficou acima da linha.
     [one] { $count } minuto ficou acima da linha.
    *[other] { $count } minutos ficaram acima da linha.
 }
 a11y-tile = { $app }, { $value } de { $total }
+a11y-missing = { $reading }: não é possível ler, { $why }
+a11y-by-app = { $resource } por aplicativo
+a11y-devices = Dispositivos
+a11y-device-lit = { $reading }, informado na página “{ $page }”
+a11y-adapter = { $name }, recebido { $down }, enviado { $up }
+a11y-range = Período mostrado
+a11y-core = Núcleo { $core }, agora { $now }, máximo { $high }
+a11y-core-two = Núcleo { $core }, primeiro thread agora { $now }, máximo { $high }, segundo thread agora { $other }, máximo { $other-high }
+a11y-thread = Thread { $core }, agora { $now }, máximo { $high }
 a11y-sorted = Ordenado por { $column }, do maior para o menor
 a11y-sorted-up = Ordenado por { $column }, do menor para o maior
 

@@ -100,7 +100,7 @@ chart-interrupts = Сигналы оборудования за последню
 chart-latency = Время каждого запроса за последнюю минуту
 chart-graphics = Видеокарта за последнюю минуту
 chart-graphics-memory = Видеопамять
-chart-memory-since = Память { $app } с { $time }
+chart-memory-over = Память { $app } за { $time }
 chart-space = Свободное место на диске { $drive }
 line-normal-speed = Обычная скорость
 line-interrupts = Отсюда слишком много: { $limit }
@@ -236,6 +236,7 @@ performance-cores-fast = Производительных ядер: { $cores }
 performance-cores-efficient = Энергоэффективных ядер: { $cores }
 performance-cores-note = Черта над столбцом — самая высокая нагрузка за последнюю минуту.
 performance-nothing = За этот период нет измерений
+performance-minute = { $name } за последнюю минуту
 performance-network-service = Какое приложение использует сеть, может показать только служба Tasklumen.
 performance-wifi = Показать имя и сигнал Wi-Fi
 performance-map = Что находится в памяти
@@ -889,6 +890,8 @@ a11y-reading-of = { $resource }, { $pct }, { $value } из { $total }
 a11y-reading-over = { $resource }, { $value }, выше отметки { $limit }
 a11y-series = { $title }. Сейчас { $now }, минимум { $low }, максимум { $high }.
 a11y-series-limit = { $title }. Сейчас { $now }, минимум { $low }, максимум { $high }. Отметка на уровне { $limit }.
+a11y-series-none = { $title }. За этот период нет измерений.
+a11y-no-reading = нет измерения
 a11y-hour = Последний час. { $count ->
     [0] Ни одна минута не была выше линии.
     [one] { $count } минута была выше линии.
@@ -897,6 +900,15 @@ a11y-hour = Последний час. { $count ->
    *[other] { $count } минуты были выше линии.
 }
 a11y-tile = { $app }, { $value } из { $total }
+a11y-missing = { $reading }: не удаётся прочитать, { $why }
+a11y-by-app = { $resource } по приложениям
+a11y-devices = Устройства
+a11y-device-lit = { $reading }, указано в разделе «{ $page }»
+a11y-adapter = { $name }, получено { $down }, отправлено { $up }
+a11y-range = Показанный период
+a11y-core = Ядро { $core }, сейчас { $now }, максимум { $high }
+a11y-core-two = Ядро { $core }, первый поток сейчас { $now }, максимум { $high }, второй поток сейчас { $other }, максимум { $other-high }
+a11y-thread = Поток { $core }, сейчас { $now }, максимум { $high }
 a11y-sorted = Сортировка по столбцу «{ $column }», по убыванию
 a11y-sorted-up = Сортировка по столбцу «{ $column }», по возрастанию
 
