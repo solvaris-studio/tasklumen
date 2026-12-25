@@ -155,19 +155,32 @@ pub(super) fn wait_for_first(handles: &[HANDLE], messages: bool) -> Option<usize
             }
         };
         let place = first.0.checked_sub(WAIT_OBJECT_0.0)? as usize;
-        if messages && place == handles.len() {
-            answer_messages();
-        } else {
+        if !messages || place != handles.len() {
             return (place < handles.len()).then_some(place);
+        }
+        answer_messages();
+        // As long as there are more messages, the wait above ends for them without a look at the
+        // handles.
+        // SAFETY: as above.
+        let now = unsafe { WaitForMultipleObjects(handles, false, 0) };
+        let place = now.0.checked_sub(WAIT_OBJECT_0.0)? as usize;
+        if place < handles.len() {
+            return Some(place);
         }
     }
 }
 
+/// Answers some of the messages that are there, but not all: another program can send them faster
+/// than they are answered.
 fn answer_messages() {
+    const AT_ONCE: usize = 64;
     let mut message = MSG::default();
-    // SAFETY: Windows writes one message, which then goes to the window that it is for.
-    unsafe {
-        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+    for _ in 0..AT_ONCE {
+        // SAFETY: Windows writes one message, which then goes to the window that it is for.
+        unsafe {
+            if !PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                return;
+            }
             DispatchMessageW(&message);
         }
     }

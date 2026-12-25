@@ -222,6 +222,101 @@ fn a_name_for_the_taskbar_joins_programs_but_not_the_pages_of_a_browser() {
     assert_eq!(pc.groups(), [vec![8, 12], vec![16, 20]]);
 }
 
+/// Every program can give its windows the name of another one.
+#[test]
+fn a_name_for_the_taskbar_alone_joins_nobody() {
+    let mail = r"C:\Program Files\Mail\mail.exe";
+    let strange = r"D:\Me\Downloads\mail.exe";
+    for [first, second] in [[mail, strange], [strange, mail]] {
+        let mut pc = Pc::new();
+        pc.start(8, None, first);
+        pc.start(12, None, second);
+        pc.start(16, None, r"C:\Program Files\Mail\write.exe");
+        pc.start(20, None, r"C:\Program Files\Reader\reader.exe");
+        pc.show(&[8, 12, 16, 20].map(|pid| (pid, Some("Mail"))));
+        let (app, other) = if first == mail { (8, 12) } else { (12, 8) };
+        let groups = pc.groups();
+        assert_eq!(groups.len(), 3);
+        for group in [vec![app, 16], vec![other], vec![20]] {
+            assert!(groups.contains(&group), "{groups:?}");
+        }
+        // The end of one group takes nothing from the others.
+        pc.end(other);
+        pc.start(24, None, mail);
+        pc.show(&[app, 16, 20, 24].map(|pid| (pid, Some("Mail"))));
+        assert_eq!(pc.groups(), [vec![app, 16, 24], vec![20]]);
+    }
+}
+
+#[test]
+fn versions_and_launchers_are_joined_by_their_name_for_the_taskbar() {
+    let one = |programs: &[(u32, Option<u32>, &str)]| {
+        let mut pc = Pc::new();
+        for (pid, parent, path) in programs {
+            pc.start(*pid, *parent, path);
+        }
+        let windows: Vec<_> = programs.iter().map(|it| (it.0, Some("App"))).collect();
+        pc.show(&windows);
+        pc.groups().len() == 1
+    };
+    // The old version is still open when the new one starts, and then the updater beside them.
+    assert!(one(&[
+        (8, None, r"D:\Me\AppData\Chat\app-1.0\chat.exe"),
+        (12, None, r"D:\Me\AppData\Chat\app-1.1\Chat.exe"),
+        (16, None, r"D:\Me\AppData\Chat\update.exe"),
+    ]));
+    assert!(one(&[
+        (8, None, r"C:\Program Files\Fox Browser\fox.exe"),
+        (12, None, r"C:\Program Files\Fox Browser\130.0\notify.exe"),
+    ]));
+    assert!(one(&[
+        (8, None, r"C:\Program Files\Suite\start\start.exe"),
+        (12, Some(8), r"C:\Program Files\Suite\bin\suite.exe"),
+    ]));
+    // The browser inside of an app shows windows for it.
+    assert!(one(&[
+        (8, None, r"C:\Program Files\Chat\chat.exe"),
+        (
+            12,
+            Some(8),
+            r"C:\Program Files\EdgeWebView\msedgewebview2.exe"
+        ),
+    ]));
+    // Folders beside each other are not enough, and a folder with games is not one app.
+    assert!(!one(&[
+        (8, None, r"C:\Program Files\Suite\start\start.exe"),
+        (12, None, r"C:\Program Files\Suite\bin\suite.exe"),
+    ]));
+    assert!(!one(&[
+        (8, None, r"D:\Games\Race\start.exe"),
+        (12, None, r"D:\Games\Chess\start.exe"),
+    ]));
+    assert!(!one(&[
+        (8, None, r"C:\Program Files\Race\start.exe"),
+        (12, None, r"C:\Program Files\Chess\start.exe"),
+    ]));
+}
+
+/// Windows says this name itself, so no other program can have it.
+#[test]
+fn a_name_that_windows_says_joins_programs_wherever_they_lie() {
+    let mut pc = Pc::new();
+    for (pid, path) in [
+        (8, r"D:\Me\Downloads\free.exe"),
+        (12, r"C:\Program Files\Notes\notes.exe"),
+        (16, r"C:\Program Files\Other\help.exe"),
+    ] {
+        pc.start(pid, None, path);
+        if pid != 8 {
+            pc.identify(pid, |identity| {
+                identity.app_id = Sig::Value(Some("Notes".into()))
+            });
+        }
+    }
+    pc.show(&[(8, Some("Notes"))]);
+    assert_eq!(pc.groups(), [vec![8], vec![12, 16]]);
+}
+
 #[test]
 fn the_first_guess_becomes_final_without_a_new_number() {
     let mut pc = Pc::new();

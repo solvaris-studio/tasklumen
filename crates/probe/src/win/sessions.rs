@@ -95,8 +95,15 @@ pub(crate) fn own_idle() -> Result<Duration, Why> {
     unsafe { GetLastInputInfo(&mut last) }.or_why()?;
     // SAFETY: the function has no conditions.
     let now = unsafe { GetTickCount() };
-    // Both begin again at zero after 49 days.
-    Ok(Duration::from_millis(now.wrapping_sub(last.dwTime).into()))
+    Ok(between(last.dwTime, now))
+}
+
+/// Both begin again at zero after 49 days. A program that types for the user can say when it did
+/// so, and that can be later than now: then it was just now. After 24 days without any input nobody
+/// can tell the two apart, and the answer is zero too.
+fn between(last: u32, now: u32) -> Duration {
+    let passed = now.wrapping_sub(last).cast_signed();
+    Duration::from_millis(u64::try_from(passed).unwrap_or(0))
 }
 
 /// # Safety
@@ -140,5 +147,21 @@ fn state_of(state: WTS_CONNECTSTATE_CLASS) -> SessionState {
         state if state == WTSConnected => SessionState::Connected,
         state if state == WTSDisconnected => SessionState::Disconnected,
         _ => SessionState::Other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_input_from_the_future_was_just_now() {
+        let ms = |last, now| between(last, now).as_millis();
+        assert_eq!(ms(1000, 4000), 3000);
+        assert_eq!(ms(4000, 4000), 0);
+        assert_eq!(ms(4001, 4000), 0);
+        // The clock has begun again since the input.
+        assert_eq!(ms(u32::MAX - 999, 2000), 3000);
+        assert_eq!(ms(5, u32::MAX), 0);
     }
 }

@@ -1,14 +1,17 @@
 //! Decides to which group a process belongs. The first rule that fits counts.
 
 use super::{
-    Known, Member,
-    paths::{below, folder_of, is_inside, same_name},
+    Group, Known, Member,
+    paths::{below, folder_of, is_inside, name_of, same_name},
 };
 use crate::{
     derive::{Facts, Hosts},
     model::{GroupId, Identity, Mono, ProcClass, ProcId, ProcRow, Sig, Why},
 };
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
 /// These start other programs for the user or for Windows, and what they start is not a part of
 /// them.
@@ -52,7 +55,8 @@ const SERVICE_HOST: &str = "svchost.exe";
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Bond {
     Package(Arc<str>),
-    /// The name that Windows groups windows on the taskbar by.
+    /// The name that Windows groups windows on the taskbar by. A program can give its windows any
+    /// name, so this alone joins nobody.
     AppId(Arc<str>),
     Machines,
 }
@@ -72,7 +76,8 @@ pub(super) struct Rules<'a> {
     pub(super) known: &'a Known<'a>,
     pub(super) hosts: &'a Hosts<'a>,
     pub(super) members: &'a HashMap<ProcId, Member>,
-    pub(super) bonds: &'a HashMap<Bond, GroupId>,
+    pub(super) groups: &'a BTreeMap<GroupId, Group>,
+    pub(super) bonds: &'a HashMap<Bond, Vec<GroupId>>,
 }
 
 impl Rules<'_> {
@@ -110,7 +115,7 @@ impl Rules<'_> {
         if let Some(app_id) = app_ids.next()
             && app_ids.all(|other| other == app_id)
         {
-            return self.bond(Bond::AppId(app_id.clone()));
+            return self.app(row, identity, app_id);
         }
         self.tree(row, identity)
     }
@@ -127,10 +132,66 @@ impl Rules<'_> {
     }
 
     fn bond(&self, bond: Bond) -> Decision {
-        match self.bonds.get(&bond) {
+        match self.bonds.get(&bond).and_then(|groups| groups.first()) {
             Some(group) => Decision::Join(*group),
             None => Decision::Own(Some(bond)),
         }
+    }
+
+    /// The group with this name for the taskbar in which the program has a relative.
+    fn app(&self, row: &ProcRow, identity: &Identity, app_id: &Arc<str>) -> Decision {
+        let bond = Bond::AppId(app_id.clone());
+        let Some(groups) = self.bonds.get(&bond) else {
+            return Decision::Own(Some(bond));
+        };
+        let fits = |group: &&GroupId| {
+            let members = self.groups.get(group).map(|group| &group.members);
+            let mut members = members.into_iter().flatten();
+            members.any(|other| self.is_relative(row, identity, app_id, *other))
+        };
+        if let Some(group) = groups.iter().find(fits) {
+            return Decision::Join(*group);
+        }
+        match self.tree(row, identity) {
+            Decision::Own(None) => Decision::Own(Some(bond)),
+            decision => decision,
+        }
+    }
+
+    /// Whether a process and a member of a group with the same name for the taskbar are one app:
+    /// Windows itself says the name of both, or their programs lie together.
+    fn is_relative(
+        &self,
+        row: &ProcRow,
+        identity: &Identity,
+        app_id: &Arc<str>,
+        other: ProcId,
+    ) -> bool {
+        let is_settled = self.members.get(&other).is_some_and(|it| it.is_settled);
+        let Some(of_other) = self.known.identities.get(&other).filter(|_| is_settled) else {
+            return false;
+        };
+        let is_said = |it: &Identity| matches!(&it.app_id, Sig::Value(Some(own)) if own == app_id);
+        if is_said(identity) && is_said(of_other) {
+            return true;
+        }
+        let (Some(path), Some(of_other)) = (&identity.path, &of_other.path) else {
+            return false;
+        };
+        // The one that starts the app can come later than the app, as after an update.
+        self.is_same_app(path, of_other)
+            || self.is_same_app(of_other, path)
+            || self.is_beside(path, of_other, row.parent == Some(other))
+    }
+
+    /// Whether two programs lie in folders beside each other that belong to one app: two versions
+    /// of a program, or one that `is_child` of the other.
+    fn is_beside(&self, path: &str, other: &str, is_child: bool) -> bool {
+        let app = folder_of(folder_of(path));
+        (is_child || same_name(name_of(path), name_of(other)))
+            && !is_library(name_of(app))
+            && self.is_part_of(path, app)
+            && self.is_part_of(other, app)
     }
 
     fn tree(&self, row: &ProcRow, identity: &Identity) -> Decision {
@@ -160,15 +221,15 @@ impl Rules<'_> {
 
     /// Whether the program of a child is the one of its parent, or a part of it.
     fn is_same_app(&self, path: &str, parent: &str) -> bool {
-        if same_name(path, parent) {
-            return true;
-        }
-        let folder = folder_of(parent);
+        same_name(path, parent) || self.is_part_of(path, folder_of(parent))
+    }
+
+    /// Whether the program lies in this folder, and the folder belongs to one app.
+    fn is_part_of(&self, path: &str, folder: &str) -> bool {
         let Some(rest) = below(path, folder) else {
             return false;
         };
         let mut folders = folder_of(rest).split(['\\', '/']);
-        let is_library = |name: &str| LIBRARIES.iter().any(|library| same_name(library, name));
         !self.is_shared(folder) && !folders.any(is_library)
     }
 
@@ -211,6 +272,10 @@ impl Rules<'_> {
             Sig::Unavailable(_) => is_service_host,
         }
     }
+}
+
+fn is_library(folder: &str) -> bool {
+    LIBRARIES.iter().any(|library| same_name(library, folder))
 }
 
 fn is_launcher(row: &ProcRow) -> bool {
