@@ -5,8 +5,8 @@
 //! files of the copy go first: if one stays, everything else stays too, and so the entry with which
 //! the user can try again. The running program goes last, after its process has ended.
 
-use super::{delete, has_files};
-use crate::{autostart, files, startup};
+use super::{delete, has_files, named, show};
+use crate::{autostart, files, language, startup};
 use std::{
     fs, io,
     os::windows::process::CommandExt,
@@ -21,16 +21,14 @@ use tasklumen_ipc::{
         folders,
         instance::{self, Found},
         registry::{Hive, Registry},
-        wide::Wide,
     },
 };
 use tasklumen_ui::{Texts, Value};
 use windows::Win32::{
     System::Threading::CREATE_NO_WINDOW,
     UI::WindowsAndMessaging::{
-        IDCANCEL, IDNO, IDYES, MB_DEFBUTTON1, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK,
-        MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MB_YESNOCANCEL, MESSAGEBOX_RESULT,
-        MESSAGEBOX_STYLE, MessageBoxW,
+        IDNO, IDYES, MB_DEFBUTTON1, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO,
+        MB_YESNOCANCEL, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE,
     },
 };
 
@@ -212,7 +210,7 @@ impl Desktop {
     pub(super) fn new() -> Self {
         Self {
             user: (!in_test()).then(Hive::current_user),
-            texts: Texts::english(),
+            texts: language::texts(),
         }
     }
 
@@ -221,12 +219,11 @@ impl Desktop {
     }
 
     fn show(&self, text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-        let (Ok(text), Ok(title)) = (Wide::new(text), Wide::new(PRODUCT)) else {
-            return IDCANCEL;
-        };
-        let style = style | MB_SETFOREGROUND | MB_TOPMOST;
-        // SAFETY: both texts end with a 0 and outlive the call.
-        unsafe { MessageBoxW(None, text.pcwstr(), title.pcwstr(), style) }
+        show(&self.texts, text, style)
+    }
+
+    fn named(&self, name: &str) -> Value {
+        named(&self.texts, name)
     }
 }
 
@@ -263,7 +260,7 @@ impl Place for Desktop {
                 Answer::Keep
             };
         };
-        let folder = [("folder", Value::Text(data.display().to_string()))];
+        let folder = [("folder", self.named(&data.display().to_string()))];
         let text = format!("{ask}\n\n{}", self.say("uninstall-own-data", &folder));
         match self.show(&text, MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONWARNING) {
             IDYES => Answer::Remove { data: true },
@@ -298,14 +295,14 @@ impl Place for Desktop {
                 }
             }
             Stays::InUse(names) => {
-                let names = [("files", Value::Text(names.join(", ")))];
+                let names = [("files", self.named(&names.join(", ")))];
                 self.show(
                     &self.say("uninstall-own-in-use", &names),
                     MB_OK | MB_ICONERROR,
                 );
             }
             Stays::Program(folder) => {
-                let folder = [("folder", Value::Text(folder.display().to_string()))];
+                let folder = [("folder", self.named(&folder.display().to_string()))];
                 let text = self.say("uninstall-own-program", &folder);
                 self.show(&text, MB_OK | MB_ICONERROR);
             }

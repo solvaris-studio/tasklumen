@@ -8,17 +8,25 @@ use std::time::{Duration, Instant};
 use tasklumen_ipc::names::{arg, exit};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GetWindowThreadProcessId, IDNO, IDYES, MESSAGEBOX_RESULT, PostMessageW,
-    WM_COMMAND,
+    FindWindowExW, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IDNO, IDYES,
+    MESSAGEBOX_RESULT, PostMessageW, SendMessageW, WM_COMMAND, WM_GETTEXT, WS_EX_RTLREADING,
 };
 use windows::core::{PCWSTR, w};
 
 fn start(files: &Path, words: &[&str]) -> Child {
-    let name = format!(r"Local\Tasklumen.Test.{}.uninstall", std::process::id());
+    start_in("en", files, words)
+}
+
+fn start_in(language: &str, files: &Path, words: &[&str]) -> Child {
+    let name = format!(
+        r"Local\Tasklumen.Test.{}.uninstall.{language}",
+        std::process::id()
+    );
     Command::new(env!("CARGO_BIN_EXE_tasklumen"))
         .args(words)
         .env("TASKLUMEN_INSTANCE", name)
         .env("TASKLUMEN_DATA", files)
+        .env("TASKLUMEN_LANGUAGE", language)
         .spawn()
         .unwrap()
 }
@@ -83,6 +91,57 @@ fn it_asks_once_and_ends() {
     let app = start(&files, &[arg::UNINSTALL]);
     assert_eq!(code_of(app, Some(IDYES)), Some(exit::OK));
     assert!(!files.exists());
+}
+
+/// What the question says, from all its parts.
+fn text_of(window: HWND) -> String {
+    let mut text = String::new();
+    let mut last = None;
+    // SAFETY: both names may be null. The function only returns a window.
+    while let Ok(part) =
+        unsafe { FindWindowExW(Some(window), last, PCWSTR::null(), PCWSTR::null()) }
+    {
+        let mut buffer = [0u16; 2000];
+        let (size, place) = (WPARAM(buffer.len()), LPARAM(buffer.as_mut_ptr() as isize));
+        // SAFETY: Windows writes no more letters than the buffer has, before the call returns.
+        let length = unsafe { SendMessageW(part, WM_GETTEXT, Some(size), Some(place)) };
+        text += &String::from_utf16_lossy(&buffer[..length.0 as usize]);
+        text.push('\n');
+        last = Some(part);
+    }
+    text
+}
+
+#[test]
+#[ignore = "opens a question on the screen; CI runs this"]
+fn it_asks_in_the_language_of_windows() {
+    let files = tempfile::tempdir().unwrap();
+    // As in the profile of somebody with a Hebrew name.
+    let files = files.path().join("דנה").join("Tasklumen");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("history.db"), "").unwrap();
+    for (language, words, folder) in [
+        ("de-AT", "Verlauf", files.display().to_string()),
+        // In a line of its own, between the marks that keep the order of a path.
+        (
+            "he-IL",
+            "ההיסטוריה",
+            format!("\n\u{202a}{}\u{202c}\n", files.display()),
+        ),
+    ] {
+        let app = start_in(language, &files, &[arg::UNINSTALL]);
+        let window = within("there is no question", || question(app.id()));
+        let text = within("it says nothing", || {
+            Some(text_of(window)).filter(|text| text.contains("Tasklumen"))
+        });
+        assert!(text.contains(words) && text.contains(&folder), "{text}");
+        // SAFETY: the call only reads a number of the window.
+        let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) };
+        let is_from_right = style as u32 & WS_EX_RTLREADING.0 != 0;
+        assert_eq!(is_from_right, language == "he-IL");
+        assert_eq!(code_of(app, Some(IDNO)), Some(exit::DATA_STAYS));
+    }
+    assert!(files.join("history.db").exists());
 }
 
 /// A copy for one user removes itself, here in a folder of the test: what Windows Settings starts

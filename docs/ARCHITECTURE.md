@@ -107,6 +107,16 @@ value, such as a name in Latin letters or a number with its unit. Whatever leave
 and a saved copy, goes through `tasklumen_i18n::unmarked`. The command line, its JSON and MCP speak English,
 which has no marks, and the history keeps a rule with its values, never a text.
 
+**One choice of the language.** `tasklumen_core::language` takes the first display language of Windows that
+Tasklumen has, for the window and for the programs around it. Setup and the launcher have their few texts
+compiled in, one plain table for each language, and not the files and the parser of `crates/i18n`: what
+runs with administrator rights stays small, and the launcher has to speak also when everything else fails.
+The compiler asks for every text in every language, and the tests compare the words in braces. A copy for
+one user removes itself with the texts of the window. The dialogs of Windows, unlike the text engine, know
+embeddings, so in Hebrew a path stands there between U+202A and U+202C. They order each line by itself,
+so the path also gets a line of its own. The service and `tasklumen-elevate` show nothing: they answer
+with codes, and the window has the words.
+
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes
 without it, and before the PC sleeps or the app ends. Measurements, demos and tests write nothing.

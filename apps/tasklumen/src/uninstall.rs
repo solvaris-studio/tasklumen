@@ -6,15 +6,16 @@
 
 mod own;
 
-use crate::{autostart, files};
+use crate::{autostart, files, language};
 use std::{fs, io, path::Path};
 use tasklumen_ipc::{
     names::{PRODUCT, exit},
-    win::wide::Wide,
+    win::{language::embedded, wide::Wide},
 };
 use tasklumen_ui::{Texts, Value};
 use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW,
+    IDCANCEL, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_RIGHT, MB_RTLREADING, MB_SETFOREGROUND,
+    MB_TOPMOST, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW,
 };
 
 /// Whether this program is a copy for one user, in the folder in which setup puts it.
@@ -89,17 +90,34 @@ fn delete(folder: &Path) -> io::Result<()> {
 
 /// "No" is the button for Enter, because a history that is deleted does not come back.
 fn wants_to_delete(folder: &Path) -> bool {
-    let texts = Texts::english();
-    let args = [("folder", Value::Text(folder.display().to_string()))];
+    let texts = language::texts();
+    let args = [("folder", named(&texts, &folder.display().to_string()))];
     let word = |id: &str| texts.text(id, &args).unwrap_or_else(|| id.to_owned());
     let text = format!("{}\n\n{}", word("uninstall-ask"), word("uninstall-text"));
+    show(&texts, &text, MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES
+}
+
+/// A window with a question or a message, in the direction in which its language is read. "Cancel"
+/// if it cannot be shown.
+fn show(texts: &Texts, text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     let (Ok(text), Ok(title)) = (Wide::new(text), Wide::new(PRODUCT)) else {
-        return false;
+        return IDCANCEL;
     };
-    let style = MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST;
+    let mut style = style | MB_SETFOREGROUND | MB_TOPMOST;
+    if texts.is_rtl() {
+        style |= MB_RTLREADING | MB_RIGHT;
+    }
     // SAFETY: both texts end with a 0 and outlive the call.
-    let answer = unsafe { MessageBoxW(None, text.pcwstr(), title.pcwstr(), style) };
-    answer == IDYES
+    unsafe { MessageBoxW(None, text.pcwstr(), title.pcwstr(), style) }
+}
+
+/// The name of a file or of a folder for such a window.
+fn named(texts: &Texts, name: &str) -> Value {
+    Value::Text(if texts.is_rtl() {
+        embedded(name)
+    } else {
+        name.to_owned()
+    })
 }
 
 #[cfg(test)]

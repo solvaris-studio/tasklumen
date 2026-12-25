@@ -1018,13 +1018,22 @@ find-no-other-side-udp = UDP עובד בלי צד שני קבוע.
 ## The question of the app while setup removes Tasklumen.
 
 uninstall-ask = למחוק גם את ההגדרות ואת ההיסטוריה?
-uninstall-text = הן נמצאות ב־{ $folder }. אי אפשר לשחזר היסטוריה שנמחקה. מה שנשאר יחזור כשמתקינים את Tasklumen בפעם הבאה.
+uninstall-text =
+    הן נמצאות בתיקייה הזאת:
+    { $folder }
+    אי אפשר לשחזר היסטוריה שנמחקה. מה שנשאר יחזור כשמתקינים את Tasklumen בפעם הבאה.
 # A copy for one user removes itself: Windows' own buttons Yes, No and Cancel answer it.
 uninstall-own-ask = להסיר את Tasklumen מהמחשב הזה?
-uninstall-own-data = ההגדרות וההיסטוריה שלך נמצאות ב־{ $folder }. "כן" מוחק גם אותן, ואי אפשר לשחזר היסטוריה שנמחקה. "לא" משאיר אותן להתקנה הבאה של Tasklumen. "ביטול" לא משנה שום דבר.
+uninstall-own-data =
+    ההגדרות וההיסטוריה שלך נמצאות בתיקייה הזאת:
+    { $folder }
+    "כן" מוחק גם אותן, ואי אפשר לשחזר היסטוריה שנמחקה. "לא" משאיר אותן להתקנה הבאה של Tasklumen. "ביטול" לא משנה שום דבר.
 uninstall-own-running = Tasklumen לא הסתיים, ולכן שום דבר לא הוסר. לפתוח את מנהל המשימות של Windows כדי לסיים אותו?
 uninstall-own-in-use = תוכנות משתמשות בקבצים האלה של Tasklumen: { $files }. שום דבר אחר לא הוסר. אחרי שסוגרים את התוכנות האלה, אפשר להסיר את Tasklumen שוב.
-uninstall-own-program = Tasklumen הוסר, אבל אי אפשר היה למחוק את התיקייה שלו: { $folder }. אפשר למחוק אותה ידנית.
+uninstall-own-program =
+    Tasklumen הוסר, אבל אי אפשר היה למחוק את התיקייה שלו:
+    { $folder }
+    אפשר למחוק אותה ידנית.
 
 ## The page Now at the first start.
 
