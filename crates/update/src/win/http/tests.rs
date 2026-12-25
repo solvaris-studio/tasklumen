@@ -1,5 +1,5 @@
 use super::*;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -11,6 +11,8 @@ pub(in crate::win) struct TestServer {
     /// Without a slash at the end.
     pub(in crate::win) address: String,
     requests: Arc<Mutex<Vec<Vec<String>>>>,
+    /// What came with each request.
+    bodies: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
     port: u16,
 }
@@ -27,10 +29,12 @@ impl TestServer {
         let server = Self {
             address: format!("http://127.0.0.1:{port}"),
             requests: Arc::default(),
+            bodies: Arc::default(),
             stop: Arc::default(),
             port,
         };
         let (requests, stop) = (server.requests.clone(), server.stop.clone());
+        let bodies = server.bodies.clone();
         let answer = Arc::new(answer);
         thread::spawn(move || {
             for stream in listener.incoming() {
@@ -38,12 +42,23 @@ impl TestServer {
                     return;
                 }
                 let (requests, answer) = (requests.clone(), answer.clone());
+                let bodies = bodies.clone();
                 thread::spawn(move || {
                     let mut stream = stream.unwrap();
-                    let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let lines = reader.by_ref().lines();
                     let lines = lines.map_while(|line| line.ok().filter(|line| !line.is_empty()));
                     let lines: Vec<String> = lines.collect();
                     let first = lines.first().cloned().unwrap_or_default();
+                    let length = lines
+                        .iter()
+                        .find_map(|line| line.strip_prefix("Content-Length: "));
+                    let mut body = vec![0; length.map_or(0, |length| length.parse().unwrap())];
+                    let _ = reader.read_exact(&mut body);
+                    bodies
+                        .lock()
+                        .unwrap()
+                        .push(String::from_utf8(body).unwrap());
                     requests.lock().unwrap().push(lines);
                     answer(first.split(' ').nth(1).unwrap_or_default(), &mut stream);
                 });
@@ -61,9 +76,19 @@ impl TestServer {
         paths.collect()
     }
 
+    /// What somebody has sent.
+    pub(in crate::win) fn bodies(&self) -> Vec<String> {
+        self.bodies.lock().unwrap().clone()
+    }
+
     fn get(&self, path: &str, limit: usize) -> result::Result<Vec<u8>, FetchError> {
         let url = format!("{}/{path}", self.address);
         super::get(&url, limit, TIME, &mut |_| true)
+    }
+
+    fn post(&self, path: &str, json: &str) -> result::Result<(), FetchError> {
+        let url = format!("{}/{path}", self.address);
+        super::post(&url, json.to_owned(), TIME)
     }
 }
 
@@ -84,7 +109,7 @@ pub(in crate::win) fn reply(stream: &mut TcpStream, head: &str, body: &[u8]) {
     let _ = stream.write_all(body);
 }
 
-fn windows_error(result: result::Result<Vec<u8>, FetchError>) -> u32 {
+fn windows_error<T: std::fmt::Debug>(result: result::Result<T, FetchError>) -> u32 {
     match result.unwrap_err() {
         FetchError::Windows(error) => error.code,
         other => panic!("{other:?}"),
@@ -139,6 +164,64 @@ fn a_request_does_not_say_who_asks() {
     }
 }
 
+/// The same for a report: nothing but itself goes with it.
+#[test]
+fn a_report_arrives_as_it_is_and_does_not_say_who_sends_it() {
+    let server = TestServer::new(|_, stream| {
+        let head = "204 No Content\r\nSet-Cookie: id=1234; Path=/";
+        reply(stream, head, b"");
+    });
+    let json = r#"{"format":1}"#;
+    assert_eq!(server.post("reports", json), Ok(()));
+    assert_eq!(server.post("reports", json), Ok(()));
+    assert_eq!(server.paths(), ["/reports", "/reports"]);
+    assert_eq!(server.bodies(), [json, json]);
+    for lines in server.requests.lock().unwrap().iter() {
+        let (first, lines) = lines.split_first().unwrap();
+        assert_eq!(first, "POST /reports HTTP/1.1");
+        for line in lines {
+            let known = [
+                "Connection: Keep-Alive",
+                "Pragma: no-cache",
+                "Cache-Control: no-cache",
+                "Content-Type: application/json",
+                "User-Agent: Tasklumen",
+            ];
+            let length = format!("Content-Length: {}", json.len());
+            let host = format!("Host: 127.0.0.1:{}", server.port);
+            let known = known.contains(&&line[..]) || *line == length || *line == host;
+            assert!(known, "{line}");
+        }
+    }
+}
+
+/// Only 204 says that the server has it. No other address ever gets it, and nobody a password.
+#[test]
+fn a_report_goes_to_one_address_and_with_no_password() {
+    let server = TestServer::new(|path, stream| {
+        let head = match path {
+            "/200" => "200 OK",
+            "/302" => "302 Found\r\nLocation: /204",
+            "/307" => "307 Temporary Redirect\r\nLocation: /204",
+            "/308" => "308 Permanent Redirect\r\nLocation: /204",
+            "/400" => "400 Bad Request",
+            "/401" => "401 Unauthorized\r\nWWW-Authenticate: Negotiate",
+            "/407" => "407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM",
+            "/503" => "503 Service Unavailable",
+            _ => "204 No Content",
+        };
+        reply(stream, head, b"");
+    });
+    for status in [200, 302, 307, 308, 400, 401, 407, 503] {
+        let answer = server.post(&status.to_string(), "{}");
+        assert_eq!(answer, Err(FetchError::Server(status)));
+    }
+    assert!(!server.paths().contains(&"/204".to_owned()));
+    let requests = server.requests.lock().unwrap();
+    let mut lines = requests.iter().flatten();
+    assert!(lines.all(|line| !line.contains("uthorization")));
+}
+
 /// In the networks of companies Windows often signs in by itself.
 #[test]
 fn a_server_that_asks_for_a_password_gets_none() {
@@ -160,8 +243,13 @@ fn a_server_that_asks_for_a_password_gets_none() {
 
 #[test]
 fn only_the_file_itself_counts_as_an_answer() {
-    let server = TestServer::new(|path, stream| {
-        reply(stream, &path[1..].replace('-', " "), b"not the file");
+    let server = TestServer::new(|path, stream| match path {
+        // This answer has no body, and does not say how long it is. If it has one, Windows calls the
+        // answer invalid once in many thousand times.
+        "/204-No-Content" => {
+            let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+        }
+        _ => reply(stream, &path[1..].replace('-', " "), b"not the file"),
     });
     for (answer, status) in [
         ("404-Not-Found", 404),
@@ -256,6 +344,11 @@ fn a_silent_server_does_not_keep_us() {
         assert_eq!(result, Err(FetchError::Cancelled), "{path}");
         assert!(started.elapsed() < TIME / 2, "{path}");
     }
+    let started = Instant::now();
+    let url = format!("{}/nothing", server.address);
+    let result = post(&url, "{}".to_owned(), Duration::from_secs(1));
+    assert_eq!(windows_error(result), ERROR_WINHTTP_TIMEOUT);
+    assert!(started.elapsed() < TIME / 2);
 }
 
 #[test]
@@ -270,6 +363,8 @@ fn only_a_secure_address_is_used() {
         "file:///C:/a",
     ] {
         let result = get(wrong, 10, TIME, &mut |_| true);
+        assert_eq!(windows_error(result), ERROR_WINHTTP_INVALID_URL, "{wrong}");
+        let result = post(wrong, "{}".to_owned(), TIME);
         assert_eq!(windows_error(result), ERROR_WINHTTP_INVALID_URL, "{wrong}");
     }
     let url = Url::parse("https://example.org/a/b").unwrap();

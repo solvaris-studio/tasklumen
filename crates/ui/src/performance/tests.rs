@@ -1,6 +1,8 @@
 use super::*;
+use std::sync::Arc;
 use tasklumen_core::model::{Mono, ProbeSource};
-use tasklumen_core::sim::{SimProbe, Story};
+use tasklumen_core::rules::{ArgName, Finding, VariantId, Verdict};
+use tasklumen_core::sim::{SimProbe, Story, scenarios};
 
 /// A simulated PC after this many seconds, and the last minute as the view keeps it.
 fn after(story: Story, seconds: u64) -> (SimProbe, Recent) {
@@ -236,4 +238,200 @@ fn the_memory_map_is_as_wide_as_the_memory_in_use_and_ends_with_what_is_free() {
     assert_eq!(map.ticks.first().unwrap().0, 0.);
     let last = map.ticks.last().unwrap().1.clone();
     assert!(last.is_some_and(|words| words.ends_with("GB")));
+}
+
+#[test]
+fn a_chart_in_words_never_says_zero_for_a_second_without_a_reading() {
+    let texts = Texts::english();
+    let title = || "Speed in the last minute".to_owned();
+    let write = |value: f32| Unit::Share.write(&texts, value);
+    let heard = |values: &[Option<f32>], limit: Option<f32>| {
+        let now = values.last().copied().flatten().map(write);
+        heard_series(&texts, title(), values, now, limit.map(write), write)
+    };
+    let values = [None, Some(1.), Some(0.6), Some(0.62)];
+    assert_eq!(
+        heard(&values, None),
+        "Speed in the last minute. Now 62%, lowest 60%, highest 100%."
+    );
+    assert_eq!(
+        heard(&values, Some(0.85)),
+        "Speed in the last minute. Now 62%, lowest 60%, highest 100%. The mark is at 85%."
+    );
+    assert_eq!(
+        heard(&[Some(0.6), Some(0.62), None], None),
+        "Speed in the last minute. Now no reading, lowest 60%, highest 62%."
+    );
+    assert_eq!(
+        heard(&[None, None], Some(0.85)),
+        "Speed in the last minute. No reading in this time."
+    );
+}
+
+#[test]
+fn a_missing_value_says_why_in_every_language() {
+    let english = Texts::english();
+    let said = |why| super::heard(&english, "Temperature", Err(why));
+    assert_eq!(
+        said(Why::NotSupported),
+        "Temperature cannot be read, not available on this PC"
+    );
+    assert_eq!(said(Why::NotSampledYet), "Temperature, measuring");
+    for language in [
+        "en-US", "de-DE", "es-ES", "fr-FR", "he-IL", "ja-JP", "pt-BR", "ru-RU", "zh-CN",
+    ] {
+        let texts = Texts::for_languages(&[language]);
+        assert_eq!(texts.language(), language);
+        let name = text(&texts, "fact-temperature");
+        let mut all = Vec::new();
+        for why in [
+            Why::NotSampledYet,
+            Why::NotSupported,
+            Why::NeedsService,
+            Why::AccessDenied,
+            Why::SourceFailed,
+            Why::Paused,
+        ] {
+            let words = super::heard(&texts, &name, Err(why));
+            assert!(words.contains(&name), "{words}");
+            assert!(words.chars().count() > name.chars().count() + 2, "{words}");
+            assert!(!words.contains(MISSING) && !words.contains('{'), "{words}");
+            // Each reason has words of its own, and names keep their capital within a line.
+            assert!(
+                !words.contains("windows") && !words.contains("tasklumen"),
+                "{words}"
+            );
+            assert!(!all.contains(&words), "{words}");
+            all.push(words);
+        }
+    }
+}
+
+#[test]
+fn every_part_of_a_page_has_words_for_the_reader() {
+    let texts = Texts::english();
+    let (source, recent) = after(Story::MemoryPressure, 30);
+    let snapshot = source.latest();
+    let statics = source.statics();
+    for entry in entries(snapshot.as_deref(), &statics, &texts) {
+        assert!(entry.heard.contains(&entry.name), "{}", entry.heard);
+        for chart in charts(entry.view, snapshot.as_deref(), &recent, &texts) {
+            // One sentence for each series, and one for the mark.
+            assert_eq!(chart.heard.matches(". Now ").count(), chart.lines.len());
+            assert_eq!(
+                chart.heard.contains("The mark is at"),
+                chart.limit.is_some()
+            );
+        }
+        for fact in facts(entry.view, snapshot.as_deref(), &statics, &texts) {
+            assert!(fact.heard.starts_with(&fact.name), "{}", fact.heard);
+            assert!(!fact.heard.contains(MISSING), "{}", fact.heard);
+        }
+    }
+    let cores = cores(snapshot.as_deref(), &statics, &recent, &texts).unwrap();
+    assert_eq!(cores.heard.len(), cores.loads.len().div_ceil(cores.threads));
+    let map = map(snapshot.as_deref(), &texts, 656., 186.).unwrap();
+    let tiles: usize = map.groups.iter().map(|group| group.tiles.len()).sum();
+    assert_eq!(map.heard.len(), tiles + map.groups.len() + 1);
+}
+
+/// Little memory, with a sentence about it, and the same moment to change its verdict.
+fn low_memory() -> (Snapshot, Arc<Statics>) {
+    let (source, _) = after(Story::MemoryPressure, 60);
+    let snapshot = source.latest().unwrap();
+    let verdict = snapshot.verdict.as_ref().unwrap();
+    assert_eq!(verdict.headline.as_ref().unwrap().rule, RuleId::R01);
+    assert_eq!(verdict.standing(PerfView::Memory), Some(Standing::Over));
+    ((*snapshot).clone(), source.statics())
+}
+
+fn verdict(snapshot: &mut Snapshot) -> &mut Verdict {
+    Arc::make_mut(snapshot.verdict.as_mut().unwrap())
+}
+
+/// The sentence is now about another app, which no longer answers. What it said before comes back.
+fn hangs(snapshot: &mut Snapshot, app: &str) -> Finding {
+    let texts = Texts::english();
+    let mut groups = snapshot.apps.data.value().unwrap().iter();
+    let group = groups.find(|group| texts.title(&group.title) == app);
+    let group = group.unwrap();
+    let app = Arg::App {
+        group: group.id,
+        key: group.key.clone(),
+        title: group.title.clone(),
+    };
+    let verdict = verdict(snapshot);
+    verdict.proof = None;
+    verdict.also.clear();
+    let before = verdict.headline.clone().unwrap();
+    verdict.headline = Some(Finding {
+        rule: RuleId::R12,
+        variant: VariantId::HungNamed,
+        args: Args::from([(ArgName::App, app)]),
+        action: None,
+        ..before.clone()
+    });
+    before
+}
+
+#[test]
+fn the_map_lights_the_app_of_the_sentence_only_if_it_is_about_the_memory() {
+    let texts = Texts::english();
+    let lit = |snapshot: &Snapshot| {
+        let map = map(Some(snapshot), &texts, 656., 186.).unwrap();
+        let tiles = map.groups.into_iter().flat_map(|group| group.tiles);
+        let lit = tiles.filter(|tile| tile.lit).map(|tile| tile.name);
+        lit.collect::<Vec<_>>()
+    };
+    let (mut snapshot, _) = low_memory();
+    assert_eq!(lit(&snapshot), ["Northwind Browser"]);
+    // The memory is still low, but the sentence is about something else.
+    hangs(&mut snapshot, "Fernwhistle Chat");
+    assert!(lit(&snapshot).is_empty(), "{:?}", lit(&snapshot));
+    let (source, _) = after(Story::CpuHog, 60);
+    assert!(lit(&source.latest().unwrap()).is_empty());
+
+    // An app takes more and more, while there is still enough.
+    let mut scenarios = scenarios().into_iter();
+    let grows = scenarios
+        .find(|one| one.name() == "an app that has been growing for more than two hours")
+        .unwrap();
+    let length = grows.length_s();
+    let source = SimProbe::play(grows, 7, 1_766_000_000);
+    for second in 0..=length {
+        source.pump(Mono(source.begins().0 + second * 1000));
+    }
+    let snapshot = source.latest().unwrap();
+    let memory = snapshot.verdict.as_ref().unwrap();
+    assert_ne!(memory.standing(PerfView::Memory), Some(Standing::Over));
+    assert_eq!(lit(&snapshot), ["Fernwhistle Chat"]);
+}
+
+#[test]
+fn of_several_devices_the_one_that_now_is_about_has_the_light() {
+    let texts = Texts::english();
+    let (mut snapshot, statics) = low_memory();
+    // The lit device, and whether the reader hears that it is on the page Now.
+    let lit = |snapshot: &Snapshot| {
+        let entries = entries(Some(snapshot), &statics, &texts);
+        let on_now = |entry: &Entry| entry.heard.ends_with(", reported on the page Now");
+        assert!(entries.iter().all(|entry| entry.lit || !on_now(entry)));
+        let lit = entries.iter().filter(|entry| entry.lit);
+        lit.map(|entry| (entry.view, on_now(entry)))
+            .collect::<Vec<_>>()
+    };
+    let set = |snapshot: &mut Snapshot, view, standing| {
+        let mut devices = verdict(snapshot).devices.iter_mut();
+        let device = devices.find(|device| device.view == view);
+        device.unwrap().standing = Some(standing);
+    };
+    set(&mut snapshot, PerfView::Cpu, Standing::Over);
+    assert_eq!(lit(&snapshot), [(PerfView::Memory, true)]);
+
+    // Now does not name any of them: the first has the light, and no words that are not true.
+    let memory = hangs(&mut snapshot, "Fernwhistle Chat");
+    assert_eq!(lit(&snapshot), [(PerfView::Cpu, false)]);
+    // The memory stands under "Also".
+    verdict(&mut snapshot).also.push(memory);
+    assert_eq!(lit(&snapshot), [(PerfView::Memory, true)]);
 }

@@ -7,6 +7,7 @@ mod fetch;
 mod http;
 mod local;
 pub mod proof;
+pub mod report;
 pub mod store;
 
 pub use fetch::{FetchError, Known, check, download};

@@ -7,7 +7,7 @@
 
 use super::MainView;
 use crate::{
-    Change, Found, Install, Opens, Shortcut, Start,
+    Change, Found, Install, Opens, Sending, Shortcut, Start, crash_reports,
     now::Reading,
     replacement,
     settings::{self, Copying, Picking},
@@ -172,6 +172,8 @@ impl MainView {
         let update = updates::group(&asked, texts);
         let told = self.tray.state();
         let rows = tray::group(told, texts);
+        let crashes = self.crash_reports.now();
+        let sent = crashes.sending.is_some_and(|now| now != Sending::Now);
         let nothing = matches!(&self.picking, Picking::Open(apps) if apps.is_empty());
         let picking = if nothing {
             "settings-not-recorded-nothing"
@@ -206,6 +208,7 @@ impl MainView {
                 (Some(_), Some(update)) => Outcome::of(update.row.text),
                 _ => Outcome::Quiet,
             },
+            Outcome::when(sent, crash_reports::group(&crashes, texts).row.text),
             Outcome::when(matches!(told.start, Start::Refused(_)), rows.start.text),
             Outcome::when(
                 told.stay == Some(true) && told.shortcut == Shortcut::Taken,

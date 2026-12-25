@@ -121,6 +121,7 @@ fn the_reader_finds_the_groups_the_switches_and_the_choices(cx: &mut TestAppCont
     groups.sort_unstable();
     let expected = [
         "AI assistants",
+        "Crash reports",
         "History",
         "Task Manager",
         "Tray",

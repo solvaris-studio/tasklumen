@@ -119,7 +119,9 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     );
 
     // The picture is a figure in which every column says what it is.
-    assert_eq!(with_role(&nodes, "Figure").len(), 1);
+    let figures = with_role(&nodes, "Figure");
+    assert_eq!(figures.len(), 1);
+    assert_eq!(figures[0]["label"], "Memory by app");
     let columns = with_role(&nodes, "ListItem");
     assert!(columns.len() >= 3, "{columns:?}");
     let lit: Vec<_> = columns

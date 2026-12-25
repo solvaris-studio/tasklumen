@@ -168,6 +168,8 @@ impl MainView {
             self.answer_about_history(false, window, cx);
         } else if self.replacement_ask {
             self.answer_replacement(false, window, cx);
+        } else if self.crash_ask {
+            self.answer_crash(false, window, cx);
         } else if let Some(target) = self.question.take() {
             if target.closable {
                 self.ask_to_close(&target);
@@ -189,6 +191,8 @@ impl MainView {
             self.answer_about_history(false, window, cx);
         } else if self.replacement_ask {
             self.answer_replacement(false, window, cx);
+        } else if self.crash_ask {
+            self.answer_crash(false, window, cx);
         } else if self.question.take().is_some() {
             window.focus(&self.table_focus, cx);
             cx.notify();

@@ -1,4 +1,4 @@
-//! Asks a web server for one file.
+//! Asks a web server for one file, or sends it one report.
 //!
 //! WinHTTP uses the proxy and the certificates that are set up on this PC. A request says what is
 //! wanted and nothing about who wants it: the name of the program is always the same, cookies are
@@ -19,14 +19,15 @@ use windows::Win32::Networking::WinHttp::{
     WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_FLAG_REFRESH,
     WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE,
     WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS, WINHTTP_OPTION_REDIRECT_POLICY,
-    WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_QUERY_CONTENT_LENGTH,
-    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect,
-    WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
+    WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_REDIRECT_POLICY_NEVER,
+    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
+    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
+    WinHttpSetTimeouts,
 };
 use windows::core::{PCWSTR, w};
 
-const WHAT: &str = "download a file";
+const WHAT: &str = "use a web server";
 
 /// The same for every version and every PC.
 const AGENT: PCWSTR = w!("Tasklumen");
@@ -61,8 +62,7 @@ pub(super) fn get(
     time: Duration,
     progress: &mut dyn FnMut(usize) -> bool,
 ) -> result::Result<Vec<u8>, FetchError> {
-    let invalid = WinError::new(WHAT, WIN32_ERROR(ERROR_WINHTTP_INVALID_URL));
-    let url = Url::parse(url).ok_or(invalid)?;
+    let url = Url::of(url)?;
     let (sender, parts) = sync_channel(4);
     thread::Builder::new()
         .name("download".to_owned())
@@ -94,17 +94,41 @@ fn collect(
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
-                let error = WIN32_ERROR(ERROR_WINHTTP_CONNECTION_ERROR);
-                return Err(WinError::new(WHAT, error).into());
+                return Err(failed(ERROR_WINHTTP_CONNECTION_ERROR));
             }
         }
         if !progress(file.len()) {
             return Err(FetchError::Cancelled);
         }
         if started.elapsed() > time {
-            return Err(WinError::new(WHAT, WIN32_ERROR(ERROR_WINHTTP_TIMEOUT)).into());
+            return Err(failed(ERROR_WINHTTP_TIMEOUT));
         }
     }
+}
+
+/// Sends a text in JSON, in at most `time`. Only a server that answers with 204 has taken it. It
+/// goes to this address and to no other, wherever the server points.
+///
+/// A thread of its own does it, as in [`get`].
+pub(super) fn post(url: &str, json: String, time: Duration) -> result::Result<(), FetchError> {
+    let url = Url::of(url)?;
+    let (sender, answer) = sync_channel(1);
+    thread::Builder::new()
+        .name("report".to_owned())
+        .spawn(move || {
+            // Nobody listens any more if it took too long.
+            let _ = sender.send(send(&url, &json));
+        })
+        .context(WHAT)?;
+    match answer.recv_timeout(time) {
+        Ok(answer) => answer,
+        Err(RecvTimeoutError::Timeout) => Err(failed(ERROR_WINHTTP_TIMEOUT)),
+        Err(RecvTimeoutError::Disconnected) => Err(failed(ERROR_WINHTTP_CONNECTION_ERROR)),
+    }
+}
+
+fn failed(error: u32) -> FetchError {
+    WinError::new(WHAT, WIN32_ERROR(error)).into()
 }
 
 /// Where a file is. It reads only the addresses that this program has in it.
@@ -116,6 +140,10 @@ struct Url {
 }
 
 impl Url {
+    fn of(url: &str) -> result::Result<Self, FetchError> {
+        Self::parse(url).ok_or_else(|| failed(ERROR_WINHTTP_INVALID_URL))
+    }
+
     fn parse(url: &str) -> Option<Self> {
         let (scheme, rest) = url.split_once("://")?;
         let secure = match scheme {
@@ -139,59 +167,18 @@ impl Url {
 }
 
 fn ask(url: &Url, limit: usize, parts: &SyncSender<Part>) -> result::Result<(), FetchError> {
-    let (proxy, secure) = if url.secure {
-        (WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE)
-    } else {
-        (WINHTTP_ACCESS_TYPE_NO_PROXY, Default::default())
-    };
-    // SAFETY: the name ends with a 0. Without a named proxy both other texts are null.
-    let session = unsafe { WinHttpOpen(AGENT, proxy, PCWSTR::null(), PCWSTR::null(), 0) };
-    // SAFETY: the handle comes from the call before.
-    let session = unsafe { Handle::own(session) }?;
-    // SAFETY: the session is open.
-    unsafe { WinHttpSetTimeouts(session.0, CONNECT, CONNECT, CONNECT, SILENCE) }.context(WHAT)?;
-    // SAFETY: the session is open, and the name ends with a 0.
-    let server = unsafe { WinHttpConnect(session.0, url.host.pcwstr(), url.port, 0) };
-    // SAFETY: the handle comes from the call before.
-    let server = unsafe { Handle::own(server) }?;
-    // SAFETY: the handle of the server is open, and both texts end with a 0. Null stands for the
-    // usual version, for no address from which we come, and for every type of file.
-    let request = unsafe {
-        WinHttpOpenRequest(
-            server.0,
-            w!("GET"),
-            url.path.pcwstr(),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            ptr::null(),
-            // No proxy may answer with an older file that it has kept.
-            WINHTTP_FLAG_REFRESH | secure,
-        )
-    };
-    // SAFETY: the handle comes from the call before.
-    let request = unsafe { Handle::own(request) }?;
-    for (option, value) in [
-        (
-            WINHTTP_OPTION_DISABLE_FEATURE,
-            WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION,
-        ),
-        (
-            WINHTTP_OPTION_REDIRECT_POLICY,
-            WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP,
-        ),
-        (WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS, MAX_REDIRECTS),
-    ] {
-        request.set(option, value)?;
-    }
+    let request = Request::new(
+        url,
+        w!("GET"),
+        WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP,
+    )?;
     // SAFETY: the request is open, and it has neither headers of its own nor a body.
-    unsafe { WinHttpSendRequest(request.0, None, None, 0, 0, 0) }.context(WHAT)?;
-    // SAFETY: the request was sent. The other parameter must be null.
-    unsafe { WinHttpReceiveResponse(request.0, ptr::null_mut()) }.context(WHAT)?;
-
-    let status = request.number(WINHTTP_QUERY_STATUS_CODE)?.unwrap_or(0);
+    unsafe { WinHttpSendRequest(request.handle.0, None, None, 0, 0, 0) }.context(WHAT)?;
+    let status = request.answer()?;
     if status != 200 {
-        return Err(FetchError::Server(u16::try_from(status).unwrap_or(0)));
+        return Err(FetchError::Server(status));
     }
+    let request = &request.handle;
     let length = request.number(WINHTTP_QUERY_CONTENT_LENGTH)?;
     let length = length.map(|length| usize::try_from(length).unwrap_or(usize::MAX));
     if length.is_some_and(|length| length > limit) {
@@ -206,13 +193,99 @@ fn ask(url: &Url, limit: usize, parts: &SyncSender<Part>) -> result::Result<(), 
             return Err(UpdateError::TooLarge.into());
         }
         if end && length.is_some_and(|length| length != received) {
-            let error = WIN32_ERROR(ERROR_WINHTTP_CONNECTION_ERROR);
-            return Err(WinError::new(WHAT, error).into());
+            return Err(failed(ERROR_WINHTTP_CONNECTION_ERROR));
         }
         // It cannot be sent if nobody listens any more.
         if parts.send(Ok(part)).is_err() || end {
             return Ok(());
         }
+    }
+}
+
+fn send(url: &Url, json: &str) -> result::Result<(), FetchError> {
+    let request = Request::new(url, w!("POST"), WINHTTP_OPTION_REDIRECT_POLICY_NEVER)?;
+    let kind = w!("Content-Type: application/json");
+    // SAFETY: the text ends with a 0.
+    let kind = unsafe { kind.as_wide() };
+    let length = u32::try_from(json.len()).map_err(|_| UpdateError::TooLarge)?;
+    let body = Some(json.as_ptr().cast());
+    // SAFETY: the request is open. The body has this length, and both texts live until the answer
+    // is here.
+    unsafe { WinHttpSendRequest(request.handle.0, Some(kind), body, length, length, 0) }
+        .context(WHAT)?;
+    match request.answer()? {
+        204 => Ok(()),
+        status => Err(FetchError::Server(status)),
+    }
+}
+
+/// A request that can be sent. The handles are closed in this order.
+struct Request {
+    handle: Handle,
+    _server: Handle,
+    _session: Handle,
+}
+
+impl Request {
+    /// `redirects`: what happens if the server points to another address.
+    fn new(url: &Url, method: PCWSTR, redirects: u32) -> Result<Self> {
+        let (proxy, secure) = if url.secure {
+            (WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE)
+        } else {
+            (WINHTTP_ACCESS_TYPE_NO_PROXY, Default::default())
+        };
+        // SAFETY: the name ends with a 0. Without a named proxy both other texts are null.
+        let session = unsafe { WinHttpOpen(AGENT, proxy, PCWSTR::null(), PCWSTR::null(), 0) };
+        // SAFETY: the handle comes from the call before.
+        let session = unsafe { Handle::own(session) }?;
+        // SAFETY: the session is open.
+        unsafe { WinHttpSetTimeouts(session.0, CONNECT, CONNECT, CONNECT, SILENCE) }
+            .context(WHAT)?;
+        // SAFETY: the session is open, and the name ends with a 0.
+        let server = unsafe { WinHttpConnect(session.0, url.host.pcwstr(), url.port, 0) };
+        // SAFETY: the handle comes from the call before.
+        let server = unsafe { Handle::own(server) }?;
+        // SAFETY: the handle of the server is open, and all texts end with a 0. Null stands for the
+        // usual version, for no address from which we come, and for every type of file.
+        let handle = unsafe {
+            WinHttpOpenRequest(
+                server.0,
+                method,
+                url.path.pcwstr(),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                ptr::null(),
+                // No proxy may answer with an older file that it has kept.
+                WINHTTP_FLAG_REFRESH | secure,
+            )
+        };
+        // SAFETY: the handle comes from the call before.
+        let handle = unsafe { Handle::own(handle) }?;
+        for (option, value) in [
+            (
+                WINHTTP_OPTION_DISABLE_FEATURE,
+                WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION,
+            ),
+            (WINHTTP_OPTION_REDIRECT_POLICY, redirects),
+            (WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS, MAX_REDIRECTS),
+        ] {
+            handle.set(option, value)?;
+        }
+        Ok(Self {
+            handle,
+            _server: server,
+            _session: session,
+        })
+    }
+
+    /// Waits for the answer and returns its number of HTTP, or 0 if it has none.
+    fn answer(&self) -> Result<u16> {
+        // SAFETY: the request was sent. The other parameter must be null.
+        unsafe { WinHttpReceiveResponse(self.handle.0, ptr::null_mut()) }.context(WHAT)?;
+        let status = self.handle.number(WINHTTP_QUERY_STATUS_CODE)?;
+        Ok(status
+            .and_then(|status| status.try_into().ok())
+            .unwrap_or(0))
     }
 }
 

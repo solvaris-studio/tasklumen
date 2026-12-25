@@ -102,7 +102,7 @@ chart-interrupts = Signals from hardware in the last minute
 chart-latency = Time for each request in the last minute
 chart-graphics = The graphics card in the last minute
 chart-graphics-memory = Graphics memory
-chart-memory-since = Memory of { $app } since { $time }
+chart-memory-over = Memory of { $app } over { $time }
 chart-space = Free space on drive { $drive }
 line-normal-speed = Normal speed
 line-interrupts = Too many from here: { $limit }
@@ -228,6 +228,8 @@ performance-cores-fast = { $cores } fast cores
 performance-cores-efficient = { $cores } efficient cores
 performance-cores-note = The line above a column is the highest load of the last minute.
 performance-nothing = No reading in this time
+# For the screen reader. { $name } is a device, or what one does: Processor, Received.
+performance-minute = { $name } in the last minute
 performance-network-service = Which app uses the network can be shown only with the Tasklumen service.
 performance-wifi = Show Wi-Fi name and signal
 performance-map = What is in memory
@@ -677,6 +679,23 @@ settings-update-cancel = Cancel
 settings-releases = Releases
 settings-releases-text = Every version of Tasklumen with its setup and what changed, on GitHub.
 settings-releases-open = Open
+settings-crashes = Crash reports
+settings-crashes-send = Send a report after a crash
+settings-crashes-no-server = This version has no address for crash reports yet. It writes, asks and sends nothing.
+settings-crashes-never-text = Nothing is sent. What a crash left on this PC is deleted at the next start.
+settings-crashes-ask-text = After a crash, the next start shows the whole report and sends it only if you agree.
+settings-crashes-always-text = After a crash, the next start sends the report without a question: the version of Tasklumen, the version of Windows and the place in the code.
+settings-crashes-sending = Sending the report…
+settings-crashes-sent = The report was sent.
+settings-crashes-not-sent = The report could not be sent. It stays on this PC until the next start.
+settings-crashes-refused = The server did not take the report, so it was deleted.
+settings-crashes-never = Never
+settings-crashes-ask = Ask each time
+settings-crashes-always = Always
+crash-ask = Tasklumen closed unexpectedly. Send a report?
+crash-ask-text = This is the whole report. It goes to Solvaris, who make Tasklumen, and holds no names of your apps, your files or people.
+crash-ask-send = Send
+crash-ask-delete = Do not send
 widget-off = Off
 widget-small = Small
 widget-medium = Medium
@@ -845,12 +864,24 @@ a11y-reading-of = { $resource }, { $pct }, { $value } of { $total }
 a11y-reading-over = { $resource }, { $value }, above its mark of { $limit }
 a11y-series = { $title }. Now { $now }, lowest { $low }, highest { $high }.
 a11y-series-limit = { $title }. Now { $now }, lowest { $low }, highest { $high }. The mark is at { $limit }.
+a11y-series-none = { $title }. No reading in this time.
+# In the place of { $now }.
+a11y-no-reading = no reading
 a11y-hour = The last hour. { $count ->
     [0] No minute was above the line.
     [one] { $count } minute was above the line.
    *[other] { $count } minutes were above the line.
 }
 a11y-tile = { $app }, { $value } of { $total }
+a11y-missing = { $reading } cannot be read, { $why }
+a11y-by-app = { $resource } by app
+a11y-devices = Devices
+a11y-device-lit = { $reading }, reported on the page { $page }
+a11y-adapter = { $name }, received { $down }, sent { $up }
+a11y-range = Time shown
+a11y-core = Core { $core }, now { $now }, highest { $high }
+a11y-core-two = Core { $core }, first thread now { $now }, highest { $high }, second thread now { $other }, highest { $other-high }
+a11y-thread = Thread { $core }, now { $now }, highest { $high }
 a11y-sorted = Sorted by { $column }, largest first
 a11y-sorted-up = Sorted by { $column }, smallest first
 

@@ -309,17 +309,21 @@ impl MainView {
         }
     }
 
+    /// What gets the keyboard after a question: the one that lay under it, or else the page.
+    pub(super) fn after_question(&self) -> &FocusHandle {
+        if self.asks() {
+            &self.question_focus
+        } else {
+            self.rest()
+        }
+    }
+
     /// What had the keyboard is gone, such as a button that was there only until it was pressed.
     pub(super) fn focus_lost(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.palette.is_some() {
             return;
         }
-        let next = if self.asks() {
-            &self.question_focus
-        } else {
-            self.rest()
-        };
-        window.focus(next, cx);
+        window.focus(self.after_question(), cx);
     }
 
     /// While no row is chosen, the frame of the table lies around the page.

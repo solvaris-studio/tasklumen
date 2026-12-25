@@ -1,6 +1,6 @@
 //! The page Settings (`system-surfaces.md` 2.3): one column, groups with a name, and rows with
 //! their control on the end side. So far the groups Window, Tray, History, AI assistants, Task
-//! Manager and Updates.
+//! Manager, Updates and Crash reports.
 
 use super::{
     MainView,
@@ -35,7 +35,7 @@ use tasklumen_core::{
 pub(super) const COLUMN: f32 = 640.;
 const R: f32 = 40.;
 
-fn words(role: TypeRole) -> gpui_kit::Div {
+pub(super) fn words(role: TypeRole) -> gpui_kit::Div {
     div()
         .font_family(role.family)
         .font_weight(role.weight)
@@ -180,7 +180,7 @@ pub(super) fn segments(palette: &Palette) -> Div {
 }
 
 /// One choice of it that is a stop of the Tab key of its own and has to be pressed: for a choice that
-/// loses something, where an arrow is too little. All others are made by [`choices`]. The caller
+/// deletes or sends something, where an arrow is too little. All others are made by [`choices`]. The caller
 /// adds the click.
 pub(super) fn segment(
     id: (&'static str, usize),
@@ -336,7 +336,8 @@ impl MainView {
                     .child(self.history_group(palette, cx))
                     .child(self.assistants_group(palette, cx))
                     .child(self.task_manager_group(palette, window, cx))
-                    .child(self.updates_group(palette, cx)),
+                    .child(self.updates_group(palette, cx))
+                    .child(self.crash_reports_group(palette, cx)),
             );
         div()
             .relative()
