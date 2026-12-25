@@ -45,12 +45,13 @@ pub(crate) fn aloud(texts: &Texts, written: &str) -> String {
         "Gbps" => ("a11y-gigabits", true),
         _ => return written.to_owned(),
     };
-    // The number chooses the form of the word: "1 gigabyte", "4.1 gigabytes".
-    let Ok(count) = number.replace(',', ".").parse() else {
+    if number.replace(',', ".").parse::<f64>().is_err() {
         return written.to_owned();
-    };
+    }
+    // The number chooses the form of the word as it is written: "1 gigabyte", "1.0 gigabytes".
+    let count = Value::Written(number.to_owned());
     let value = Value::Text(number.to_owned());
-    let said = texts.text(unit, &[("count", Value::Number(count)), ("value", value)]);
+    let said = texts.text(unit, &[("count", count), ("value", value)]);
     let said = match said {
         Some(said) if rate => texts.text("a11y-per-second", &[("value", Value::Text(said))]),
         said => said,
@@ -109,6 +110,9 @@ mod tests {
             ("1%", "1 percent"),
             ("4.10 GB", "4.10 gigabytes"),
             ("1 GB", "1 gigabyte"),
+            ("1.0 GB", "1.0 gigabytes"),
+            ("1.00 GB", "1.00 gigabytes"),
+            ("1.0 Mbps", "1.0 megabits per second"),
             ("412 MB", "412 megabytes"),
             ("3 KB", "3 kilobytes"),
             ("0.3 MB/s", "0.3 megabytes per second"),
@@ -134,6 +138,8 @@ mod tests {
         assert_eq!(aloud(&russian, "2 GB"), "2 гигабайта");
         assert_eq!(aloud(&russian, "5 GB"), "5 гигабайт");
         assert_eq!(aloud(&russian, "4,1 GB"), "4,1 гигабайта");
+        assert_eq!(aloud(&russian, "5,0 GB"), "5,0 гигабайта");
+        assert_eq!(aloud(&russian, "1,0 GB"), "1,0 гигабайта");
     }
 
     #[test]

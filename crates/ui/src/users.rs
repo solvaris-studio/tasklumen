@@ -43,6 +43,8 @@ pub(crate) enum Kind {
 pub(crate) struct Line {
     pub(crate) who: Who,
     pub(crate) kind: Kind,
+    /// Which app of `who`, for a row of an app.
+    pub(crate) app: Option<GroupId>,
     pub(crate) name: String,
     /// The number of processes, small after the name.
     pub(crate) count: Option<usize>,
@@ -191,7 +193,7 @@ fn cell(
 ) -> Cell {
     match (value, missing) {
         (Some(value), None) => Cell::value(show(value), value < 0.05),
-        (Some(value), Some(_)) => Cell::value(format!("{}+", show(value)), false),
+        (Some(value), Some(_)) => Cell::at_least(&show(value)),
         (None, why) => {
             let why = why.unwrap_or(Why::NotSampledYet);
             let words = format!(
@@ -357,6 +359,7 @@ pub(crate) fn table(
         lines.push(Line {
             who: *who,
             kind,
+            app: None,
             name,
             count: Some(sum.count),
             word,
@@ -372,14 +375,14 @@ pub(crate) fn table(
             last: false,
         });
         if opened && kind == Kind::Person {
-            let mut mine: Vec<&(Sum, String)> = groups
+            let mut mine: Vec<(GroupId, &Sum, &String)> = groups
                 .iter()
                 .filter(|((owner, _), _)| owner == who)
-                .map(|(_, group)| group)
+                .map(|((_, app), (sum, name))| (*app, sum, name))
                 .collect();
-            mine.sort_by(|a, b| b.0.memory.cmp(&a.0.memory).then_with(|| a.1.cmp(&b.1)));
+            mine.sort_by(|a, b| b.1.memory.cmp(&a.1.memory).then_with(|| a.2.cmp(b.2)));
             let mut rest = Sum::default();
-            for (at, (sum, name)) in mine.iter().enumerate() {
+            for (at, (app, sum, name)) in mine.into_iter().enumerate() {
                 if at >= APPS {
                     rest.merge(sum);
                     continue;
@@ -388,6 +391,7 @@ pub(crate) fn table(
                 lines.push(Line {
                     who: *who,
                     kind: Kind::App,
+                    app: Some(app),
                     name: name.clone(),
                     count: (sum.count > 1).then_some(sum.count),
                     word: None,
@@ -411,6 +415,7 @@ pub(crate) fn table(
                 lines.push(Line {
                     who: *who,
                     kind: Kind::More,
+                    app: None,
                     name: more,
                     count: None,
                     word: None,

@@ -26,10 +26,10 @@ All notable changes are listed here. The format follows
   sentence names, and the main button and the link under the reason by their words.
 - A screen reader finds the tables of App history, Startup apps, Users, Details and Services as grids, as
   it does that of Processes, and hears the values with their units in words, "412 megabytes". A dash says
-  what cannot be read and why. The arrow keys tell it the selected row with its values, and new numbers in
-  that row come at most every 5 seconds. The switches on Startup apps say whether they are on and what they
-  need, the buttons on Services and Users name the service or the person, and the search field says how
-  many it found when the typing rests.
+  what cannot be read and why. On all of them but App history, the arrow keys tell it the selected row
+  with its values, and new numbers change the words of that row at most every 5 seconds. The switches on
+  Startup apps say whether they are on and what they need, the buttons on Services and Users name the
+  service or the person, and the search field says how many it found when the typing rests.
 - A screen reader finds the table of Processes as a tree grid: the heads, with the sorted one said in
   words, and rows that say their level, their place among the rows beside them, whether they are open
   or selected, and that the sentence names their app. In the picture on Now the bundle is "All others
@@ -42,7 +42,9 @@ All notable changes are listed here. The format follows
 
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
-- On Users, the total of a column that cannot be read is a dash. It was 0.
+- On Users and Details, the total of a column that cannot be read is a dash. It was 0.
+- On Details, the number in the search field counts the rows that this page found. It counted those of
+  Processes.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

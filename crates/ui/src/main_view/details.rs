@@ -114,7 +114,7 @@ impl MainView {
             // The table has the keyboard also while the processes are read.
             return v_flex()
                 .id("rows")
-                .a11y_rows(page, false)
+                .a11y_rows(page)
                 .size_full()
                 .key_context(super::TABLE)
                 .track_focus(&self.table_focus)
@@ -255,7 +255,6 @@ impl MainView {
             });
             self.row_words(&ear, format!("{:?}", row.id), parts)
         });
-        let has_chosen = chosen.is_some();
         let names: Rc<[String]> = table.heads.iter().map(|head| head.heard.clone()).collect();
         let rows = Rc::new(table.rows);
         let drawn = rows.clone();
@@ -290,7 +289,7 @@ impl MainView {
                         more: chosen_words.clone().filter(|_| row.selected),
                     };
                     h_flex()
-                        .id(at)
+                        .id(grid::row_id(id))
                         .a11y_line(row.name.clone(), line)
                         .w_full()
                         .h(px(ROW))
@@ -347,7 +346,7 @@ impl MainView {
 
         v_flex()
             .id("rows")
-            .a11y_rows(page, has_chosen)
+            .a11y_rows(page)
             .relative()
             .size_full()
             .items_s()

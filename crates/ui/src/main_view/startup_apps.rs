@@ -161,7 +161,7 @@ impl MainView {
         let name = word("nav-startup");
         let page = v_flex()
             .id("rows")
-            .a11y_rows(name.clone(), self.startup.selected.is_some())
+            .a11y_rows(name.clone())
             .relative()
             .size_full()
             .items_s()
@@ -372,7 +372,8 @@ impl MainView {
         // approved already.
         let needs = row.locked.clone().or_else(|| {
             let asks = row.by_service && !self.admin_now.grant.is_live();
-            asks.then(|| word("startup-asks"))
+            // Only the ear gets this.
+            (asks && ear.listens()).then(|| word("startup-asks"))
         });
         let said =
             |cell: &Cell, id: &str| ear.say(|texts| cell.said(&word(id), texts, str::to_owned));
@@ -424,14 +425,11 @@ impl MainView {
             .id(("startup-switch", at))
             .debug_selector(|| format!("startup-switch-{}", row.name))
             .role(Role::Switch)
-            .aria_label(
-                self.texts
-                    .text(
-                        "startup-starts-with",
-                        &[("app", Value::Text(row.name.clone()))],
-                    )
-                    .unwrap_or_default(),
-            )
+            .aria_label(ear.say(|texts| {
+                let app = Value::Text(row.name.clone());
+                let words = texts.text("startup-starts-with", &[("app", app)]);
+                words.unwrap_or_default()
+            }))
             .aria_disabled(row.locked.is_some())
             .when_some(row.on, |face, on| face.aria_toggled(on.into()))
             .when_some(needs, |face, needs| face.aria_description(needs))

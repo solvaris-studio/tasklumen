@@ -6,9 +6,9 @@
 
 use super::MainView;
 use crate::{processes::Place, spoken};
-use gpui_kit::{Div, Role, Stateful, StatefulInteractiveElement as _, Window};
-use std::{sync::Arc, time::Duration};
-use tasklumen_core::model::Mono;
+use gpui_kit::{Div, ElementId, Role, Stateful, StatefulInteractiveElement as _, Window};
+use std::{fmt::Debug, sync::Arc, time::Duration};
+use tasklumen_core::model::{Mono, Speed};
 use tasklumen_i18n::{Texts, Value};
 
 /// What the reader hears of the row with the focus changes at most this often, because a reader can
@@ -58,6 +58,13 @@ pub(super) fn flat(at: usize, of: usize) -> Place {
     }
 }
 
+/// The id of a row that can move, because new numbers sort the table again: made from what the row
+/// is, not from its place. The reader follows the selected row by its id, so it stays on the row and
+/// does not say it again. No two rows may have the same one.
+pub(super) fn row_id(what: impl Debug) -> ElementId {
+    ElementId::Name(format!("{what:?}").into())
+}
+
 /// "Processor 12 percent", for a row that says all its values. A dash says itself what it is.
 pub(super) fn named(column: &str, words: String, dash: bool) -> String {
     if dash {
@@ -83,8 +90,9 @@ pub(super) trait Reads: Sized {
     fn a11y_name(self, name: String) -> Self;
     fn a11y_cell(self, words: String) -> Self;
     /// What has the keyboard for the rows. A reader follows the keyboard only into something with a
-    /// role. There it says the selected row, and `name` while none is selected.
-    fn a11y_rows(self, name: String, selected: bool) -> Self;
+    /// role. There it says the selected row, and `name` while none is selected or the selected one is
+    /// not drawn, because it was scrolled or sorted out of sight.
+    fn a11y_rows(self, name: String) -> Self;
     /// The title of the page.
     fn a11y_title(self, words: String) -> Self;
     /// Words that stand by themselves, such as why there are no rows.
@@ -158,13 +166,8 @@ impl Reads for Stateful<Div> {
         self.role(Role::Cell).aria_label(words)
     }
 
-    fn a11y_rows(self, name: String, selected: bool) -> Self {
-        let rows = self.role(Role::Group);
-        if selected {
-            rows
-        } else {
-            rows.aria_label(name)
-        }
+    fn a11y_rows(self, name: String) -> Self {
+        self.role(Role::Group).aria_label(name)
     }
 
     fn a11y_title(self, words: String) -> Self {
@@ -184,15 +187,17 @@ impl MainView {
 
     /// Words with numbers at one place of the page, where the keyboard can be. Words about
     /// something else are new at once; about the same, they change at most every 5 seconds by the
-    /// clock of the snapshots.
+    /// clock of the snapshots. That clock stands still while the numbers are paused. Then only what
+    /// the user does or asked for brings other words, and they are new at once.
     fn hold(&self, place: &str, of: String, words: String) -> String {
         let Some(now) = self.latest().map(|snapshot| snapshot.at) else {
             return words;
         };
+        let paused = self.speed() == Speed::Paused;
         let mut heard = self.heard.borrow_mut();
         if let Some(last) = heard.get(place)
             && last.of == of
-            && (last.words == words || now.since(last.at) < QUIET)
+            && (last.words == words || (!paused && now.since(last.at) < QUIET))
         {
             return last.words.clone();
         }
@@ -217,7 +222,7 @@ impl MainView {
     }
 
     /// What the head of a column says after its name: that the table is sorted by it, and its
-    /// total. `sorted` is the text for that.
+    /// total, as it is written or already in words. `sorted` is the text for the order.
     pub(super) fn head_words(
         &self,
         ear: &Ear,
@@ -228,11 +233,13 @@ impl MainView {
         let texts = ear.0.as_deref()?;
         let column = Value::Text(name.to_owned());
         let sorted_words = sorted.and_then(|id| texts.text(id, &[("column", column)]));
-        // A dash says nothing here that the cells do not say.
+        // A bare dash is only for the eye: each cell under it says why. Where the cells can have
+        // values, the total comes in words.
         let total = total.filter(|total| *total != crate::now::MISSING);
         let total = total.map(|total| spoken::aloud(texts, total));
         let words = spoken::all(texts, sorted_words.into_iter().chain(total))?;
         let place = format!("head {name}");
-        Some(self.hold(&place, format!("{:?} {sorted:?}", self.page), words))
+        let of = format!("{:?} {sorted:?} {}", self.page, self.table.filter);
+        Some(self.hold(&place, of, words))
     }
 }

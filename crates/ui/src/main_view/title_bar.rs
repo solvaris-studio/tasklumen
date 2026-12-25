@@ -6,7 +6,7 @@
 use super::{MainView, stops::Stop as _};
 use crate::direction::Sides as _;
 use crate::{
-    now, processes, spoken,
+    details, now, processes, spoken,
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
@@ -18,7 +18,6 @@ use gpui_kit::{
 };
 use std::time::Duration;
 use tasklumen_core::model::{Page, Snapshot};
-use tasklumen_i18n::Value;
 
 /// The height of the bar.
 pub(super) const HEIGHT: f32 = 48.;
@@ -50,28 +49,22 @@ impl MainView {
         }));
     }
 
-    /// Counts what the search finds now. On Details the field searches that page, and everywhere
-    /// else Processes (`system.md` 10.7).
+    /// Counts what the search finds now, for the name of the field.
     pub(super) fn count_hits(&mut self) {
-        self.search_hits = None;
-        if self.table.filter.trim().is_empty() {
-            return;
-        }
         let snapshot = self.latest();
-        let snapshot = snapshot.as_deref();
-        self.search_hits = if self.page == Page::Details {
-            let hits = self.details_table(snapshot).map(|table| table.rows.len());
-            let total = snapshot
-                .and_then(|snapshot| snapshot.procs.data.value())
-                .map(|procs| procs.rows.len());
-            hits.zip(total).and_then(|(hits, total)| {
-                let count = |many: usize| Value::Number(many as f64);
-                let numbers = [("hits", count(hits)), ("total", count(total))];
-                self.texts.text("processes-hits", &numbers)
-            })
+        self.search_hits = self.hits(snapshot.as_deref());
+    }
+
+    /// "4 of 312", what the search finds in this snapshot. On Details the field searches that page,
+    /// and everywhere else Processes (`system.md` 10.7).
+    pub(super) fn hits(&self, snapshot: Option<&Snapshot>) -> Option<String> {
+        if self.table.filter.trim().is_empty() {
+            None
+        } else if self.page == Page::Details {
+            details::hits(snapshot, &self.table.filter, &self.texts)
         } else {
             processes::table(snapshot, &self.table, &self.texts).map(|table| table.count)
-        };
+        }
     }
 
     pub(super) fn title_bar(
@@ -192,6 +185,8 @@ impl MainView {
                     .gap(px(4.))
                     .children(hits.map(|hits| {
                         div()
+                            // For the tests. A release build leaves it out.
+                            .debug_selector(|| format!("search-hits-{hits}"))
                             .font_family(small.family)
                             .text_size(small.size)
                             .text_color(palette.ink_2)

@@ -285,7 +285,7 @@ impl MainView {
                         ear.say(|texts| cell.said(name, texts, str::to_owned))
                     };
                     h_flex()
-                        .id(at)
+                        .id(grid::row_id(&row.key))
                         .a11y_line(row.name.clone(), line)
                         .w_full()
                         .h(px(ROW))
@@ -399,7 +399,7 @@ impl MainView {
 
         v_flex()
             .id("rows")
-            .a11y_rows(page, chosen.is_some())
+            .a11y_rows(page)
             .size_full()
             .items_s()
             .key_context(super::TABLE)

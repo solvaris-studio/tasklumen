@@ -46,7 +46,7 @@ fn words(role: TypeRole) -> gpui_kit::Div {
 /// A number at the end of its column; the highest is bold, a dash has its reason as tooltip. `said`
 /// is for the screen reader.
 fn number(
-    id: (&'static str, usize),
+    id: &'static str,
     cell: &Cell,
     said: String,
     width: f32,
@@ -113,7 +113,7 @@ impl MainView {
             // The table has the keyboard also while the people are read.
             return v_flex()
                 .id("rows")
-                .a11y_rows(word("nav-users"), false)
+                .a11y_rows(word("nav-users"))
                 .size_full()
                 .key_context(super::TABLE)
                 .track_focus(&self.table_focus)
@@ -281,7 +281,7 @@ impl MainView {
 
         v_flex()
             .id("rows")
-            .a11y_rows(page.clone(), table.lines.iter().any(|line| line.selected))
+            .a11y_rows(page.clone())
             .relative()
             .size_full()
             .items_s()
@@ -433,7 +433,7 @@ impl MainView {
             .h_full()
             .bg(palette.well)
             .child(number(
-                ("memory", at),
+                "memory",
                 &line.memory,
                 said(&line.memory, "users-memory", Number::Memory),
                 VALUE,
@@ -463,7 +463,7 @@ impl MainView {
                     ),
             );
         h_flex()
-            .id(("user", at))
+            .id(grid::row_id((line.kind, line.who, line.app)))
             .a11y_line(
                 line.name.clone(),
                 grid::Line {
@@ -494,7 +494,7 @@ impl MainView {
                         .ps(px(12.))
                         .children(cell.map(|cell| {
                             number(
-                                ("signed-in", at),
+                                "signed-in",
                                 &cell,
                                 ear.say(|texts| cell.said("", texts, str::to_owned)),
                                 SIGNED_IN - 12.,
@@ -507,7 +507,7 @@ impl MainView {
             })
             .when(cpu, |row| {
                 row.child(number(
-                    ("cpu", at),
+                    "cpu",
                     &line.cpu,
                     said(&line.cpu, "users-cpu", Number::Cpu),
                     NUMBER,
@@ -520,7 +520,7 @@ impl MainView {
             .child(memory)
             .when(disk, |row| {
                 row.child(number(
-                    ("disk", at),
+                    "disk",
                     &line.disk,
                     said(&line.disk, "users-disk", Number::Disk),
                     NUMBER,
@@ -531,7 +531,7 @@ impl MainView {
             })
             .when(net, |row| {
                 row.child(number(
-                    ("net", at),
+                    "net",
                     &line.net,
                     said(&line.net, "users-network", Number::Net),
                     NUMBER,

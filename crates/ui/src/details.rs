@@ -105,6 +105,8 @@ pub(crate) struct Cell {
     pub(crate) why: Option<String>,
     /// The reason alone, if it is one of those for a value that cannot be read.
     unread: Option<Why>,
+    /// Only some of it could be read, so the real number may be higher.
+    partial: bool,
     /// A zero is drawn in `ink-3`.
     pub(crate) zero: bool,
 }
@@ -115,17 +117,24 @@ impl Cell {
             text,
             why: None,
             unread: None,
+            partial: false,
             zero,
+        }
+    }
+
+    /// "4.1+": a number of which only some could be read.
+    pub(crate) fn at_least(number: &str) -> Self {
+        Self {
+            partial: true,
+            ..Self::value(format!("{number}+"), false)
         }
     }
 
     /// A dash that explains itself in a sentence.
     pub(crate) fn missing(why: String) -> Self {
         Self {
-            text: MISSING.to_owned(),
             why: Some(why),
-            unread: None,
-            zero: false,
+            ..Self::value(MISSING.to_owned(), false)
         }
     }
 
@@ -144,12 +153,14 @@ impl Cell {
         texts: &Texts,
         aloud: impl FnOnce(&str) -> String,
     ) -> String {
-        match (self.unread, &self.why, self.text.strip_suffix('+')) {
-            (Some(why), _, _) => spoken::unread(texts, column, why),
-            (None, Some(words), _) => words.clone(),
-            // Only some of it could be read.
-            (None, None, Some(number)) => spoken::at_least(texts, aloud(number)),
-            (None, None, None) => aloud(&self.text),
+        match (self.unread, &self.why) {
+            (Some(why), _) => spoken::unread(texts, column, why),
+            (None, Some(words)) => words.clone(),
+            // The plus is only for the eye. A name can end in one too, such as "Notepad++".
+            (None, None) if self.partial => {
+                spoken::at_least(texts, aloud(self.text.trim_end_matches('+')))
+            }
+            (None, None) => aloud(&self.text),
         }
     }
 }
@@ -337,11 +348,13 @@ pub(crate) fn table(
         )
         .unwrap_or_default();
     let memory: u64 = procs.rows.iter().map(|row| row.ws_private).sum();
-    let cpu: f32 = procs
+    // A total of nothing that could be read is a dash, not a 0. Its cells say why.
+    let cpu = procs
         .rows
         .iter()
         .filter_map(|row| row.cpu.value().map(|share| share.get()))
-        .sum();
+        .reduce(|sum, share| sum + share)
+        .map_or_else(|| MISSING.to_owned(), |sum| units.share(sum.min(1.)));
     let heads = Sort::COLUMNS
         .iter()
         .map(|(sort, _)| Head {
@@ -349,7 +362,7 @@ pub(crate) fn table(
             label: text(texts, sort.label()),
             heard: text(texts, sort.heard()),
             total: match sort {
-                Sort::Cpu => Some(units.share(cpu.min(1.))),
+                Sort::Cpu => Some(cpu.clone()),
                 Sort::Memory => Some(units.bytes(memory)),
                 _ => None,
             },
@@ -404,6 +417,17 @@ pub(crate) fn table(
         rows,
         none,
     })
+}
+
+/// "4 of 312": how many rows this filter keeps.
+pub(crate) fn hits(snapshot: Option<&Snapshot>, filter: &str, texts: &Texts) -> Option<String> {
+    let rows = &snapshot?.procs.data.value()?.rows;
+    let hits = rows.iter().filter(|row| matches(row, filter)).count();
+    let count = |many: usize| Value::Number(many as f64);
+    texts.text(
+        "processes-hits",
+        &[("hits", count(hits)), ("total", count(rows.len()))],
+    )
 }
 
 /// The processes from this row on, for the demand: only they get the user read.

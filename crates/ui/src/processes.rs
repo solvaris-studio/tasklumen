@@ -262,7 +262,20 @@ pub(crate) struct Head {
     pub(crate) measure: Measure,
     pub(crate) name: String,
     pub(crate) total: String,
+    /// Why the total is a dash.
+    pub(crate) why: Option<Why>,
     pub(crate) sorted: bool,
+}
+
+impl Head {
+    /// The total for a screen reader. Those of Processor and Memory are readings of their own, so
+    /// one can be a dash over cells that all have values. Then the head itself says why.
+    pub(crate) fn total_said(&self, texts: &Texts) -> String {
+        match self.why {
+            Some(why) => spoken::unread(texts, &self.name, why),
+            None => spoken::aloud(texts, &self.total),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -448,31 +461,28 @@ pub(crate) fn table(snapshot: Option<&Snapshot>, view: &View, texts: &Texts) -> 
     let heads = measures
         .iter()
         .map(|measure| {
-            let total: Option<f32> = match measure {
-                Measure::Processor => snapshot
-                    .cpu
-                    .data
-                    .value()
-                    .and_then(|cpu| cpu.total.value().map(|total| total.get())),
+            let total: Sig<f32> = match measure {
+                Measure::Processor => snapshot.cpu.read(|cpu| cpu.total.map(|total| total.get())),
                 Measure::Memory => snapshot
                     .mem
-                    .data
-                    .value()
-                    .map(|mem| mem.total.saturating_sub(mem.available) as f32),
-                _ => {
-                    let values: Vec<f32> = apps
-                        .iter()
-                        .filter_map(|group| measure.of_group(group).0.value().copied())
-                        .collect();
-                    (!values.is_empty()).then(|| values.iter().sum())
-                }
+                    .read(|mem| Sig::Value(mem.total.saturating_sub(mem.available) as f32)),
+                _ => apps
+                    .iter()
+                    .map(|group| measure.of_group(group).0)
+                    .reduce(|sum, one| match (sum, one) {
+                        (Sig::Value(sum), Sig::Value(one)) => Sig::Value(sum + one),
+                        (Sig::Value(some), _) | (_, Sig::Value(some)) => Sig::Value(some),
+                        (missing, _) => missing,
+                    })
+                    .unwrap_or(Sig::Unavailable(Why::NotSampledYet)),
             };
             Head {
                 measure: *measure,
                 name: text(measure.name(), &[]),
-                total: total.map_or(MISSING.to_owned(), |total| {
-                    measure.text(total, texts.units())
+                total: total.value().map_or(MISSING.to_owned(), |total| {
+                    measure.text(*total, texts.units())
                 }),
+                why: total.why(),
                 sorted: view.sort == Some(*measure),
             }
         })

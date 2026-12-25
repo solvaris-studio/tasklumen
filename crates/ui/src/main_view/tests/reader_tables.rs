@@ -6,13 +6,13 @@ use super::{
     run_until, services, sim, startup,
 };
 use crate::{Grant, Page, details::Cell, main_view::MainView, spoken, startup_apps};
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{Entity, ScrollStrategy, TestAppContext, VisualTestContext, px, size};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 use tasklumen_core::{
     history::{MemStore, NoFile},
-    model::{ProbeSource as _, Why},
-    sim::{SimProbe, Story},
+    model::{ProbeSource as _, Sig, SignalId, Speed, Why},
+    sim::{Pc, Scenario, SimProbe, Story, pc},
 };
 use tasklumen_i18n::Texts;
 
@@ -74,15 +74,20 @@ fn rows(nodes: &[Value]) -> Vec<Value> {
     rows
 }
 
-/// What the reader follows: the node of the keyboard, or the row that this one points to.
-fn followed(cx: &mut VisualTestContext) -> Value {
+/// What the reader follows: the node of the keyboard, or the row that this one points to. With its
+/// id: when that is another one, the reader says the node anew.
+fn followed_node(cx: &mut VisualTestContext) -> (String, Value) {
     let json = cx.update(|window, _| window.debug_a11y_tree_json());
     let tree: Value = serde_json::from_str(&json.expect("a tree for the reader")).unwrap();
     let id = tree["active_descendant_focus"]
         .as_str()
         .or(tree["gpui_focus"].as_str())
         .expect("the reader follows something");
-    tree["nodes"][id]["aria"].clone()
+    (id.to_owned(), tree["nodes"][id]["aria"].clone())
+}
+
+fn followed(cx: &mut VisualTestContext) -> Value {
+    followed_node(cx).1
 }
 
 /// The grid says how many rows and columns there are, and every row where it stands.
@@ -225,6 +230,97 @@ fn the_selected_row_changes_its_words_at_most_every_five_seconds(cx: &mut TestAp
     // Another row says its words at once.
     press("down", cx);
     assert_ne!(words(&followed(cx), "description"), last);
+}
+
+#[gpui_kit::test]
+fn the_reader_stays_on_the_selected_row_when_it_moves(cx: &mut TestAppContext) {
+    let (source, view, cx) = reader(Page::Details, Story::MemoryPressure, cx);
+    // Every row is drawn, wherever the selected one goes.
+    cx.simulate_resize(size(px(1120.), px(12_000.)));
+    for page in [Page::Details, Page::Processes, Page::Users] {
+        turn(page, &view, cx);
+        // Who is signed in is read only while the page is open.
+        run_until(&source, 46);
+        press("down", cx);
+        let (node, row) = followed_node(cx);
+        assert_eq!(row["role"], "Row", "{page:?}: {row}");
+        view.update(cx, |view, cx| {
+            match page {
+                Page::Details => view.details.sort = crate::details::Sort::Name,
+                Page::Processes => view.table.sort = None,
+                // The apps above the row go.
+                _ => view.users.open.clear(),
+            }
+            cx.notify();
+        });
+        draw(cx);
+        let (same, moved) = followed_node(cx);
+        assert_eq!(moved["label"], row["label"], "{page:?}");
+        assert_ne!(moved["row_index"], row["row_index"], "{page:?}: {row}");
+        assert_eq!(same, node, "{page:?}: another node for the same row");
+    }
+}
+
+#[gpui_kit::test]
+fn a_table_says_its_name_while_the_selected_row_is_out_of_sight(cx: &mut TestAppContext) {
+    let (_, view, cx) = reader(Page::Details, Story::MemoryPressure, cx);
+    cx.simulate_resize(size(px(1120.), px(500.)));
+    for (page, name) in [(Page::Details, "Details"), (Page::Processes, "Processes")] {
+        turn(page, &view, cx);
+        press("end", cx);
+        draw(cx);
+        assert_eq!(followed(cx)["role"], "Row", "{name}");
+        view.update(cx, |view, cx| {
+            for list in [&view.details_scroll, &view.scroll] {
+                list.scroll_to_item(0, ScrollStrategy::Top);
+            }
+            cx.notify();
+        });
+        draw(cx);
+        let table = followed(cx);
+        assert_eq!(
+            (&table["role"], &table["label"]),
+            (&"Group".into(), &name.into())
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn the_head_has_the_number_of_the_search_at_once_also_while_paused(cx: &mut TestAppContext) {
+    let (_, view, cx) = reader(Page::Processes, Story::CpuHog, cx);
+    for speed in [Speed::Normal, Speed::Paused] {
+        view.update(cx, |view, cx| view.choose_speed(speed, cx));
+        for letters in ["l", "lantern"] {
+            view.update(cx, |view, cx| view.filter(letters.into(), cx));
+            draw(cx);
+            let count = view.read_with(cx, |view, _| view.hits(view.latest().as_deref()));
+            let head = named(&nodes(cx), "ColumnHeader", "Name");
+            assert_eq!(head["description"].as_str(), count.as_deref(), "{letters}");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_total_that_cannot_be_read_says_why_in_its_head(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    // Every app still says its memory, so no cell has the reason.
+    let blind = Scenario::on(Pc::laptop(), "the memory of the PC cannot be read")
+        .always(pc().hides(SignalId::MemTotal));
+    let source = Arc::new(SimProbe::play(blind, 7, 1_766_000_000));
+    run_until(&source, 40);
+    let (view, cx, _) = open(source, cx);
+    in_front(cx);
+    turn(Page::Processes, &view, cx);
+    let nodes = nodes(cx);
+    let head = named(&nodes, "ColumnHeader", "Memory");
+    let words = words(&head, "description");
+    assert!(words.contains(", Memory cannot be read, "), "{head}");
+    let cells = labels(&nodes, "Cell");
+    assert!(
+        cells.iter().any(|cell| cell.ends_with(" gigabytes")),
+        "{cells:?}"
+    );
 }
 
 #[gpui_kit::test]
@@ -396,6 +492,49 @@ fn startup_apps_are_switches_with_their_state(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn startup_apps_says_its_name_when_the_selected_entry_is_gone(cx: &mut TestAppContext) {
+    let (_, view, cx) = startup::startup(cx);
+    in_front(cx);
+    view.update(cx, |view, cx| {
+        view.startup.selected = Some("removed since".into());
+        cx.notify();
+    });
+    draw(cx);
+    let table = followed(cx);
+    assert_eq!(
+        (&table["role"], &table["label"]),
+        (&"Group".into(), &"Startup apps".into())
+    );
+}
+
+#[gpui_kit::test]
+fn a_paused_window_says_at_once_what_a_later_answer_brings(cx: &mut TestAppContext) {
+    let (_, view, cx) = startup::startup(cx);
+    in_front(cx);
+    press("down", cx);
+    let before = followed(cx);
+    assert!(words(&before, "description").contains("Publisher "));
+    view.update(cx, |view, cx| {
+        view.choose_speed(Speed::Paused, cx);
+        let Some(Ok(items)) = &mut view.startup.items else {
+            panic!("a list");
+        };
+        for item in items {
+            item.publisher = Sig::Value("Notepad++".into());
+        }
+        cx.notify();
+    });
+    draw(cx);
+    // The plus is a part of the name. It does not say that something could not be read.
+    let row = followed(cx);
+    assert_eq!(row["label"], before["label"]);
+    let words = words(&row, "description");
+    assert!(words.contains("Publisher Notepad++, "), "{row}");
+    let cells = nodes(cx);
+    assert!(labels(&cells, "Cell").contains(&"Notepad++"));
+}
+
+#[gpui_kit::test]
 fn a_switch_of_every_user_says_that_windows_will_ask(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::init);
@@ -468,7 +607,8 @@ fn a_dash_says_what_cannot_be_read_and_why() {
     let none = Cell::missing("There is no PID.".into());
     assert_eq!(said(none), "There is no PID.");
     // A part of it could not be read.
-    let part = Cell::value("3 MB+".into(), false);
+    let part = Cell::at_least("3 MB");
+    assert_eq!(part.text, "3 MB+");
     assert_eq!(said(part), "At least 3 megabytes");
 }
 
@@ -526,6 +666,10 @@ fn the_search_field_never_keeps_an_old_number(cx: &mut TestAppContext) {
         format!("{} of {}", table.rows.len(), procs.rows.len())
     });
     assert_eq!(field(cx), format!("Search processes, {hits}"));
+    // Processes finds others with this letter, and the number on the screen is that of the ear.
+    assert_ne!(field(cx), one);
+    let drawn = format!("search-hits-{hits}").leak();
+    assert!(cx.debug_bounds(drawn).is_some(), "{hits} is not drawn");
 
     // Other parts of the window empty the search without the field.
     view.update(cx, |view, cx| view.filter(String::new(), cx));

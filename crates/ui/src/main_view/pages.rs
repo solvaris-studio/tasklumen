@@ -426,7 +426,8 @@ impl MainView {
             .children(table.heads.iter().map(|head| {
                 let measure = head.measure;
                 let sorted = head.sorted.then_some("a11y-sorted");
-                let words = self.head_words(&ear, &head.name, Some(&head.total), sorted);
+                let total = ear.say(|texts| head.total_said(texts));
+                let words = self.head_words(&ear, &head.name, Some(&total), sorted);
                 // The sorted column writes its total where its numbers stand, on its band.
                 let column = v_flex()
                     .id(head.name.clone())
@@ -499,7 +500,6 @@ impl MainView {
             let parts = row.detail_said(&self.texts).into_iter().chain(values);
             self.row_words(&ear, format!("{:?}", row.id), parts)
         });
-        let has_chosen = chosen.is_some();
         let rows = uniform_list("processes", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -605,8 +605,13 @@ impl MainView {
                             })
                             .filter(|words| !words.is_empty()),
                     };
+                    // A section has only its name.
+                    let what = match row.id {
+                        Some(id) => grid::row_id(id),
+                        None => grid::row_id(&row.name),
+                    };
                     h_flex()
-                        .id(at)
+                        .id(what)
                         .a11y_line(heard[at].clone(), line)
                         .w_full()
                         .h(px(ROW))
@@ -696,7 +701,7 @@ impl MainView {
         let question = self.question(palette, cx);
         v_flex()
             .id("rows")
-            .a11y_rows(page, has_chosen)
+            .a11y_rows(page)
             .relative()
             .size_full()
             .items_s()
