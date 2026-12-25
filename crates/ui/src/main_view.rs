@@ -47,6 +47,8 @@ pub struct Started {
     pub replacement: Arc<dyn crate::ReplacementControl>,
     /// Whether Tasklumen asks for a new version, and what it found.
     pub updates: Arc<dyn crate::UpdatesControl>,
+    /// What happens after a crash, and the report about the last one.
+    pub crash_reports: Arc<dyn crate::CrashReportsControl>,
 }
 
 /// Why the start is settled.
@@ -129,6 +131,10 @@ pub struct MainView {
     /// Whether Tasklumen asks for a new version. Only Settings shows it.
     updates: Arc<dyn crate::UpdatesControl>,
     _updates: Task<()>,
+    /// What happens after a crash, and whether its question is open.
+    crash_reports: Arc<dyn crate::CrashReportsControl>,
+    crash_ask: bool,
+    _crash_reports: Task<()>,
     /// The numbers stand still until the user goes on or the window closes.
     paused: bool,
     /// The speed that the source was told.
@@ -270,6 +276,14 @@ impl MainView {
                 }
             }
         });
+        let crashes = started.crash_reports.subscribe();
+        let crash_news = cx.spawn_in(window, async move |this, cx| {
+            while crashes.recv().await.is_ok() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
         let changes = started.admin.subscribe();
         let admin_now = started.admin.now();
         let lacks = admin_now.missing;
@@ -362,6 +376,9 @@ impl MainView {
             _replacement: replacement_news,
             updates: started.updates,
             _updates: updates_news,
+            crash_reports: started.crash_reports,
+            crash_ask: false,
+            _crash_reports: crash_news,
             paused: false,
             told_speed: None,
             held: None,
@@ -427,6 +444,7 @@ impl Render for MainView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.keep_menu(window, cx);
         self.keep_evidence();
+        self.keep_crash_question(window, cx);
         // The window opened with this page.
         if self.page == Page::Ports && self.find_field.is_none() {
             self.enter_find(window, cx);
@@ -557,6 +575,7 @@ impl Render for MainView {
                                     .then(|| stops::frame(&self.table_focus, &palette)),
                             ),
                     )
+                    .children(self.crash_question(&palette, cx))
                     .children(self.stay_question(&palette, cx))
                     .children(self.admin_question(&palette, cx)),
             )
@@ -668,6 +687,7 @@ fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
 
 mod admin;
 mod app_history;
+mod crash_reports;
 mod details;
 mod evidence;
 mod find;

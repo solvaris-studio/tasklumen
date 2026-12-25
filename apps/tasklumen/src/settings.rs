@@ -22,7 +22,9 @@ use tasklumen_core::{
     model::{AppKey, Speed},
 };
 use tasklumen_ipc::names::file;
-use tasklumen_ui::{Assistants as Allowed, AssistantsControl, SpeedControl, WidgetSize};
+use tasklumen_ui::{
+    Assistants as Allowed, AssistantsControl, CrashChoice, SpeedControl, WidgetSize,
+};
 
 /// In the folder of the files of the user.
 const FILE: &str = file::SETTINGS;
@@ -38,6 +40,7 @@ pub(crate) struct Settings {
     pub(crate) widget: Widget,
     assistants: Assistants,
     pub(crate) updates: Updates,
+    pub(crate) crash_reports: Crashes,
     /// What a newer version wrote.
     #[serde(flatten)]
     others: Map<String, Value>,
@@ -156,6 +159,38 @@ impl Updates {
 
     pub(crate) fn set_checked(&mut self, at: i64) {
         self.checked = Some(Value::from(at));
+    }
+}
+
+/// What happens after a crash. Like the speed, a word that is not known loses only itself, and means
+/// that nothing is sent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Crashes {
+    /// One of [`CRASH_CHOICES`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    send: Option<Value>,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+/// The choices as the file names them.
+const CRASH_CHOICES: [(CrashChoice, &str); 3] = [
+    (CrashChoice::Never, "never"),
+    (CrashChoice::Ask, "ask"),
+    (CrashChoice::Always, "always"),
+];
+
+impl Crashes {
+    pub(crate) fn choice(&self) -> CrashChoice {
+        let word = self.send.as_ref().and_then(Value::as_str);
+        let known = CRASH_CHOICES.iter().find(|(_, name)| Some(*name) == word);
+        known.map_or(CrashChoice::Never, |(choice, _)| *choice)
+    }
+
+    pub(crate) fn choose(&mut self, choice: CrashChoice) {
+        let known = CRASH_CHOICES.iter().find(|(known, _)| *known == choice);
+        self.send = known.map(|(_, name)| Value::from(*name));
     }
 }
 
@@ -621,6 +656,30 @@ mod tests {
         updates.set_checked(5);
         let saved = serde_json::to_value(&updates).unwrap();
         assert_eq!(saved, serde_json::json!({ "check": false, "checked": 5 }));
+    }
+
+    #[test]
+    fn a_crash_is_reported_only_if_the_file_says_so_in_a_known_word() {
+        let none = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(none["crash_reports"], serde_json::json!({}));
+        for unknown in [
+            "{}",
+            r#"{ "crash_reports": {} }"#,
+            r#"{ "crash_reports": { "send": "Always" } }"#,
+            r#"{ "crash_reports": { "send": true } }"#,
+            r#"{ "crash_reports": { "send": "with everything" }, "history": { "keep_days": 7 } }"#,
+        ] {
+            let settings = parse(unknown);
+            assert_eq!(settings.crash_reports.choice(), CrashChoice::Never);
+        }
+        for (choice, name) in CRASH_CHOICES {
+            let mut settings = parse(r#"{ "crash_reports": { "later": 1 } }"#);
+            settings.crash_reports.choose(choice);
+            let saved = serde_json::to_value(&settings).unwrap();
+            let expected = serde_json::json!({ "send": name, "later": 1 });
+            assert_eq!(saved["crash_reports"], expected);
+            assert_eq!(parse(&saved.to_string()).crash_reports.choice(), choice);
+        }
     }
 
     #[test]
