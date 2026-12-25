@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     #[ignore = "changes the PC"]
-    fn an_administrator_can_read_what_happened() {
+    fn machine_an_administrator_can_read_what_happened() {
         testing::only_on_a_disposable_machine();
         let machine = Hive::machine();
         let file = Value {
