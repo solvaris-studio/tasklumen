@@ -1,0 +1,9 @@
+# This folder is a project of its own, whatever lies in the folders above it.
+packages: ["."]
+# None of the packages needs a script of its own to work.
+allowBuilds:
+  esbuild: false
+  sharp: false
+  workerd: false
+# A package has to be out for a week, as in .github/dependabot.yml.
+minimumReleaseAge: 10080

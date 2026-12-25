@@ -10,6 +10,10 @@ All notable changes are listed here. The format follows
 
 - When the display language of Windows is German, Tasklumen speaks German and writes numbers as German does:
   4,1 GB and 25 %. The German was written with the help of AI, so corrections in an issue are welcome.
+- Settings has a group for crash reports: never, ask each time, or always, and "never" until you change it. A
+  report holds the version, the version of Windows and the place in the code, no names, and the question shows
+  it as it would be sent. This version does not have an address for reports yet, so it writes, asks and sends
+  nothing about a crash, and Settings says so.
 - Tasklumen also speaks Spanish, French, Portuguese (of Brazil) and Russian, as Windows does, each with its
   own numbers: a decimal comma, and in French and Russian a space before "%". These were also written with
   the help of AI, and corrections are welcome.

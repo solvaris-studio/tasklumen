@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tasklumen-crash-reports",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "preview_urls": false,
+  "send_metrics": false,
+  "dev": { "ip": "127.0.0.1" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tasklumen-crash-reports",
+      // README.md says where the real one comes from.
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  // Reports in a minute, for each location of Cloudflare.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  // Deletes what is older than 90 days, shortly after midnight in UTC.
+  "triggers": { "crons": ["5 0 * * *"] },
+  // Off on purpose. The log of a Worker holds the headers of every request, and with them the
+  // address of the sender. PRIVACY.md promises that nobody keeps it.
+  "observability": {
+    "enabled": false,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

@@ -17,8 +17,9 @@ does the same: the recording is in the memory of the window, and reaches the dis
 let AI assistants ask Tasklumen, which is off until you turn it on in Settings, `tl mcp` answers an assistant
 on this PC that you connected yourself: with what `tl why` and `tl ps` say, so also with the names of your apps
 and processes, and after a second switch with the history. Version 0.1.0-beta.1 stored nothing but what setup installs. Settings has the switch for the update check:
-until a version has the keys to check a new one with, it asks nobody, whatever the switch says. The settings
-for crash reports come in a later version.
+until a version has the keys to check a new one with, it asks nobody, whatever the switch says. It also has
+the choice for crash reports, which is "Never" until you change it: until a version knows an address to send
+them to, the app writes, asks and sends nothing about a crash, whatever you choose.
 
 These rules apply to every release:
 
@@ -42,6 +43,15 @@ These rules apply to every release:
   setup checks it again before it installs it, or in a copy for one user or a portable copy the app itself. The app
   deletes it once it is not newer than the version you have.
 - **Crash reports** are sent only after you agree, each time or always. They contain the version, the
-  version of Windows and the place in the code, and no names of processes, files or users.
+  version of Windows and the place in the code, and no names of processes, files or users. The version says
+  whether it is the one for x64 or ARM64, and the place is a line in the source code of the app, or a
+  distance in a program file of Tasklumen or of Windows. When Tasklumen crashes, it writes the report
+  into the file `crash.json` next to the settings, and nothing else about the crash. The next start asks you
+  and shows the report as it would be sent, sends it, or deletes it, as you chose. If it crashes before it has
+  read the settings, it writes the file in any case, and with "Never" the next start deletes it.
+  The reports go to Solvaris, the publisher of Tasklumen, on a server at Cloudflare. The server counts them for
+  each version and place, and deletes them after 90 days; the backups that Cloudflare makes of the
+  database last up to 30 days longer. It does not read, store or log your IP address. Cloudflare sees that
+  address, as with any connection.
 
 If a release ever needs something else, this file changes first and the changelog says so.

@@ -157,6 +157,33 @@ jobs:
           persist-credentials: false
       - run: bash vendor/check.sh
 
+  # The server for crash reports. Its tests need no account: the runtime and the database of
+  # Cloudflare run on the machine of this job.
+  worker:
+    name: Server for crash reports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      # It takes the pnpm that package.json names, and checks its hash.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm check
+      - run: pnpm test
+
   # Not the ready-made action: it builds a container from Docker Hub in every run, and Docker Hub
   # sometimes turns the machines of GitHub away.
   dependencies:
@@ -236,7 +263,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [format, portable, check, app, lifecycle, vendor, dependencies, secrets, workflows]
+    needs: [format, portable, check, app, lifecycle, vendor, worker, dependencies, secrets, workflows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
