@@ -95,23 +95,13 @@ fn short(path: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::win::testing::Elsewhere;
+    use crate::win::testing::{Elsewhere, junction};
     use std::fs;
-    use std::process::Command;
 
     /// `C:\...` and not a short name in it, as Windows names the place of a program.
     fn real(folder: &Path) -> PathBuf {
         let real = fs::canonicalize(folder).unwrap();
         real.to_str().unwrap().strip_prefix(r"\\?\").unwrap().into()
-    }
-
-    fn junction(link: &Path, target: &Path) {
-        let made = Command::new("cmd.exe")
-            .args(["/d", "/c", "mklink", "/J"])
-            .args([link, target])
-            .output()
-            .unwrap();
-        assert!(made.status.success());
     }
 
     #[test]

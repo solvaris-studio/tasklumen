@@ -5,7 +5,10 @@
 //! delete it, and the log has to stay until nobody reads the old state any more. So whoever asks
 //! gets the answer only when it is really gone.
 
-use super::{FileState, Gate, expiry, recovery, writer::Writer};
+use super::{
+    FileState, Gate, expiry, recovery,
+    writer::{Wanted, Writer},
+};
 use crate::{
     StoreError,
     links::Links,
@@ -41,7 +44,7 @@ pub(super) struct Waiting {
     what: Erase,
     /// The damaged files that were set aside have to go too. What the user does not want can be in
     /// them, and nobody can delete only a part of such a file.
-    has_bad_files: bool,
+    takes_bad_files: bool,
     answer: Option<Sender<()>>,
     was_tried: bool,
 }
@@ -69,13 +72,16 @@ impl Writer {
         let is_possible = |one: &Waiting| match one.what {
             Erase::All => self.wanted.is_some(),
             Erase::Off(_) => one.answer.is_some(),
-            _ => {
-                let has_bad_files = one.has_bad_files && self.wanted.is_some();
-                (self.file.is_some() || has_bad_files) && one.answer.is_some()
-            }
+            _ => (self.file.is_some() || self.are_bad_left(one)) && one.answer.is_some(),
         };
         let is_urgent = self.waiting.iter().any(is_possible);
         is_urgent.then_some(Duration::from_secs(1))
+    }
+
+    /// Whether damaged files are there that have to go too. Before the app has said which file
+    /// there is, nobody knows of any.
+    pub(super) fn are_bad_left(&self, one: &Waiting) -> bool {
+        one.takes_bad_files && self.has_bad_files && self.wanted.is_some()
     }
 
     /// Whether the file has to be deleted before it can be used again.
@@ -96,7 +102,7 @@ impl Writer {
     pub(super) fn erase(&mut self, what: Erase, answer: Sender<()>) {
         self.waiting.push(Waiting {
             // The other two always delete them.
-            has_bad_files: matches!(what, Erase::Unwanted | Erase::Time(_)),
+            takes_bad_files: matches!(what, Erase::Unwanted | Erase::Time(_)),
             what,
             answer: Some(answer),
             was_tried: false,
@@ -105,10 +111,10 @@ impl Writer {
     }
 
     /// For what nobody waits. It is done with the next tick.
-    pub(super) fn erase_later(&mut self, what: Erase, has_bad_files: bool) {
+    pub(super) fn erase_later(&mut self, what: Erase, takes_bad_files: bool) {
         self.waiting.push(Waiting {
             what,
-            has_bad_files,
+            takes_bad_files,
             answer: None,
             was_tried: true,
         });
@@ -136,14 +142,15 @@ impl Writer {
         } else {
             self.limits.patience
         };
-        if one.has_bad_files
+        if self.are_bad_left(one)
             && let Some(wanted) = &self.wanted
         {
             let delete = || recovery::delete_bad_files(&wanted.path);
-            one.has_bad_files = platform::patiently(patience, delete).is_err();
+            self.has_bad_files = platform::patiently(patience, delete).is_err();
         }
-        // Before the app has said which file there is, nobody knows of any.
-        let are_bad_gone = !one.has_bad_files || self.wanted.is_none();
+        let are_bad_gone = !self.are_bad_left(one);
+        // Nothing can be left in a file that does not exist.
+        let is_missing = |wanted: &Wanted| platform::is_missing(&wanted.path);
         match &one.what {
             Erase::All => return Ok(self.begin_anew(patience)),
             Erase::Off(path) => {
@@ -157,9 +164,13 @@ impl Writer {
             // It is done when the file is opened. One that does not work is not opened, and
             // everything is still in it.
             Erase::Unwanted if self.file.is_none() => {
-                return Ok(are_bad_gone && (self.is_closed || self.wanted.is_none()));
+                let is_done = self.is_closed || self.wanted.as_ref().is_none_or(is_missing);
+                return Ok(are_bad_gone && is_done);
             }
-            _ if self.file.is_none() => return Ok(are_bad_gone && self.is_off),
+            _ if self.file.is_none() => {
+                let is_done = self.is_off || self.wanted.as_ref().is_some_and(is_missing);
+                return Ok(are_bad_gone && is_done);
+            }
             Erase::Unwanted => self.erase_unwanted()?,
             Erase::Time(range) => self.erase_time(*range)?,
             Erase::OldState => {}

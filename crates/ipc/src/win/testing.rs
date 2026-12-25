@@ -97,6 +97,16 @@ pub fn child(test: &str) -> Option<ExitStatus> {
     Some(end.status)
 }
 
+/// Whoever goes to `link` comes to the folder `target`.
+pub fn junction(link: &Path, target: &Path) {
+    let made = Command::new("cmd.exe")
+        .args(["/d", "/c", "mklink", "/J"])
+        .args([link, target])
+        .output()
+        .unwrap();
+    assert!(made.status.success());
+}
+
 /// `HKEY_CURRENT_USER\Software\TasklumenTest-<random>`, real and empty. It goes with this value.
 pub struct TestHive {
     hive: Hive,

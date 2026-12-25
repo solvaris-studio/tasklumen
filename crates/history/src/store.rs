@@ -243,11 +243,12 @@ impl SqliteStore {
 
     /// Replaces the list of the apps that are recorded only in the sum of all others, also for the
     /// time that is already over. `false`: the names are not gone from the file in this time, but
-    /// the thread goes on trying.
+    /// the thread goes on trying. If no app is new in the list, there is nothing to delete.
     pub fn leave_out(&self, apps: BTreeSet<AppKey>, at_most: Duration) -> bool {
         self.0.shared.memory.leave_out(apps.clone());
-        self.0.shared.wishes.lock().left_out = apps;
-        self.0.orders.get().is_none() || self.erase(Erase::Unwanted, at_most)
+        let before = std::mem::replace(&mut self.0.shared.wishes.lock().left_out, apps.clone());
+        let is_shorter = apps.is_subset(&before);
+        is_shorter || self.0.orders.get().is_none() || self.erase(Erase::Unwanted, at_most)
     }
 
     /// Deletes everything that touches this time. What has no finer parts is deleted whole, and so

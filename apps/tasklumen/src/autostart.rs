@@ -1,9 +1,10 @@
 //! Whether Windows starts the icon in the tray when the user signs in (`contracts.md` 12.6): one value
 //! in the Run key of the user, which is there only if the user turned it on in Settings.
 
+use crate::replacement::is_installed_copy;
 use std::{path::Path, sync::OnceLock};
 use tasklumen_ipc::{
-    names::{PRODUCT, arg, file, registry},
+    names::{PRODUCT, arg, registry},
     win::{
         error::Result,
         install::Install,
@@ -23,6 +24,7 @@ fn real() -> Option<(&'static str, Hive)> {
     let ours = COMMAND.get_or_init(|| {
         let program = std::env::current_exe().ok()?;
         let install = Install::of_this_pc().ok();
+        let install = install.filter(|_| is_installed_copy());
         Some(command(&program, install.as_ref()))
     });
     Some((ours.as_deref()?, Hive::current_user()))
@@ -49,10 +51,9 @@ pub(crate) fn set(on: bool) -> bool {
 }
 
 /// The installed copy starts through the launcher, whose path stays the same after an update.
+/// `install` is there only if this program belongs to it.
 fn command(program: &Path, install: Option<&Install>) -> String {
-    let launcher = install
-        .filter(|install| install.version_of(program, &[file::APP]).is_some())
-        .map(Install::launcher);
+    let launcher = install.map(Install::launcher);
     let program = launcher.as_deref().unwrap_or(program);
     format!("\"{}\" {}", program.display(), arg::TRAY)
 }
@@ -88,8 +89,7 @@ fn turn_off(user: &impl Registry, command: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-    use tasklumen_ipc::{version::AppVersion, win::testing::FakeRegistry};
+    use tasklumen_ipc::win::testing::FakeRegistry;
 
     const OURS: &str = r#""D:\Tools\tasklumen.exe" --tray"#;
 
@@ -131,16 +131,11 @@ mod tests {
 
     #[test]
     fn the_installed_copy_starts_through_the_launcher() {
-        let folder = tempfile::tempdir().unwrap();
-        let install = Install::at(folder.path().into());
-        let version = install.version_folder(&AppVersion::new("0.1.0").unwrap());
-        fs::create_dir(&version).unwrap();
-        let app = version.join(file::APP);
-        fs::write(&app, "").unwrap();
+        let install = Install::at(r"C:\Program Files\Tasklumen".into());
+        let app = Path::new(r"C:\Program Files\Tasklumen\app-0.1.0\tasklumen.exe");
         let expected = format!("\"{}\" --tray", install.launcher().display());
-        assert_eq!(command(&app, Some(&install)), expected);
+        assert_eq!(command(app, Some(&install)), expected);
         let portable = Path::new(r"D:\Tools\tasklumen.exe");
-        assert_eq!(command(portable, Some(&install)), OURS);
         assert_eq!(command(portable, None), OURS);
     }
 }

@@ -4,6 +4,7 @@ use super::error::Result;
 use super::file::{is_plain, open_to_look};
 use super::folders;
 use super::place::leads_to;
+use super::process::Process;
 use super::registry::Registry;
 use crate::names::{PRODUCT, file, registry};
 use crate::version::AppVersion;
@@ -55,7 +56,8 @@ impl Install {
     /// The version to which this program belongs: it is one of `names`, directly in the folder of
     /// a version. `None` also if that cannot be found out.
     ///
-    /// Whoever started the program has chosen the path, so it is opened only if it leads there.
+    /// Whoever started the program has chosen the path, so it is opened only if it leads there. It
+    /// has to be the one that Windows names for a running program, [`Process::image`].
     ///
     /// This says which file it is. It does not say that the code inside the running program is
     /// ours: another program of the same user can change that.
@@ -66,6 +68,13 @@ impl Install {
         // The path has only told us where to look.
         let ours = self.version_folder(&version).join(name);
         leads_to(image, &ours).then_some(version)
+    }
+
+    /// The same for the program that asks. [`std::env::current_exe`] does not tell its real place:
+    /// it names the junction through which somebody has started it.
+    pub fn version_of_this_program(&self, names: &[&str]) -> Option<AppVersion> {
+        let image = Process::current().and_then(|this| this.image()).ok()?;
+        self.version_of(&image, names)
     }
 }
 
