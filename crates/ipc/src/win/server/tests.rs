@@ -4,10 +4,13 @@ use crate::bounded::Text;
 use crate::frame::{Frame, FrameError, Side, encode};
 use crate::msg::{ProcDetails, Reply, Request};
 use crate::names::pipe;
+use crate::version::AppVersion;
 use crate::win::client::open;
+use crate::win::install::Install;
 use crate::win::random;
 use crate::win::sd::instance_pipe;
 use crate::win::wait::wait_any;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::result::Result;
 use std::time::Duration;
@@ -181,7 +184,8 @@ fn a_client_is_ours_by_the_place_that_windows_names() {
             .spawn()
             .unwrap();
         let process = Process::open(child.id(), PROCESS_ACCESS_RIGHTS(0)).unwrap();
-        let version = version_of_client(&Install::at(place(install)), &process, &["tl.exe"]);
+        let image = process.image().unwrap();
+        let version = Install::at(place(install)).version_of(&image, &["tl.exe"]);
         child.kill().unwrap();
         child.wait().unwrap();
         version
