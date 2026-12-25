@@ -95,15 +95,19 @@ pub(crate) fn own_idle() -> Result<Duration, Why> {
     unsafe { GetLastInputInfo(&mut last) }.or_why()?;
     // SAFETY: the function has no conditions.
     let now = unsafe { GetTickCount() };
-    Ok(between(last.dwTime, now))
+    between(last.dwTime, now)
 }
 
-/// Both begin again at zero after 49 days. A program that types for the user can say when it did
-/// so, and that can be later than now: then it was just now. After 24 days without any input nobody
-/// can tell the two apart, and the answer is zero too.
-fn between(last: u32, now: u32) -> Duration {
-    let passed = now.wrapping_sub(last).cast_signed();
-    Duration::from_millis(u64::try_from(passed).unwrap_or(0))
+/// Both begin again at zero after 49 days, so an older input looks like a later one. A program that
+/// types for the user can say when it did so, and that can be a little later than now: then it was
+/// just now. From 24 days on, nobody can tell the past from the future, and the answer is missing.
+fn between(last: u32, now: u32) -> Result<Duration, Why> {
+    const A_MINUTE_LATER: i32 = -60_000;
+    match now.wrapping_sub(last).cast_signed() {
+        passed @ 0.. => Ok(Duration::from_millis(passed.unsigned_abs().into())),
+        A_MINUTE_LATER..0 => Ok(Duration::ZERO),
+        _ => Err(Why::SourceFailed),
+    }
 }
 
 /// # Safety
@@ -155,13 +159,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_input_from_the_future_was_just_now() {
-        let ms = |last, now| between(last, now).as_millis();
-        assert_eq!(ms(1000, 4000), 3000);
-        assert_eq!(ms(4000, 4000), 0);
-        assert_eq!(ms(4001, 4000), 0);
-        // The clock has begun again since the input.
-        assert_eq!(ms(u32::MAX - 999, 2000), 3000);
-        assert_eq!(ms(5, u32::MAX), 0);
+    fn an_input_from_the_near_future_was_just_now() {
+        let ms = |last, now| between(last, now).map(|idle| idle.as_millis());
+        assert_eq!(ms(1000, 4000), Ok(3000));
+        assert_eq!(ms(4000, 4000), Ok(0));
+        assert_eq!(ms(4001, 4000), Ok(0));
+        assert_eq!(ms(64_000, 4000), Ok(0));
+        // The clock has begun again since the input, or it will before the time of the input.
+        assert_eq!(ms(u32::MAX - 999, 2000), Ok(3000));
+        assert_eq!(ms(5, u32::MAX), Ok(0));
+        // 24 days are a time like any other. After that, it could be in the future as well.
+        let day = 24 * 60 * 60 * 1000;
+        assert_eq!(ms(1000, 1000 + 24 * day), Ok(u128::from(24 * day)));
+        for (last, now) in [
+            (1000, 1000 + 25 * day),
+            (1000, 1000 + 49 * day),
+            (64_001, 4000),
+        ] {
+            assert_eq!(ms(last, now), Err(Why::SourceFailed));
+        }
     }
 }

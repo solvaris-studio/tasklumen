@@ -1,7 +1,7 @@
 //! Decides to which group a process belongs. The first rule that fits counts.
 
 use super::{
-    Group, Known, Member,
+    Group, Known, Member, by_age,
     paths::{below, folder_of, is_inside, name_of, same_name},
 };
 use crate::{
@@ -43,7 +43,9 @@ const LAUNCHERS: [&str; 24] = [
 ];
 
 /// Stores keep the games that they install below their own folder, in one with such a name.
-const LIBRARIES: [&str; 2] = ["steamapps", "games"];
+const LIBRARIES: [&str; 2] = [STEAM, "games"];
+
+const STEAM: &str = "steamapps";
 
 /// The browser inside of other apps. It lies in a folder of its own, but it works only for the app
 /// that started it.
@@ -140,6 +142,9 @@ impl Rules<'_> {
 
     /// The group with this name for the taskbar in which the program has a relative.
     fn app(&self, row: &ProcRow, identity: &Identity, app_id: &Arc<str>) -> Decision {
+        if self.is_before_older_one(row, app_id) {
+            return Decision::Wait;
+        }
         let bond = Bond::AppId(app_id.clone());
         let Some(groups) = self.bonds.get(&bond) else {
             return Decision::Own(Some(bond));
@@ -156,6 +161,22 @@ impl Rules<'_> {
             Decision::Own(None) => Decision::Own(Some(bond)),
             decision => decision,
         }
+    }
+
+    /// Whether an older program whose windows have the same name has no place yet. That one comes
+    /// first, as if everything were known at once. Otherwise the groups would depend on the order
+    /// in which Windows tells about the programs.
+    fn is_before_older_one(&self, row: &ProcRow, app_id: &Arc<str>) -> bool {
+        let Sig::Value((_, windows)) = self.known.windows else {
+            return false;
+        };
+        let mut same = windows
+            .iter()
+            .filter(|(_, top)| top.app_id.as_ref() == Some(app_id));
+        same.any(|(id, _)| {
+            let waits = self.members.get(id).is_some_and(|it| !it.is_settled);
+            waits && by_age(id) < by_age(&row.id)
+        })
     }
 
     /// Whether a process and a member of a group with the same name for the taskbar are one app:
@@ -184,14 +205,15 @@ impl Rules<'_> {
             || self.is_beside(path, of_other, row.parent == Some(other))
     }
 
-    /// Whether two programs lie in folders beside each other that belong to one app: two versions
-    /// of a program, or one that `is_child` of the other.
+    /// Whether two programs lie in different folders of one app: two versions of a program, or one
+    /// that `is_child` of the other. The folder of one of them lies directly in the one of the app.
     fn is_beside(&self, path: &str, other: &str, is_child: bool) -> bool {
-        let app = folder_of(folder_of(path));
+        let is_in_one_app = |program: &str| {
+            let app = folder_of(folder_of(program));
+            !has_games(app) && self.is_part_of(path, app) && self.is_part_of(other, app)
+        };
         (is_child || same_name(name_of(path), name_of(other)))
-            && !is_library(name_of(app))
-            && self.is_part_of(path, app)
-            && self.is_part_of(other, app)
+            && (is_in_one_app(path) || is_in_one_app(other))
     }
 
     fn tree(&self, row: &ProcRow, identity: &Identity) -> Decision {
@@ -276,6 +298,12 @@ impl Rules<'_> {
 
 fn is_library(folder: &str) -> bool {
     LIBRARIES.iter().any(|library| same_name(library, folder))
+}
+
+/// Whether each folder in this one is a game: in `Games`, `Epic Games` and `steamapps\common`.
+fn has_games(folder: &str) -> bool {
+    let last_word = name_of(folder).rsplit(' ').next();
+    last_word.is_some_and(is_library) || same_name(name_of(folder_of(folder)), STEAM)
 }
 
 fn is_launcher(row: &ProcRow) -> bool {

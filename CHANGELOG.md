@@ -38,8 +38,8 @@ All notable changes are listed here. The format follows
   as "16.0" and "GB".
 - A program that gives its windows the name of another app for the taskbar is no longer counted as a part of
   that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
-- A program whose window is called like a part of Windows, such as the taskbar, is an app in the list like any
-  other one.
+- A program is an app in the list also if its window is called like the ones that Windows shows around a Store
+  app or in place of a window that hangs. If it is called like the taskbar, it can be the app in front.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

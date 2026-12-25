@@ -170,8 +170,9 @@ pub(super) fn wait_for_first(handles: &[HANDLE], messages: bool) -> Option<usize
     }
 }
 
-/// Answers some of the messages that are there, but not all: another program can send them faster
-/// than they are answered.
+/// Answers some of the messages that are there, but not all: another program can post them faster
+/// than they are answered. This does not limit those that are sent and not posted. Windows answers
+/// them inside of `PeekMessageW`, as long as there is one, and nothing here can count them.
 fn answer_messages() {
     const AT_ONCE: usize = 64;
     let mut message = MSG::default();

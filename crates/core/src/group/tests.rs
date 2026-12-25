@@ -2,7 +2,7 @@
 
 mod pc;
 
-use super::*;
+use super::{paths::name_of, *};
 use crate::model::{AppKind, Package, ProcClass, Ratio, Section, Title, Why};
 use pc::{Pc, group};
 
@@ -248,33 +248,64 @@ fn a_name_for_the_taskbar_alone_joins_nobody() {
     }
 }
 
-#[test]
-fn versions_and_launchers_are_joined_by_their_name_for_the_taskbar() {
-    let one = |programs: &[(u32, Option<u32>, &str)]| {
+/// Whether programs that show the same name for the taskbar are one app: `(process, its parent, its
+/// path)`. Windows tells about one after the other, and the answer must be the same in any order.
+fn are_one(programs: &[(u32, Option<u32>, &str)]) -> bool {
+    let windows: Vec<_> = programs.iter().map(|it| (it.0, Some("App"))).collect();
+    let mut pc = Pc::new();
+    for (pid, parent, path) in programs {
+        pc.start(*pid, *parent, path);
+    }
+    pc.show(&windows);
+    let groups = pc.groups();
+    // With up to three programs, these are all orders.
+    assert!(programs.len() <= 3);
+    let mut order = programs.to_vec();
+    for turn in 0..2 * programs.len() {
+        order.rotate_left(1);
+        if turn == programs.len() {
+            order.reverse();
+        }
         let mut pc = Pc::new();
         for (pid, parent, path) in programs {
-            pc.start(*pid, *parent, path);
+            pc.start_unknown(*pid, *parent, name_of(path));
         }
-        let windows: Vec<_> = programs.iter().map(|it| (it.0, Some("App"))).collect();
         pc.show(&windows);
-        pc.groups().len() == 1
-    };
+        for (pid, _, path) in &order {
+            pc.look();
+            pc.identify(*pid, |identity| identity.path = Some((*path).into()));
+        }
+        assert_eq!(pc.groups(), groups, "{order:?}");
+    }
+    groups.len() == 1
+}
+
+#[test]
+fn versions_and_launchers_are_joined_by_their_name_for_the_taskbar() {
     // The old version is still open when the new one starts, and then the updater beside them.
-    assert!(one(&[
+    assert!(are_one(&[
         (8, None, r"D:\Me\AppData\Chat\app-1.0\chat.exe"),
         (12, None, r"D:\Me\AppData\Chat\app-1.1\Chat.exe"),
         (16, None, r"D:\Me\AppData\Chat\update.exe"),
     ]));
-    assert!(one(&[
+    assert!(are_one(&[
         (8, None, r"C:\Program Files\Fox Browser\fox.exe"),
         (12, None, r"C:\Program Files\Fox Browser\130.0\notify.exe"),
     ]));
-    assert!(one(&[
+    assert!(are_one(&[
         (8, None, r"C:\Program Files\Suite\start\start.exe"),
         (12, Some(8), r"C:\Program Files\Suite\bin\suite.exe"),
     ]));
-    // The browser inside of an app shows windows for it.
-    assert!(one(&[
+    // Folders beside each other are not enough.
+    assert!(!are_one(&[
+        (8, None, r"C:\Program Files\Suite\start\start.exe"),
+        (12, None, r"C:\Program Files\Suite\bin\suite.exe"),
+    ]));
+}
+
+#[test]
+fn a_browser_inside_of_an_app_shows_windows_for_it() {
+    assert!(are_one(&[
         (8, None, r"C:\Program Files\Chat\chat.exe"),
         (
             12,
@@ -282,19 +313,48 @@ fn versions_and_launchers_are_joined_by_their_name_for_the_taskbar() {
             r"C:\Program Files\EdgeWebView\msedgewebview2.exe"
         ),
     ]));
-    // Folders beside each other are not enough, and a folder with games is not one app.
-    assert!(!one(&[
+}
+
+/// The first one and the last one know each other only through the one between them.
+#[test]
+fn an_app_that_starts_in_three_steps_is_one() {
+    assert!(are_one(&[
         (8, None, r"C:\Program Files\Suite\start\start.exe"),
-        (12, None, r"C:\Program Files\Suite\bin\suite.exe"),
+        (12, Some(8), r"C:\Program Files\Suite\bin\suite.exe"),
+        (16, Some(12), r"C:\Program Files\Suite\tools\count.exe"),
     ]));
-    assert!(!one(&[
-        (8, None, r"D:\Games\Race\start.exe"),
-        (12, None, r"D:\Games\Chess\start.exe"),
+}
+
+#[test]
+fn one_of_the_folders_of_an_app_can_be_deeper_than_the_other() {
+    let versions = [
+        r"D:\Me\AppData\Chat\app-1.0\chat.exe",
+        r"D:\Me\AppData\Chat\app-1.1\bin\chat.exe",
+    ];
+    assert!(are_one(&[(8, None, versions[0]), (12, None, versions[1])]));
+    assert!(are_one(&[(8, None, versions[1]), (12, None, versions[0])]));
+    assert!(are_one(&[
+        (8, None, r"C:\Program Files\Suite\start\start.exe"),
+        (12, Some(8), r"C:\Program Files\Suite\bin\x64\suite.exe"),
     ]));
-    assert!(!one(&[
-        (8, None, r"C:\Program Files\Race\start.exe"),
-        (12, None, r"C:\Program Files\Chess\start.exe"),
-    ]));
+}
+
+#[test]
+fn a_folder_with_games_is_not_one_app_but_two_versions_of_a_game_are() {
+    for folder in [
+        r"C:\Program Files",
+        r"D:\Games",
+        r"D:\SteamLibrary\steamapps\common",
+        r"C:\Program Files\Epic Games",
+    ] {
+        let two = |first: &str, second: &str| {
+            let [first, second] = [first, second].map(|it| format!(r"{folder}\{it}\start.exe"));
+            are_one(&[(8, None, &first), (12, None, &second)])
+        };
+        assert!(!two("Race", "Chess"), "{folder}");
+        assert!(!two("Race", r"Chess\bin"), "{folder}");
+        assert!(two(r"Race\1.0", r"Race\1.1"), "{folder}");
+    }
 }
 
 /// Windows says this name itself, so no other program can have it.
