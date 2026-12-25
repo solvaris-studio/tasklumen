@@ -1,8 +1,9 @@
 //! The installed copy: its folders, the version in use, and whether a program belongs to it.
 
 use super::error::Result;
-use super::file::{FileId, is_plain, open_to_look};
+use super::file::{is_plain, open_to_look};
 use super::folders;
+use super::place::leads_to;
 use super::registry::Registry;
 use crate::names::{PRODUCT, file, registry};
 use crate::version::AppVersion;
@@ -54,18 +55,17 @@ impl Install {
     /// The version to which this program belongs: it is one of `names`, directly in the folder of
     /// a version. `None` also if that cannot be found out.
     ///
+    /// Whoever started the program has chosen the path, so it is opened only if it leads there.
+    ///
     /// This says which file it is. It does not say that the code inside the running program is
     /// ours: another program of the same user can change that.
     pub fn version_of(&self, image: &Path, names: &[&str]) -> Option<AppVersion> {
-        let folder = image.parent()?;
         let name = image.file_name()?.to_str()?;
         let name = names.iter().find(|ours| name.eq_ignore_ascii_case(ours))?;
-        let version = AppVersion::of_folder(folder.file_name()?.to_str()?)?;
-        // The path has only told us where to look. The same file could also have a second name
-        // somewhere else, so the folder counts as well.
-        let ours = self.version_folder(&version);
-        let same = |a: &Path, b: &Path| Some(FileId::of_path(a).ok()? == FileId::of_path(b).ok()?);
-        (same(folder, &ours)? && same(image, &ours.join(name))?).then_some(version)
+        let version = AppVersion::of_folder(image.parent()?.file_name()?.to_str()?)?;
+        // The path has only told us where to look.
+        let ours = self.version_folder(&version).join(name);
+        leads_to(image, &ours).then_some(version)
     }
 }
 
@@ -86,7 +86,7 @@ pub fn is_unfinished(machine: &impl Registry) -> Result<bool> {
 mod tests {
     use super::*;
     use crate::win::registry::{Lasting, Value};
-    use crate::win::testing::FakeRegistry;
+    use crate::win::testing::{Elsewhere, FakeRegistry};
     use std::fs;
 
     #[test]
@@ -139,6 +139,28 @@ mod tests {
         }
         assert_eq!(install.version_of(Path::new("tasklumen.exe"), &names), None);
         assert_eq!(install.version_of(Path::new(""), &names), None);
+    }
+
+    #[test]
+    fn a_program_from_another_place_is_not_opened() {
+        let folder = tempfile::tempdir().unwrap();
+        let place = |path: &str| folder.path().join(path);
+        let install = Install::at(place("ours"));
+        fs::create_dir_all(place(r"ours\app-1.2.3")).unwrap();
+        fs::write(place(r"ours\app-1.2.3\tasklumen.exe"), "same").unwrap();
+        let names = [file::APP];
+        let elsewhere = Elsewhere::new("app-1.2.3");
+        let program = elsewhere.path().join(file::APP);
+        assert_eq!(install.version_of(&program, &names), None);
+        assert!(!elsewhere.was_opened());
+
+        // Anybody may create `C:\Program Files.`, and most calls of Windows drop the dot.
+        let root = fs::canonicalize(folder.path()).unwrap();
+        fs::create_dir_all(root.join(r"ours.\app-1.2.3")).unwrap();
+        fs::write(root.join(r"ours.\app-1.2.3\tasklumen.exe"), "other").unwrap();
+        let program = place(r"ours.\app-1.2.3\tasklumen.exe");
+        assert_eq!(install.version_of(&program, &names), None);
+        fs::remove_dir_all(root.join("ours.")).unwrap();
     }
 
     #[test]

@@ -8,9 +8,9 @@ pub use inbox::{Opened, open_inbox};
 
 use self::start::{Environment, Start, Suspended};
 use super::error::{Context, Result, WinError};
-use super::file::FileId;
 use super::folders::system32;
 use super::handle::{own, raw};
+use super::place::leads_to;
 use super::process::Process;
 use super::token::{Integrity, Split, TokenFacts, with_privilege};
 use super::wide::from_units;
@@ -54,7 +54,7 @@ fn look() -> Result<Shell> {
     let session = session_of(std::process::id())?;
     let mut also_elevated = false;
     let mut reason = None;
-    let mut look_at = |pid: u32, program: Option<FileId>| {
+    let mut look_at = |pid: u32, program: Option<&Path>| {
         match open(pid, program) {
             Ok(Some((process, facts))) if is_medium(&facts) && facts.session == session => {
                 return Some(process);
@@ -71,11 +71,11 @@ fn look() -> Result<Shell> {
         return Ok(Shell::Medium(process));
     }
     for name in OTHERS {
-        // Everybody can give this name to a program, but not this file.
-        let program = FileId::of_path(&system32()?.join(name))?;
+        // Everybody can give this name to a program, but not this place.
+        let program = system32()?.join(name);
         for pid in named(name)? {
             if session_of(pid) == Ok(session)
-                && let Some(process) = look_at(pid, Some(program))
+                && let Some(process) = look_at(pid, Some(&program))
             {
                 return Ok(Shell::Medium(process));
             }
@@ -90,10 +90,10 @@ fn look() -> Result<Shell> {
 }
 
 /// `None`: it is not this program.
-fn open(pid: u32, program: Option<FileId>) -> Result<Option<(Process, TokenFacts)>> {
+fn open(pid: u32, program: Option<&Path>) -> Result<Option<(Process, TokenFacts)>> {
     let process = open_also_of_others(|| Process::open(pid, PROCESS_CREATE_PROCESS))?;
     if let Some(program) = program
-        && FileId::of_path(&process.image()?)? != program
+        && !leads_to(&process.image()?, program)
     {
         return Ok(None);
     }
@@ -343,6 +343,19 @@ mod tests {
             assert_eq!(found, class.0);
             assert_eq!(prepared.let_go().unwrap().wait(MINUTE), Ok(true));
         }
+    }
+
+    #[test]
+    fn a_program_is_known_by_its_place() {
+        let folder = tempfile::tempdir().unwrap();
+        let [ours, other] = ["ours.exe", "other.exe"].map(|name| folder.path().join(name));
+        std::fs::copy(std::env::current_exe().unwrap(), &ours).unwrap();
+        std::fs::hard_link(&ours, &other).unwrap();
+        let program = Start::new(&other, &[]).unwrap().flags(CREATE_NO_WINDOW);
+        let program = program.suspended().unwrap();
+        let pid = program.process().id().unwrap().pid;
+        assert!(open(pid, Some(&other)).unwrap().is_some());
+        assert!(open(pid, Some(&ours)).unwrap().is_none());
     }
 
     #[test]

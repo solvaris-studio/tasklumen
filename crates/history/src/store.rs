@@ -54,7 +54,8 @@ pub struct PcFacts {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub file: FileState,
-    /// Something that the user deleted is still in the file, because another program reads it.
+    /// Something that the user deleted is still in a file, for example because another program
+    /// reads it.
     pub is_deleting: bool,
     /// When a damaged file was replaced for the last time, in seconds since 1970, UTC.
     pub replaced: Option<i64>,
@@ -249,7 +250,8 @@ impl SqliteStore {
         self.0.orders.get().is_none() || self.erase(Erase::Unwanted, at_most)
     }
 
-    /// Deletes everything that touches this time. What has no finer parts is deleted whole.
+    /// Deletes everything that touches this time. What has no finer parts is deleted whole, and so
+    /// is a damaged file that was set aside.
     /// `false` as for [`Self::leave_out`], also if the app has not opened the file yet.
     pub fn delete(&self, range: TimeRange, at_most: Duration) -> bool {
         self.0.shared.memory.forget(range);

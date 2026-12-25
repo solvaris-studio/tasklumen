@@ -14,7 +14,7 @@ use tasklumen_ipc::names::file;
 use tasklumen_ipc::win::event::Event;
 use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::server::channel::{Channel, Ended};
-use tasklumen_ipc::win::server::{Pipe, identify, version_of_client};
+use tasklumen_ipc::win::server::{Pipe, identify};
 use tasklumen_ipc::win::wait::wait_any;
 use windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS;
 
@@ -111,7 +111,9 @@ fn welcome<P: Probe>(
             return Ok(());
         }
     };
-    let version = version_of_client(&shared.install, process, &[file::APP, file::CLI]);
+    let image = process.image().ok();
+    let version =
+        image.and_then(|image| shared.install.version_of(&image, &[file::APP, file::CLI]));
     let client = Client {
         process: process.clone(),
         id: peer.process,

@@ -7,6 +7,7 @@ use crate::{
 };
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
 use std::{
+    io,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -73,6 +74,12 @@ pub(super) fn bad_files(path: &Path) -> Vec<(i64, PathBuf)> {
         Some((time.parse().ok()?, entry.path()))
     });
     bad.collect()
+}
+
+/// An error if another program has one of them open.
+pub(super) fn delete_bad_files(path: &Path) -> io::Result<()> {
+    let mut bad = bad_files(path).into_iter();
+    bad.try_for_each(|(_, file)| platform::delete_database(&file))
 }
 
 /// Copies all rows that can be read: from the first one up to the damage, and then from the last one

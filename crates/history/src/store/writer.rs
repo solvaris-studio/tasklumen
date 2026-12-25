@@ -284,10 +284,12 @@ impl Writer {
             expire_at: None,
         });
         // The user can have changed the list while the file was closed.
-        self.leave_out_of_file()
+        let was_there = self
+            .leave_out_of_file()
             .map_err(|error| schema::reason(&error))?;
-        // At the end of the last run somebody can have read an older state.
-        self.erase_later(Erase::OldState);
+        // At the end of the last run somebody can have read an older state. And if the file held
+        // what the user does not want, so can the damaged one that it was saved from.
+        self.erase_later(Erase::OldState, was_there);
         let reader = schema::open_to_read(path, self.limits.steps)?;
         self.shared.gate.lock().reader = Some(reader);
         Ok(())

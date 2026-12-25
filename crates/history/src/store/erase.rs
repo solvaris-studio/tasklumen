@@ -39,6 +39,9 @@ pub(super) enum Erase {
 /// Something that is not finished yet.
 pub(super) struct Waiting {
     what: Erase,
+    /// The damaged files that were set aside have to go too. What the user does not want can be in
+    /// them, and nobody can delete only a part of such a file.
+    has_bad_files: bool,
     answer: Option<Sender<()>>,
     was_tried: bool,
 }
@@ -66,7 +69,10 @@ impl Writer {
         let is_possible = |one: &Waiting| match one.what {
             Erase::All => self.wanted.is_some(),
             Erase::Off(_) => one.answer.is_some(),
-            _ => self.file.is_some() && one.answer.is_some(),
+            _ => {
+                let has_bad_files = one.has_bad_files && self.wanted.is_some();
+                (self.file.is_some() || has_bad_files) && one.answer.is_some()
+            }
         };
         let is_urgent = self.waiting.iter().any(is_possible);
         is_urgent.then_some(Duration::from_secs(1))
@@ -89,6 +95,8 @@ impl Writer {
 
     pub(super) fn erase(&mut self, what: Erase, answer: Sender<()>) {
         self.waiting.push(Waiting {
+            // The other two always delete them.
+            has_bad_files: matches!(what, Erase::Unwanted | Erase::Time(_)),
             what,
             answer: Some(answer),
             was_tried: false,
@@ -97,9 +105,10 @@ impl Writer {
     }
 
     /// For what nobody waits. It is done with the next tick.
-    pub(super) fn erase_later(&mut self, what: Erase) {
+    pub(super) fn erase_later(&mut self, what: Erase, has_bad_files: bool) {
         self.waiting.push(Waiting {
             what,
+            has_bad_files,
             answer: None,
             was_tried: true,
         });
@@ -127,6 +136,14 @@ impl Writer {
         } else {
             self.limits.patience
         };
+        if one.has_bad_files
+            && let Some(wanted) = &self.wanted
+        {
+            let delete = || recovery::delete_bad_files(&wanted.path);
+            one.has_bad_files = platform::patiently(patience, delete).is_err();
+        }
+        // Before the app has said which file there is, nobody knows of any.
+        let are_bad_gone = !one.has_bad_files || self.wanted.is_none();
         match &one.what {
             Erase::All => return Ok(self.begin_anew(patience)),
             Erase::Off(path) => {
@@ -137,18 +154,22 @@ impl Writer {
                 }
                 return Ok(matches!(left, Left::Nothing));
             }
-            // It is done when the file is opened.
-            Erase::Unwanted if self.file.is_none() => return Ok(true),
-            _ if self.file.is_none() => return Ok(self.is_off),
+            // It is done when the file is opened. One that does not work is not opened, and
+            // everything is still in it.
+            Erase::Unwanted if self.file.is_none() => {
+                return Ok(are_bad_gone && (self.is_closed || self.wanted.is_none()));
+            }
+            _ if self.file.is_none() => return Ok(are_bad_gone && self.is_off),
             Erase::Unwanted => self.erase_unwanted()?,
             Erase::Time(range) => self.erase_time(*range)?,
             Erase::OldState => {}
         }
         one.what = Erase::OldState;
-        match &self.file {
-            Some(file) => schema::empty_log(&file.db),
-            None => Ok(false),
-        }
+        let is_log_empty = match &self.file {
+            Some(file) => schema::empty_log(&file.db)?,
+            None => false,
+        };
+        Ok(is_log_empty && are_bad_gone)
     }
 
     fn begin_anew(&mut self, patience: Duration) -> bool {
@@ -193,10 +214,7 @@ impl Writer {
         if schema::is_foreign(path, self.limits.steps) {
             return Left::Nothing;
         }
-        let delete_bad = || {
-            let mut bad = recovery::bad_files(path).into_iter();
-            bad.try_for_each(|(_, file)| platform::delete_database(&file))
-        };
+        let delete_bad = || recovery::delete_bad_files(path);
         let are_bad_gone = platform::patiently(patience, delete_bad).is_ok();
         let is_gone = platform::patiently(patience, || platform::delete_database(path)).is_ok();
         if is_gone && are_bad_gone {
