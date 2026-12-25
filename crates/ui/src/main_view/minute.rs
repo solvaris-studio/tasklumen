@@ -1,7 +1,7 @@
 //! "Record one minute" in the window: how it begins and ends, and its words in the title bar, where
 //! every page shows them. What is recorded stands in [`crate::minute`].
 
-use super::{MainView, stops::Stop as _};
+use super::{MainView, no_dialog, stops::Stop as _};
 use crate::direction::Sides as _;
 use crate::{
     minute::{self, Stage},
@@ -48,13 +48,14 @@ impl MainView {
         cx.notify();
         let chosen = cx.prompt_for_new_path(Path::new(""), Some(minute::FILE));
         let (statics, save) = (self.source.statics(), self.save_file);
+        let texts = self.texts.clone();
         cx.spawn(async move |this, cx| {
             let stage = match chosen.await {
                 Ok(Ok(Some(path))) => {
                     cx.background_spawn(async move { minute::write(&path, &statics, &taken, save) })
                         .await
                 }
-                Ok(Err(error)) => Stage::Failed(error.to_string()),
+                Ok(Err(error)) => Stage::Failed(no_dialog(&error, &texts)),
                 _ => Stage::Ready,
             };
             let _ = this.update(cx, |this, cx| {

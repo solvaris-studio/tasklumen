@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Tools for developing Tasklumen: packing a release, known loads, the calibration of the rules, and a comparison with the counters of Windows. Never shipped"
+description = "Tools for developing Tasklumen: packing a release, the demo for browsers, known loads, the calibration of the rules, and a comparison with the counters of Windows. Never shipped"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+flate2 = "1.1.11"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 tasklumen-core.workspace = true

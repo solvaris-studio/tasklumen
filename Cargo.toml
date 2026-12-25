@@ -80,6 +80,12 @@ lto = false
 codegen-units = 16
 strip = "none"
 
+# The demo for browsers: small, because each visitor loads it.
+[profile.web-demo]
+inherits = "release"
+opt-level = "s"
+panic = "abort"
+
 # GPUI is too slow without any optimization. What only runs during a build (macros, build scripts)
 # stays unoptimized.
 [profile.dev]

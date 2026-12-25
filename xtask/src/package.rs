@@ -114,12 +114,12 @@ const PRIVILEGED: [&str; 4] = [
 const PAYLOAD: &str = "TASKLUMEN_PAYLOAD";
 /// Our licenses, from the root of the workspace, and their names in a package. Names in a package
 /// are lowercase.
-const LICENSES: [(&str, &str); 2] = [
+pub(crate) const LICENSES: [(&str, &str); 2] = [
     ("LICENSE-MIT", "license-mit.txt"),
     ("LICENSE-APACHE", "license-apache.txt"),
 ];
 /// The licenses of the crates inside the programs.
-const NOTICES: &str = "third-party-licenses.html";
+pub(crate) const NOTICES: &str = "third-party-licenses.html";
 
 pub(crate) fn run(options: &Options) -> Result<()> {
     let arch = options.arch.map_or_else(Arch::this, Ok)?;
@@ -162,7 +162,8 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         }
     }
     if !options.quick {
-        notices(&root, &installed.join(NOTICES))?;
+        let settings = Path::new("tools").join("release");
+        notices(&root, None, &settings, &installed.join(NOTICES))?;
         fs::copy(installed.join(NOTICES), portable.join(NOTICES))?;
     }
     let installed_payload = out.join(format!("{}-installed.bin", arch.name()));
@@ -195,7 +196,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
 }
 
 /// The folder of the workspace, from where `cargo xtask` was started.
-fn workspace() -> Result<PathBuf> {
+pub(crate) fn workspace() -> Result<PathBuf> {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     here.parent()
         .map(Path::to_path_buf)
@@ -204,7 +205,7 @@ fn workspace() -> Result<PathBuf> {
 
 /// Where cargo puts what it builds: `CARGO_TARGET_DIR`, relative to the folder of the workspace, or
 /// `target` in it.
-fn results_folder(root: &Path) -> Result<PathBuf> {
+pub(crate) fn results_folder(root: &Path) -> Result<PathBuf> {
     Ok(match std::env::var_os("CARGO_TARGET_DIR") {
         Some(folder) if !folder.is_empty() => std::path::absolute(root.join(folder))?,
         _ => root.join("target"),
@@ -240,15 +241,23 @@ fn build(
     Ok(())
 }
 
-/// Writes the licenses of the crates inside the programs, with `tools/release/about.toml`.
-fn notices(root: &Path, to: &Path) -> Result<()> {
+/// Writes the licenses of the crates inside the program in `only`, or without it inside all of the
+/// workspace, with `about.toml` and `about.hbs` of the folder `settings`.
+pub(crate) fn notices(root: &Path, only: Option<&Path>, settings: &Path, to: &Path) -> Result<()> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let release = Path::new("tools").join("release");
-    let status = Command::new(cargo)
+    let mut command = Command::new(cargo);
+    command
         .current_dir(root)
-        .args(["about", "generate", "--fail", "--locked", "--config"])
-        .arg(release.join("about.toml"))
-        .arg(release.join("about.hbs"))
+        .args(["about", "generate", "--fail", "--locked"]);
+    if let Some(program) = only {
+        command
+            .arg("--manifest-path")
+            .arg(program.join("Cargo.toml"));
+    }
+    let status = command
+        .arg("--config")
+        .arg(settings.join("about.toml"))
+        .arg(settings.join("about.hbs"))
         .arg("--output-file")
         .arg(to)
         .status()

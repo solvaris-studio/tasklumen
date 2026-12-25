@@ -18,6 +18,17 @@ pub use tasklumen_core::model::Page;
 use tasklumen_core::model::{Actions, Consumer, PerfView, ProbeSource, Speed};
 use tasklumen_i18n::Texts;
 
+/// Whether this is the demo in a browser. It has no dialogs for files, and its window has no buttons.
+const IN_BROWSER: bool = cfg!(target_family = "wasm");
+
+/// Why no file could be chosen: the words of the system, or in a browser those of the demo.
+fn no_dialog(error: &impl ToString, texts: &Texts) -> String {
+    match texts.text("demo-saves-nothing", &[]) {
+        Some(text) if IN_BROWSER => text,
+        _ => error.to_string(),
+    }
+}
+
 /// What the app wants to hear about the start.
 pub struct Started {
     /// Right after the first frame was handed to the screen.

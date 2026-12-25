@@ -29,6 +29,9 @@ window-minimize = מזעור
 window-maximize = הגדלה
 window-restore = שחזור
 window-close = סגירה
+# The demo in a browser. The second stands after "was not saved:", as the reason.
+demo-opens-windows = זו הדגמה. במחשב אמיתי נפתח כאן חלון של Windows.
+demo-saves-nothing = ההדגמה לא שומרת קבצים.
 
 ## Resources. The same five words everywhere.
 

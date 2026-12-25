@@ -1033,7 +1033,6 @@ pub(super) fn button_face(
         // For the tests. A release build leaves it out.
         .debug_selector(|| id.to_owned())
         .role(Role::Button)
-        .aria_disabled(!enabled)
         .h(px(32.))
         .px(px(12.))
         .flex()
@@ -1043,6 +1042,9 @@ pub(super) fn button_face(
         .font_family(body.family)
         .text_size(body.size)
         .font_weight(body.strong);
+    // The drawing library of the browser demo cannot say it.
+    #[cfg(feature = "fast")]
+    let face = face.aria_disabled(!enabled);
     if !enabled {
         face.border_1()
             .border_color(palette.rule)

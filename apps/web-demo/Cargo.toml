@@ -1,0 +1,24 @@
+[package]
+name = "tasklumen-web-demo"
+description = "The window of Tasklumen with an invented PC, in a browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+tasklumen-core.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3.107"
+log.workspace = true
+# The version of the tool `wasm-bindgen` has to be the one in Cargo.lock: README.md.
+wasm-bindgen = "0.2.130"
+web-time = "1.1.0"
+# Not from the workspace, because the app needs the other drawing library.
+tasklumen-ui = { path = "../../crates/ui", default-features = false, features = ["web"] }
+
+[lints]
+workspace = true
