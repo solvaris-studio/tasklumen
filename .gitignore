@@ -2,6 +2,9 @@
 **/*.rs.bk
 *.pdb
 node_modules/
+.wrangler/
+.dev.vars*
+/worker/worker-configuration.d.ts
 /dist
 /archive/
 # Local, personal notes. Never committed.

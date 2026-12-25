@@ -23,9 +23,9 @@ use tasklumen_core::{
 use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
-    AdminControl, AssistantsControl, Goes, MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed,
-    NoTray, NoUpdates, QUICK_WIDTH, QuickStarted, QuickView, ReplacementControl, SpeedControl,
-    Started, Texts, TrayControl, UpdatesControl,
+    AdminControl, AssistantsControl, CrashReportsControl, Goes, MainView, NoAdmin, NoAssistants,
+    NoCrashReports, NoReplacement, NoSpeed, NoTray, NoUpdates, QUICK_WIDTH, QuickStarted,
+    QuickView, ReplacementControl, SpeedControl, Started, Texts, TrayControl, UpdatesControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
@@ -64,6 +64,7 @@ pub(crate) async fn start(
         let (done, pending) = (Cell::new(false), RefCell::new(pending));
         let (keeps_history, has_icon) = (shell.keeps_history, shell.has_icon);
         let updates = shell.updates.clone();
+        let crashes = shell.crashes.clone();
         Rc::new(move || {
             if done.replace(true) {
                 return;
@@ -81,6 +82,11 @@ pub(crate) async fn start(
             if let Some(updates) = &updates {
                 updates.settled();
             }
+            if let Some(crashes) = &crashes {
+                crashes.settled();
+            }
+            #[cfg(feature = "fault-switches")]
+            crate::faults::panic_after_start();
         })
     };
     let shell = Rc::new(shell);
@@ -143,6 +149,8 @@ struct Shell {
     replacement: Arc<dyn ReplacementControl>,
     /// Whether a new version is out. Only the one Tasklumen of the user asks, never a demo.
     updates: Option<Arc<crate::updates::Control>>,
+    /// The same for reports about crashes.
+    crashes: Option<Arc<crate::crashes::Control>>,
     texts: Arc<Texts>,
     /// Only the one Tasklumen of the user writes the history (`contracts.md` C34) and has an icon.
     keeps_history: bool,
@@ -226,6 +234,7 @@ impl Shell {
             service,
             replacement,
             updates: (keeps_history || has_icon).then(Arc::default),
+            crashes: (keeps_history || has_icon).then(Arc::default),
             texts: Arc::new(crate::language::texts()),
             keeps_history,
             has_icon,
@@ -305,6 +314,11 @@ impl Shell {
             Some(updates) => updates.clone(),
             None => Arc::new(NoUpdates),
         };
+        let crash_reports: Arc<dyn CrashReportsControl> = match &self.crashes {
+            Some(crashes) => crashes.clone(),
+            None => Arc::new(NoCrashReports::new(crate::crashes::has_server())),
+        };
+        let crashes = self.crashes.clone();
         let started = Started {
             first_frame: Box::new(move || {
                 marks::reached(Mark::FirstFrame);
@@ -322,8 +336,12 @@ impl Shell {
             admin: self.admin.clone(),
             replacement: self.replacement.clone(),
             updates,
+            crash_reports,
             settled: Box::new(move |_| {
                 marks::reached(Mark::GateFrame);
+                if let Some(crashes) = &crashes {
+                    crashes.window_opened();
+                }
                 settle();
             }),
         };

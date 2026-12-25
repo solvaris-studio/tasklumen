@@ -72,8 +72,21 @@ fn open_in(
     cx: &mut TestAppContext,
 ) -> (Entity<MainView>, &mut VisualTestContext, Reports) {
     let reports = Reports::default();
+    let started = started(&reports, admin, replacement, updates);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        MainView::new(source.clone(), source, history, texts, started, window, cx)
+    });
+    (view, cx, reports)
+}
+
+fn started(
+    reports: &Reports,
+    admin: Arc<dyn crate::AdminControl>,
+    replacement: Arc<dyn crate::ReplacementControl>,
+    updates: Arc<dyn crate::UpdatesControl>,
+) -> Started {
     let (first, settled) = (reports.clone(), reports.clone());
-    let started = Started {
+    Started {
         first_frame: Box::new(move || first.borrow_mut().push("first frame".into())),
         settled: Box::new(move |gate| settled.borrow_mut().push(format!("{gate:?}"))),
         page: crate::Page::Now,
@@ -85,11 +98,8 @@ fn open_in(
         admin,
         replacement,
         updates,
-    };
-    let (view, cx) = cx.add_window_view(|window, cx| {
-        MainView::new(source.clone(), source, history, texts, started, window, cx)
-    });
-    (view, cx, reports)
+        crash_reports: Arc::new(crate::NoCrashReports::default()),
+    }
 }
 
 /// What the view wrote: no test writes to the disk.
@@ -1233,6 +1243,7 @@ fn on_now_the_button_the_picture_and_the_readings_stand_in_every_window(cx: &mut
 }
 
 mod assistants;
+mod crash_reports;
 mod direction;
 mod find;
 mod first_run;
