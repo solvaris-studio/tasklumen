@@ -1037,6 +1037,20 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
             area = area.child(face);
         }
     }
+    if palette.contrast.is_some() {
+        // Between the tiles the ground shows through. At the top and the start there is none.
+        area = area.child(
+            div()
+                .absolute()
+                .inset_s(px(0.))
+                .top_0()
+                .w(px(map.free.0))
+                .h_full()
+                .border_t(px(1.))
+                .border_s(px(1.))
+                .border_color(palette.ink_3),
+        );
+    }
     // The scale under it, a tick for each step and a numeral at every fourth.
     let mut ruler = div()
         .relative()

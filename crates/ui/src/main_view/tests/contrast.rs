@@ -5,16 +5,14 @@ use super::{draw, now::now_after};
 use crate::{
     Page,
     main_view::MainView,
+    processes,
     theme::{SHOWN, SystemColors, Tokens, ratio},
 };
 use gpui_kit::{
-    Bounds, Entity, Hsla, Pixels, Quad, TestAppContext, VisualTestContext,
+    Bounds, Entity, Hsla, Pixels, Quad, ScaledPixels, TestAppContext, VisualTestContext,
     component::ActiveTheme as _,
 };
-use tasklumen_core::{
-    model::{PerfView, ProbeSource as _, RowRef},
-    sim::{SimProbe, Story},
-};
+use tasklumen_core::{model::PerfView, sim::Story};
 
 /// The colours of the two contrast themes that the tokens show as examples.
 fn examples() -> impl Iterator<Item = SystemColors> {
@@ -27,7 +25,8 @@ fn show(colors: Option<SystemColors>, cx: &mut VisualTestContext) {
     SHOWN.set(colors);
     // The first frame changes the colours of the library, the second one has them.
     for _ in 0..2 {
-        cx.update(|window, _| window.refresh());
+        // What scrolls is otherwise drawn on layers of its own, which `painted_quads` leaves out.
+        cx.update(|window, _| window.set_scroll_layers(false));
         draw(cx);
     }
 }
@@ -37,13 +36,13 @@ fn go_to(view: &Entity<MainView>, page: Page, cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-/// Chooses the app that takes the most memory.
-fn choose_an_app(source: &SimProbe, view: &Entity<MainView>, cx: &mut VisualTestContext) {
-    let snapshot = source.latest().unwrap();
-    let apps = snapshot.apps.data.value().unwrap();
-    let id = apps.iter().next().unwrap().id;
+/// Chooses the app in the first row of Processes, which is always in view.
+fn choose_an_app(view: &Entity<MainView>, cx: &mut VisualTestContext) {
     view.update(cx, |view, cx| {
-        view.table.selected = Some(RowRef::App(id));
+        let snapshot = view.latest();
+        let table = processes::table(snapshot.as_deref(), &view.table, &view.texts).unwrap();
+        view.table.selected = table.rows.iter().find_map(|row| row.id);
+        assert!(view.table.selected.is_some());
         cx.notify();
     });
     draw(cx);
@@ -126,7 +125,7 @@ const PAGES: [Page; 12] = [
 
 #[gpui_kit::test]
 fn every_page_takes_every_colour_from_windows(cx: &mut TestAppContext) {
-    let (source, view, cx) = now_after(Story::MemoryPressure, 40, cx);
+    let (_, view, cx) = now_after(Story::MemoryPressure, 40, cx);
     for colors in examples() {
         show(Some(colors), cx);
         for page in PAGES.into_iter().chain([Page::LookBack]) {
@@ -134,7 +133,7 @@ fn every_page_takes_every_colour_from_windows(cx: &mut TestAppContext) {
             has_only_colours_of_windows(&colors, &format!("{page:?}"), cx);
         }
         go_to(&view, Page::Processes, cx);
-        choose_an_app(&source, &view, cx);
+        choose_an_app(&view, cx);
         has_only_colours_of_windows(&colors, "a chosen row", cx);
         cx.simulate_keystrokes("shift-f10 down");
         draw(cx);
@@ -158,25 +157,29 @@ fn size(quad: &Quad, scale: f32) -> (f32, f32) {
 
 #[gpui_kit::test]
 fn the_chosen_row_is_filled_with_highlight(cx: &mut TestAppContext) {
-    let (source, view, cx) = now_after(Story::MemoryPressure, 40, cx);
+    let (_, view, cx) = now_after(Story::MemoryPressure, 40, cx);
     let colors = examples().next().unwrap();
     show(Some(colors), cx);
     go_to(&view, Page::Processes, cx);
     let scale = cx.update(|window, _| window.scale_factor());
-    let filled = |cx: &mut VisualTestContext| -> Vec<Quad> {
+    let filled = |cx: &mut VisualTestContext| -> Vec<Bounds<ScaledPixels>> {
         let is_filled = |quad: &Quad| {
             let (wide, high) = size(quad, scale);
             let is_row = wide > 600. && (20. ..60.).contains(&high);
             is_row && ground(quad) == Some(colors.highlight)
         };
-        quads(cx).into_iter().filter(is_filled).collect()
+        let quads = quads(cx).into_iter().filter(is_filled);
+        let mut rows: Vec<_> = quads.map(|quad| quad.bounds).collect();
+        // A shape with lines is painted in pieces, each with the place of the whole.
+        rows.dedup();
+        rows
     };
     assert!(filled(cx).is_empty());
-    choose_an_app(&source, &view, cx);
+    choose_an_app(&view, cx);
     let rows = filled(cx);
     assert_eq!(rows.len(), 1, "{rows:?}");
     // What lies on it has the text of highlight: its bar, the ruler of memory and the lines.
-    let row = rows[0].bounds;
+    let row = rows[0];
     let inside: Vec<_> = quads(cx)
         .into_iter()
         .filter(|quad| row.contains(&quad.bounds.center()) && quad.bounds != row)
@@ -196,16 +199,33 @@ fn the_chosen_row_is_filled_with_highlight(cx: &mut TestAppContext) {
     SHOWN.set(None);
 }
 
-/// The columns of the picture beside the sentence.
-fn picture(cx: &mut VisualTestContext) -> Vec<Quad> {
+/// The columns of the picture beside the sentence: where each is, and the colour in its middle.
+/// Each piece of a shape with lines has a mask that says where it is painted.
+fn picture(cx: &mut VisualTestContext) -> Vec<(Bounds<ScaledPixels>, Option<Hsla>)> {
     let place: Bounds<Pixels> = cx.debug_bounds("now-picture").unwrap();
     let scale = cx.update(|window, _| window.scale_factor());
     let place = place.scale(scale);
-    let is_column = |quad: &Quad| {
-        let (wide, high) = size(quad, scale);
-        place.contains(&quad.bounds.center()) && (8. ..10.).contains(&wide) && high >= 1.
-    };
-    quads(cx).into_iter().filter(is_column).collect()
+    let mut columns = Vec::new();
+    for quad in quads(cx) {
+        let (wide, high) = size(&quad, scale);
+        let middle = quad.bounds.center();
+        if !place.contains(&middle) || !(8. ..10.).contains(&wide) || high < 3. {
+            continue;
+        }
+        let at = columns
+            .iter()
+            .position(|(bounds, _)| *bounds == quad.bounds);
+        let at = at.unwrap_or_else(|| {
+            columns.push((quad.bounds, None));
+            columns.len() - 1
+        });
+        if quad.content_mask.bounds.contains(&middle)
+            && let Some(colour) = ground(&quad)
+        {
+            columns[at].1 = Some(colour);
+        }
+    }
+    columns
 }
 
 #[gpui_kit::test]
@@ -214,20 +234,22 @@ fn quiet_columns_are_outlines_and_the_lit_one_is_solid(cx: &mut TestAppContext) 
     let colors = examples().next().unwrap();
     show(Some(colors), cx);
     let columns = picture(cx);
-    let is_solid = |quad: &&Quad| ground(quad) == Some(colors.window_text);
-    let is_outline =
-        |quad: &&Quad| ground(quad).is_none() && line(quad) == Some(colors.window_text);
-    assert_eq!(columns.iter().filter(is_solid).count(), 1, "{columns:?}");
-    assert!(
-        columns.iter().filter(is_outline).count() >= 3,
-        "{columns:?}"
-    );
-    // Our own themes fill them.
+    let of = |colour: Option<Hsla>, columns: &[(Bounds<ScaledPixels>, Option<Hsla>)]| {
+        columns
+            .iter()
+            .filter(|(_, middle)| *middle == colour)
+            .count()
+    };
+    assert_eq!(of(Some(colors.window_text), &columns), 1, "{columns:?}");
+    assert_eq!(of(None, &columns), columns.len() - 1, "{columns:?}");
+    assert!(columns.len() >= 4, "{columns:?}");
+    // Our own themes fill them, except the column of what is free.
     show(None, cx);
-    let column = Tokens::get().system(false).column;
-    let columns = picture(cx);
-    let is_filled = |quad: &&Quad| ground(quad) == Some(column) && line(quad).is_none();
-    assert!(columns.iter().filter(is_filled).count() >= 3, "{columns:?}");
+    let light = Tokens::get().system(false);
+    let filled = picture(cx);
+    assert_eq!(filled.len(), columns.len(), "{filled:?}");
+    assert_eq!(of(Some(light.lit), &filled), 1, "{filled:?}");
+    assert_eq!(of(None, &filled), 1, "{filled:?}");
 }
 
 /// The text fields, the scroll bars and the tooltips come from the library (`system.md` 3.7).

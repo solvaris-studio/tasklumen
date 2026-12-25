@@ -81,7 +81,7 @@ fn danger(colour: gpui_kit::Hsla) -> Icon {
 pub(super) fn segments(palette: &Palette) -> gpui_kit::Div {
     h_flex()
         .h(px(32.))
-        .rounded(px(4.))
+        .rounded(shapes::clip_radius(4.))
         .border_1()
         .border_color(palette.control_edge)
         .overflow_hidden()

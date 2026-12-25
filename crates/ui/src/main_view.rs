@@ -540,7 +540,7 @@ impl Render for MainView {
                             .border_t_1()
                             .border_s(px(1.))
                             .border_color(palette.rule)
-                            .rounded_ts(px(8.))
+                            .rounded_ts(shapes::clip_radius(8.))
                             .capture_action(to_rows::<crate::Up>(cx))
                             .capture_action(to_rows::<crate::Down>(cx))
                             .capture_action(to_rows::<crate::First>(cx))

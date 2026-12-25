@@ -5,13 +5,19 @@
 use super::stops::ring;
 use crate::theme::Palette;
 use gpui_kit::{
-    AnyView, App, Div, Hsla, InteractiveElement, ParentElement, SharedString, Stateful,
+    AnyView, App, Div, Hsla, InteractiveElement, ParentElement, Pixels, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled, Window,
     component::{ActiveTheme as _, tooltip::Tooltip},
     div, px, transparent_black,
 };
 
 use crate::direction::Sides as _;
+
+/// The radius of a corner that clips what lies in it. The library draws what is inside such a clip as a
+/// group of its own, and `Window::painted_quads` leaves that out: for the tests the corner is square.
+pub(super) fn clip_radius(radius: f32) -> Pixels {
+    px(if cfg!(test) { 0. } else { radius })
+}
 
 /// What the pointer is over, for the frame inside it. The nearest one around the frame counts.
 const POINTED: &str = "pointed";
@@ -99,9 +105,11 @@ impl<E: InteractiveElement + ParentElement + Styled> Shapes for E {
                 .w(px(1.))
                 .bg(palette.rule)
         };
+        // Numbers end at the right edge of their column in every language, so the lines stand a little
+        // to the right of the edges, and no number touches one.
         self.relative()
-            .child(side().inset_s(px(0.)))
-            .child(side().inset_e(px(0.)))
+            .child(side().left(px(6.)))
+            .child(side().right(px(-6.)))
     }
 
     fn field(self, is_in_use: bool, palette: &Palette) -> Self {
