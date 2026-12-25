@@ -44,8 +44,13 @@ program, and the maintainer signs them. A program without them would refuse ever
 release key signs, so xtask does not make a package with a 0. A package made with `--quick` has none: it is
 no release.
 
-1. In a pull request: the version in `Cargo.toml`, its section in `CHANGELOG.md`, and `seq` in `order.toml`
-   above the last one that was signed. The workflow of the release compares it with the published ones.
+Setup never goes back to an older epoch, so a quick setup refuses to go over an installed release. To try one
+there, set `TASKLUMEN_EPOCH` and `TASKLUMEN_SEQ` to the numbers in `order.toml` before you make it, as the job
+`Install and uninstall` of the tests does.
+
+1. In a pull request: the version in `Cargo.toml`, `Cargo.lock` and `fuzz/Cargo.lock`, its section in
+   `CHANGELOG.md`, and `seq` in `order.toml` above the last one that was signed. The workflow of the release
+   compares it with the published ones. For 1.0.0 also the [texts below](#texts-that-change-with-100).
 2. After the merge, a trial: `gh workflow run release.yml --ref main`, or **Actions**, **Release**, **Run
    workflow** on the website. It does everything that the tag starts, and stops before the release. The run
    keeps the files with their checksums and provenance as `release` and the text as `notes`, and its job
@@ -85,6 +90,23 @@ tasklumen-release package packages release.json release.sig x64-installed.bin
 tasklumen-release check packages --over tasklumen-1.3.0-x64-installed-1.6.pkg
 ```
 
+### Texts that change with 1.0.0
+
+1.0.0 is the first version with keys and also the first one that is no beta. From then on, what these files
+say about a beta, about keys, or about updates that do not come by themselves is wrong.
+
+- **In the pull request of the version**, because the tag and the notes of the release have them: `README.md`,
+  `README.he.md`, `docs/INSTALL.md`, `docs/COMMAND_LINE.md`, `SECURITY.md`, `PRIVACY.md` ("Today"),
+  `ROADMAP.md`, `AGENTS.md`, `.github/ISSUE_TEMPLATE/antivirus_alarm.yml`, and in this folder `download.md`
+  and, with the keys, "There are none yet" above. Setup has to ask about updates from then on:
+  `ASKS_ABOUT_UPDATES` in `apps/setup/src/win/page.rs`.
+- **After it is published**, because until then the website offers the version before: `MEASURED` in
+  `site/config.mjs`, and in `site/text` the files `en.mjs`, `he.mjs`, `help.en.md`, `help.he.md` and
+  `privacy.he.md`.
+- **Then the tests**, because until then the way from the last beta counts: `EARLIER` and its checksums in
+  `.github/workflows/ci.yml` and `.github/workflows/update-rehearsal.yml`. The invented versions of
+  `.github/scripts/update-rehearsal.ps1` have to be higher than that one.
+
 ## Where the files go
 
 Copies ask an address that never changes. So each channel has a GitHub release of its own, with the tag
@@ -101,7 +123,10 @@ gh release create beta --prerelease --title "Updates: beta" --notes "Copies of T
 |---|---|---|
 | 1 | setup, portable copies and the notes | the release `v1.4.0`. The manifest has a link to it |
 | 2 | the packages | the release of their own channel |
-| 3 | `release.json` and `release.sig` | `beta`, and for a stable version also `stable` |
+| 3 | `release.json` and `release.sig` | the release of their own channel. For a stable version also `beta`, unless a newer beta is there |
+
+The script replaces no package. If one with the same name is there and is another file, or if another
+`release.json` has the same number, it stops and says with which number to sign again: a copy refuses both.
 
 A copy that asks between the two small files refuses both and asks again later. Packages of older manifests
 can go a few days later, but those that `recovery.json` names must stay.
@@ -128,6 +153,9 @@ tools\release\sign-release.ps1 -Version 1.4.0 -Folder D:\release-1.4.0-again -Pu
 ```
 
 The next version then needs a `seq` above 8.
+
+If a newer beta is in `beta`, the script leaves that channel alone and says so. That beta has a manifest of its
+own, which also ends after 90 days: sign it again too, in a checkout of its tag and with one more number.
 
 ## A key is lost or stolen
 

@@ -160,8 +160,15 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         # The cache of main can hold the result of an earlier run, and the packer never writes over one.
+        # A quick package has no number of a release unless these two say one, and its setup then refuses
+        # to go over a release that has one.
         run: |
           Remove-Item -Recurse -Force -ErrorAction Ignore "target/package/$env:ARCH"
+          $order = Get-Content tools/release/order.toml -Raw
+          foreach ($name in 'epoch', 'seq') {
+            if ($order -notmatch "(?m)^$name = (\d+)\r?$") { throw "order.toml: no $name" }
+            Set-Item "env:TASKLUMEN_$($name.ToUpper())" $Matches[1]
+          }
           cargo xtask package --quick --arch "$env:ARCH"
       - name: Download the setup of an earlier beta
         shell: pwsh
@@ -177,7 +184,7 @@ jobs:
         shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
-        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe" -Earlier "$env:RUNNER_TEMP/tasklumen-setup-$env:ARCH.exe"
+        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe" -Earlier "$env:RUNNER_TEMP/tasklumen-setup-$env:ARCH.exe" -OrderFile tools/release/order.toml
   vendor:
     name: Patched crates match their patches
     runs-on: ubuntu-24.04

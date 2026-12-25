@@ -183,7 +183,7 @@ jobs:
         run: cargo xtask package --arch "$env:ARCH"
       - name: Install, check and uninstall
         shell: pwsh
-        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe"
+        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe" -OrderFile tools/release/order.toml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ matrix.arch }}
@@ -272,5 +272,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           read -ra options <<< "$OPTIONS"
+          # Beside a draft with the same tag, GitHub would make a second one.
+          tags=$(gh release list --limit 200 --json tagName --jq '.[].tagName')
+          if grep -qxF -- "v$VERSION" <<< "$tags"; then
+            echo "::error::v$VERSION has a release or a draft already. If it is the draft of an earlier attempt, delete it and run this job again."
+            exit 1
+          fi
+          # The files are from the commit that started this run, and a tag can be moved.
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/v$VERSION" --jq .sha)
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error::v$VERSION is $commit now, and these files are from $GITHUB_SHA."
+            exit 1
+          fi
           gh release create "v$VERSION" release/* --verify-tag --title "Tasklumen $VERSION" \
             --notes-file notes/notes.md "${options[@]}"

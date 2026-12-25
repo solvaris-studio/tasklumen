@@ -4,7 +4,7 @@
 
 Tasklumen comes from one place: the [releases](https://github.com/solvaris-studio/tasklumen/releases) of
 this repository. A page elsewhere that offers a download of its own is not ours. Nobody from the project
-will write to you and ask you to paste a command or to turn off a protection of Windows.
+will contact you first and ask you to paste a command or to turn off a protection of Windows.
 
 | | x64 | ARM64 |
 |---|---|---|
@@ -68,7 +68,7 @@ For scripts and for tools that install programs:
 | `--silent` | no window and no question. It needs one of the next two words |
 | `--user` | only for you, in `%LOCALAPPDATA%\Programs\Tasklumen`. Start it without administrator rights |
 | `--machine` | for everybody, in `Program Files`. Start it as an administrator |
-| `--no-update-check` | Tasklumen does not look for new versions. Without this word the app asks you |
+| `--no-update-check` | at a first install: Tasklumen does not look for new versions. Without this word it does not either, until you turn it on in Settings. A copy that is there already keeps its answer |
 
 Setup never replaces Windows Task Manager and does not make Tasklumen start with Windows. Both are choices
 in the settings of the app. The service, which only the copy for everybody has, does not run until
@@ -76,8 +76,8 @@ Tasklumen needs it.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | done |
-| 1 | it failed, and everything is as it was before |
+| 0 | done. Also if the copy for everybody is there already, and `--user` has nothing to do |
+| 1 | it failed. Almost always everything is as it was before; if not, start setup again, and it goes on where it stopped |
 | 2 | another copy of Tasklumen, or another setup, is running |
 | 3 | this needs administrator rights |
 
@@ -104,13 +104,16 @@ made for the copy for everybody. An administrator can delete it:
 2. The service: `sc.exe delete TasklumenSvc` in a terminal of an administrator.
 3. The folder `Tasklumen` in the Task Scheduler, if there is one.
 4. The folder `C:\Program Files\Tasklumen`.
-5. The keys `Tasklumen` under `HKEY_LOCAL_MACHINE\SOFTWARE`, under
+5. `Tasklumen.lnk` in `C:\ProgramData\Microsoft\Windows\Start Menu\Programs`.
+6. The keys `Tasklumen` under `HKEY_LOCAL_MACHINE\SOFTWARE`, under
    `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` and under
    `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\EventLog\Application`.
 
 The copy for one user has only the folder `%LOCALAPPDATA%\Programs\Tasklumen`, its entry in the Start menu,
 and the key `Tasklumen` under `HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`.
-Settings and history are in `%LOCALAPPDATA%\Tasklumen`.
+For both kinds: settings and history are in `%LOCALAPPDATA%\Tasklumen`. If you let Tasklumen start with
+Windows, there is also the value `Tasklumen` under
+`HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`.
 
 ## If your antivirus program reports it
 

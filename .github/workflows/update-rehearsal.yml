@@ -16,6 +16,9 @@ on:
       - .github/scripts/lifecycle.ps1
       - .github/scripts/update-rehearsal.ps1
       - apps/setup/**
+      - apps/tasklumen/src/updates.rs
+      - apps/tasklumen/src/updates/**
+      - crates/ipc/**
       - crates/update/**
       - tools/release/src/**
       - xtask/**

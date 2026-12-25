@@ -8,12 +8,16 @@
 # With -Later, the package of a later version for an installed copy, the installed setup also puts that
 # version in place, as it does after a click on Install in the app. Both versions need the same keys.
 #
+# With -OrderFile, tools/release/order.toml, it checks that the programs have the number that stands
+# there. A package made with --quick has it only if TASKLUMEN_EPOCH and TASKLUMEN_SEQ were set.
+#
 # The per-user copy is installed, checked and removed too, with the command of its entry: once while
 # its app is open, which has to end first, and once while nothing runs.
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [string] $Earlier,
     [string] $Later,
+    [string] $OrderFile,
     [int] $TimeoutSeconds = 180
 )
 $ErrorActionPreference = 'Stop'
@@ -57,6 +61,22 @@ function Invoke-Line([string] $line) {
 
 function Get-Value([string] $key, [string] $name) {
     (Get-ItemProperty $key -Name $name -ErrorAction SilentlyContinue).$name
+}
+
+# The number of the newest release that was installed here, as setup writes it: 4 bytes and 8 bytes.
+function Get-HighestOrder {
+    $bytes = [byte[]] (Get-Value $keys.Machine 'MaxSeq')
+    if ($bytes.Count -eq 12) { "$([BitConverter]::ToUInt32($bytes, 0)).$([BitConverter]::ToUInt64($bytes, 4))" }
+}
+
+# The number in order.toml, written in the same way.
+function Get-ExpectedOrder([string] $file) {
+    $text = Get-Content $file -Raw
+    $numbers = foreach ($name in 'epoch', 'seq') {
+        if ($text -notmatch "(?m)^$name = (\d+)\r?$") { throw "${file}: no $name" }
+        $Matches[1]
+    }
+    $numbers -join '.'
 }
 
 # What Windows knows about us, to compare before and after.
@@ -124,6 +144,10 @@ Check (Test-Path (Join-Path $machine 'tasklumen-launcher.exe')) 'launcher at its
 Check (Test-Path (Join-Path $machine 'tl.exe')) 'shim at its stable path'
 Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $version) 'CurrentVersion'
 Check ("$(Get-Value $keys.Machine 'InstallDir')".TrimEnd('\') -eq $machine) 'InstallDir'
+if ($OrderFile) {
+    $expected = Get-ExpectedOrder $OrderFile
+    Check ((Get-HighestOrder) -eq $expected) "its number is $expected (it is $(Get-HighestOrder))"
+}
 Check ((Get-Value $keys.MachineEntry 'DisplayName') -eq 'Tasklumen') 'entry: DisplayName without a version'
 Check ((Get-Value $keys.MachineEntry 'DisplayVersion') -eq $version) 'entry: DisplayVersion'
 Check ((Get-Value $keys.MachineEntry 'Publisher') -eq 'Solvaris') 'entry: Publisher'
@@ -216,12 +240,6 @@ function Update-Earlier([switch] $InTray) {
     Test-NewApp $old (Join-Path $app 'tasklumen.exe')
     Check (-not (Test-Path (Join-Path $machine "app-$earlierVersion"))) 'the earlier files are gone'
     Uninstall-Machine
-}
-
-# The number of the newest release that was installed here, as setup writes it: 4 bytes and 8 bytes.
-function Get-HighestOrder {
-    $bytes = [byte[]] (Get-Value $keys.Machine 'MaxSeq')
-    if ($bytes.Count -eq 12) { "$([BitConverter]::ToUInt32($bytes, 0)).$([BitConverter]::ToUInt64($bytes, 4))" }
 }
 
 function Update-Later {

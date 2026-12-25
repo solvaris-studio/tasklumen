@@ -16,7 +16,7 @@ writes and signs release.json, makes the packages and checks them as a copy of T
 changes nothing on GitHub. In between, install and try the files in the folder "files".
 
 The second one publishes the draft, then the packages, then release.json for each channel, and
-reads it back.
+compares what is there with what was made. It replaces no package and no newer beta.
 
 It runs in a clean checkout of the tag, because the keys and the number of the release come from
 there. It builds no program that is shipped.
@@ -57,7 +57,8 @@ $tag = "v$Version"
 # The one that has the packages of a version.
 function Get-Channel([string] $of) { if ($of.Contains('-')) { 'beta' } else { 'stable' } }
 $channel = Get-Channel $Version
-# A stable version is also the newest one for those who want beta versions.
+# A stable version is also the newest one for those who want beta versions, unless a beta is newer:
+# see where $channels changes below.
 $channels = @($channel, 'beta' | Select-Object -Unique)
 $Folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
 $files = Join-Path $Folder 'files'
@@ -98,10 +99,19 @@ function Get-Assets([string] $of) {
     $releases = Invoke-Tool gh @('release', 'list', '--repo', $Repository, '--limit', '200', '--json', 'tagName,isDraft')
     $found = $releases | ConvertFrom-Json | Where-Object tagName -EQ $of
     if (-not $found) { return $null }
+    # GitHub would show any one of them.
+    if (@($found).Count -gt 1) {
+        throw "$(@($found).Count) releases have the tag $of. Delete the drafts that earlier attempts have left"
+    }
     $release = Invoke-Tool gh @('release', 'view', $of, '--repo', $Repository, '--json', 'assets') | ConvertFrom-Json
     $assets = @{}
     foreach ($asset in $release.assets) { $assets[$asset.name] = $asset }
     @{ IsDraft = $found.isDraft; Assets = $assets }
+}
+
+# Whether a release has this file, and whole. GitHub says the SHA-256 of each one.
+function Test-Asset($release, [IO.FileInfo] $file) {
+    $release.Assets[$file.Name].digest -eq 'sha256:' + (Get-FileHash $file.FullName).Hash.ToLowerInvariant()
 }
 
 # release.json as copies get it now, or $null.
@@ -224,13 +234,41 @@ Step 'Check everything again'
 Invoke-Release @('check', $packages) | ForEach-Object { Write-Host "ok  $_" }
 $ours = Get-Content $json -Raw | ConvertFrom-Json
 if ($ours.version -ne $Version) { throw "$json is for $($ours.version)" }
+$now = [ordered]@{}
+foreach ($of in 'stable', 'beta') {
+    $published = Get-Published $of
+    if ($published) { $now[$of] = $published }
+}
+$highest = (@($now.Values | ForEach-Object { $_.Release.seq }) + $ours.seq | Measure-Object -Maximum).Maximum
+$again = "Sign this version again into a new folder, with -Seq $($highest + 1) -Payloads '$built'"
+# A copy remembers one number for both channels, and refuses another release.json with the same one.
+foreach ($of in $now.Keys) {
+    $theirs = $now[$of].Release
+    $number = "$($theirs.epoch).$($theirs.seq)"
+    if ($theirs.epoch -ne $ours.epoch) {
+        throw "$of has the number $number. For another epoch see `"A key is lost or stolen`" in README.md"
+    }
+    if ($theirs.seq -gt $ours.seq) { throw "$of has the number $number already. $again" }
+    if ($theirs.seq -eq $ours.seq -and $now[$of].Hash -ne (Get-FileHash $json).Hash) {
+        throw "$of has another release.json with the number $number. $again"
+    }
+}
+if ($channel -eq 'stable' -and $now['beta']) {
+    $newest = $now['beta'].Release.version
+    if ([semver] $newest -gt [semver] $Version) {
+        $channels = @('stable')
+        Write-Host "beta keeps $newest, which is newer than $Version. It needs a new signature of its own:" -ForegroundColor Yellow
+        Write-Host 'see "Every 60 days" in README.md' -ForegroundColor Yellow
+    }
+}
 foreach ($of in $channels) {
     if (-not (Get-Assets $of)) { throw "there is no release with the tag $of. README.md says how to make it" }
-    $published = Get-Published $of
-    if (-not $published) { continue }
-    $theirs = $published.Release
-    if ($theirs.epoch -ne $ours.epoch -or $theirs.seq -gt $ours.seq) {
-        throw "$of has the number $($theirs.epoch).$($theirs.seq) already"
+}
+# A package holds the release.json with which it was made, so one of an earlier attempt is another file.
+$there = Get-Assets $channel
+foreach ($file in $made) {
+    if ($there.Assets.ContainsKey($file.Name) -and -not (Test-Asset $there $file)) {
+        throw "$channel has another file with the name $($file.Name). $again"
     }
 }
 # The draft could have changed since the files were tried.
@@ -238,8 +276,7 @@ $release = Get-Assets $tag
 if (-not $release) { throw "there is no release $tag" }
 $tried = @(Get-ChildItem $files -File)
 foreach ($file in $tried) {
-    $digest = 'sha256:' + (Get-FileHash $file.FullName).Hash.ToLowerInvariant()
-    if ($release.Assets[$file.Name].digest -ne $digest) { throw "$($file.Name) is not the file that was tried" }
+    if (-not (Test-Asset $release $file)) { throw "$($file.Name) is not the file that was tried" }
 }
 if ($release.Assets.Count -ne $tried.Count) { throw "$tag has other files than $files" }
 
@@ -256,15 +293,22 @@ if ($release.IsDraft) {
 }
 
 Step "The packages, to $channel"
-$there = (Get-Assets $channel).Assets
 foreach ($file in $made) {
-    if ($there.ContainsKey($file.Name)) { Write-Host "there already: $($file.Name)"; continue }
+    if ($there.Assets.ContainsKey($file.Name)) { Write-Host "there already: $($file.Name)"; continue }
     Invoke-Tool gh @('release', 'upload', $channel, $file.FullName, '--repo', $Repository) | Out-Host
+}
+# No copy looks for them before release.json is there.
+$there = Get-Assets $channel
+foreach ($file in $made) {
+    if (-not (Test-Asset $there $file)) {
+        throw "$channel does not have $($file.Name) as it was made. Delete it there and run this again"
+    }
 }
 
 foreach ($of in $channels) {
     Step "release.json and release.sig, to $of"
     Invoke-Tool gh @('release', 'upload', $of, $json, $sig, '--repo', $Repository, '--clobber') | Out-Host
     if ((Get-Published $of).Hash -ne (Get-FileHash $json).Hash) { throw "$of does not have this release.json" }
+    if (-not (Test-Asset (Get-Assets $of) $sig)) { throw "$of does not have this release.sig" }
 }
 Write-Host "`nPublished. Now ask for updates in a copy with an older version."
