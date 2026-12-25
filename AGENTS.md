@@ -37,11 +37,16 @@ Needs Windows, rustup, the C++ build tools and a Windows SDK (`fxc.exe`).
 | Crates in the service | `cargo deny --manifest-path apps/service/Cargo.toml --config apps/service/deny.toml check bans` |
 | Fuzz targets with their examples | `cargo test --manifest-path fuzz/Cargo.toml --locked` |
 | Patched crates | `bash vendor/check.sh` |
+| Website | `node site/build.mjs`, then `node site/check.mjs`; `node site/serve.mjs` shows it on this PC |
 | Setup and portable ZIP for one kind of PC | `cargo xtask package --arch x64` (`--quick` for tests; result in `target\package\x64`) |
 | Time to the first frame | `target\quick\tasklumen.exe --startup-bench \| Out-Host` prints one line of JSON |
 | Time of a change of page | `target\quick\tasklumen.exe --page-bench \| Out-Host` turns every page twice and prints one line of JSON |
 
 The first build compiles several hundred crates. With little memory, add `-j 4`.
+
+Tests whose name begins with `machine_` change the PC: services, the registry, Windows Task Manager. They run
+only on the machines of GitHub, with `.github/scripts/machine-tests.ps1`. Never set `TASKLUMEN_MACHINE_TESTS`
+on a PC.
 
 ## Map
 
@@ -57,6 +62,7 @@ The first build compiles several hundred crates. With little memory, add `-j 4`.
 | `apps/service`, `apps/elevate` | the optional service, and the program that approves a connection to it |
 | `apps/launcher` | opens the app, or Windows Task Manager if that does not work |
 | `apps/setup` | installs, updates and removes, and turns the replacement of Windows Task Manager on and off |
+| `site` | the website, in English and Hebrew: Node.js scripts without packages, see [site/README.md](site/README.md) |
 | `tools/build`, `tools/release` | build settings of the programs with administrator rights; packs and signs a release |
 | `fuzz` | fuzz targets with their examples, a workspace of its own |
 | `vendor` | two patched crates of the drawing library, see [vendor/README.md](vendor/README.md) |
