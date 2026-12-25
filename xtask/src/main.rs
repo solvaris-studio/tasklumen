@@ -3,6 +3,7 @@
 //! - `cargo xtask package` builds every program for one kind of PC and makes what people download:
 //!   setup with the files of an installed copy inside, and the portable ZIP. Beside them lie the two
 //!   payloads for `tasklumen-release draft`.
+//! - `cargo xtask web-demo` builds the demo for browsers into a folder of static files.
 //!
 //! Planned:
 //!
@@ -14,6 +15,7 @@
 //!   differ by too much.
 
 mod package;
+mod web_demo;
 
 use clap::Command;
 use std::process::ExitCode;
@@ -23,11 +25,13 @@ fn main() -> ExitCode {
         .about("Tools for developing Tasklumen")
         .subcommand_required(true)
         .arg_required_else_help(true)
-        .subcommand(package::command());
+        .subcommand(package::command())
+        .subcommand(web_demo::command());
     let result = match command.get_matches().subcommand() {
         Some(("package", matches)) => {
             package::Options::from(matches).and_then(|o| package::run(&o))
         }
+        Some(("web-demo", matches)) => web_demo::run(&web_demo::Options::from(matches)),
         _ => Ok(()),
     };
     match result {

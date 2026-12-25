@@ -1,0 +1,40 @@
+/* The page inside the frame. The library puts its canvas into the body and draws everything else. */
+
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+#note {
+  position: fixed;
+  z-index: 1;
+  inset-inline: 0;
+  bottom: 24px;
+  width: fit-content;
+  max-width: min(560px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #1f1f1f;
+  color: #fff;
+  font: 14px/20px "Segoe UI", system-ui, sans-serif;
+  pointer-events: none;
+}
+
+#note[hidden] {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  #note {
+    background: #f3f3f3;
+    color: #1a1a1a;
+  }
+}

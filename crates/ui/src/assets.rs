@@ -5,6 +5,127 @@ use std::borrow::Cow;
 
 gpui_kit::assets::icon_assets!(Extra, [Leaf]);
 
+#[cfg(not(target_family = "wasm"))]
+use gpui_kit::assets::Assets as Library;
+
+// In a browser the library asks the server for each icon when it is drawn. The demo has them inside
+// instead: these are the icons that the library puts into a program for Windows.
+#[cfg(any(target_family = "wasm", test))]
+gpui_kit::assets::icon_assets!(
+    Inside,
+    [
+        ALargeSmall,
+        ArrowDown,
+        ArrowLeft,
+        ArrowRight,
+        ArrowUp,
+        Asterisk,
+        Ban,
+        Battery,
+        BatteryCharging,
+        BatteryFull,
+        BatteryLow,
+        BatteryMedium,
+        BatteryWarning,
+        Bell,
+        BookOpen,
+        Bot,
+        Building2,
+        Calendar,
+        CaseSensitive,
+        ChartPie,
+        Check,
+        ChevronDown,
+        ChevronLeft,
+        ChevronRight,
+        ChevronsUpDown,
+        ChevronUp,
+        CircleAlert,
+        CircleCheck,
+        CircleUser,
+        CircleX,
+        Close,
+        Copy,
+        Cpu,
+        Dash,
+        Delete,
+        Ellipsis,
+        EllipsisVertical,
+        ExternalLink,
+        Eye,
+        EyeOff,
+        File,
+        FileText,
+        Folder,
+        FolderClosed,
+        FolderOpen,
+        Frame,
+        GalleryVerticalEnd,
+        Github,
+        Globe,
+        HardDrive,
+        Heart,
+        HeartOff,
+        Inbox,
+        Info,
+        Inspector,
+        LayoutDashboard,
+        Loader,
+        LoaderCircle,
+        Map,
+        Maximize,
+        MemoryStick,
+        Menu,
+        Mic,
+        Minimize,
+        Minus,
+        Moon,
+        Network,
+        Palette,
+        PanelBottom,
+        PanelBottomOpen,
+        PanelLeft,
+        PanelLeftClose,
+        PanelLeftOpen,
+        PanelRight,
+        PanelRightClose,
+        PanelRightOpen,
+        Pause,
+        Play,
+        Plus,
+        Redo,
+        Redo2,
+        RefreshCw,
+        Replace,
+        ResizeCorner,
+        RotateCw,
+        Search,
+        Settings,
+        Settings2,
+        SortAscending,
+        SortDescending,
+        Square,
+        SquareTerminal,
+        Star,
+        StarFill,
+        StarOff,
+        Sun,
+        ThumbsDown,
+        ThumbsUp,
+        TriangleAlert,
+        Undo,
+        Undo2,
+        User,
+        WholeWord,
+        WindowClose,
+        WindowMaximize,
+        WindowMinimize,
+        WindowRestore,
+    ]
+);
+#[cfg(target_family = "wasm")]
+use Inside as Library;
+
 /// The icons of the list of pages: our own, on a grid of 16 px with lines of 1 px (`system.md` 5.3).
 /// The name is that of the word beside it.
 const OWN: [(&str, &[u8]); 9] = [
@@ -54,7 +175,7 @@ impl AssetSource for Assets {
         }
         match Extra.load(path)? {
             Some(icon) => Ok(Some(icon)),
-            None => gpui_kit::assets::Assets.load(path),
+            None => Library.load(path),
         }
     }
 
@@ -62,7 +183,7 @@ impl AssetSource for Assets {
         let mut all = Extra.list(path)?;
         let own = OWN.iter().map(|(own, _)| *own);
         all.extend(own.filter(|own| own.starts_with(path)).map(Into::into));
-        all.extend(gpui_kit::assets::Assets.list(path)?);
+        all.extend(Library.list(path)?);
         Ok(all)
     }
 }
@@ -74,7 +195,7 @@ pub(crate) fn leaf() -> gpui_kit::component::Icon {
 
 #[cfg(test)]
 mod tests {
-    use super::Assets;
+    use super::{Assets, Inside, Library};
     use gpui_kit::AssetSource as _;
 
     #[test]
@@ -86,6 +207,19 @@ mod tests {
         assert_eq!(listed.len(), super::OWN.len());
         for path in listed {
             assert!(Assets.load(&path).unwrap().is_some(), "{path}");
+        }
+    }
+
+    #[test]
+    fn the_demo_for_browsers_has_every_icon_of_the_library() {
+        let all = Library.list("icons/").unwrap();
+        assert_eq!(Inside.list("icons/").unwrap().len(), all.len());
+        for path in all {
+            assert_eq!(
+                Inside.load(&path).unwrap(),
+                Library.load(&path).unwrap(),
+                "{path}"
+            );
         }
     }
 }

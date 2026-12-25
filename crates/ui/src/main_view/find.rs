@@ -2,7 +2,7 @@
 //! then who uses it. It stands behind Processes, which stays selected.
 
 use super::{
-    MainView,
+    IN_BROWSER, MainView,
     pages::{M, button},
     paragraph,
     stops::{Stop as _, frame},
@@ -586,32 +586,39 @@ impl MainView {
                                 )
                             })),
                     )
-                    .child(
-                        button(
-                            "find-choose-file",
-                            word("find-choose-file"),
-                            true,
-                            false,
-                            palette,
-                        )
-                        .flex_none()
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.choose_path(false, window, cx)),
-                        ),
-                    )
-                    .child(
-                        button(
-                            "find-choose-folder",
-                            word("find-choose-folder"),
-                            true,
-                            false,
-                            palette,
-                        )
-                        .flex_none()
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.choose_path(true, window, cx)),
-                        ),
-                    ),
+                    .when(!IN_BROWSER, |entry| {
+                        entry
+                            .child(
+                                button(
+                                    "find-choose-file",
+                                    word("find-choose-file"),
+                                    true,
+                                    false,
+                                    palette,
+                                )
+                                .flex_none()
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| {
+                                        this.choose_path(false, window, cx);
+                                    },
+                                )),
+                            )
+                            .child(
+                                button(
+                                    "find-choose-folder",
+                                    word("find-choose-folder"),
+                                    true,
+                                    false,
+                                    palette,
+                                )
+                                .flex_none()
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| {
+                                        this.choose_path(true, window, cx);
+                                    },
+                                )),
+                            )
+                    }),
             )
             .when(wrong, |entry| {
                 entry.child(words(body).child(word("find-wrong")))

@@ -27,6 +27,9 @@ window-minimize = Minimieren
 window-maximize = Maximieren
 window-restore = Wiederherstellen
 window-close = Schließen
+# The demo in a browser. The second stands after "was not saved:", as the reason.
+demo-opens-window = Das ist eine Demo. Auf einem echten PC öffnet sich hier ein anderes Fenster.
+demo-saves-nothing = Die Demo speichert keine Dateien.
 
 ## Resources. The same five words everywhere.
 

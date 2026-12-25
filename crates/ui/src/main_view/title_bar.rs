@@ -3,7 +3,7 @@
 //! move the window and which are its buttons. A part that moves the window is never the parent
 //! of something that can be clicked: Windows would take the click.
 
-use super::{MainView, stops::Stop as _};
+use super::{IN_BROWSER, MainView, stops::Stop as _};
 use crate::direction::Sides as _;
 use crate::{
     now,
@@ -14,7 +14,9 @@ use gpui_kit::{
     Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window,
     WindowControlArea,
     component::{Icon, IconName, Sizable as _, input::Input},
-    div, font, px,
+    div, font,
+    prelude::FluentBuilder as _,
+    px,
 };
 use tasklumen_core::model::{Page, Snapshot};
 
@@ -75,7 +77,7 @@ impl MainView {
         };
         let gap = if width < 800. { 8. } else { 16. };
 
-        let room = width - pages - field - gap - 3. * BUTTON - 24.;
+        let room = width - pages - field - gap - if IN_BROWSER { 0. } else { 3. * BUTTON } - 24.;
         let left = |room: f32, chip: &Option<(_, f32)>| {
             room - chip.as_ref().map_or(0., |(_, width)| width + 8.)
         };
@@ -236,27 +238,29 @@ impl MainView {
                     .h_full()
                     .window_control_area(WindowControlArea::Drag),
             )
-            .child(caption(
-                "minimise",
-                "\u{E921}",
-                WindowControlArea::Min,
-                active,
-                palette,
-            ))
-            .child(caption(
-                "maximise",
-                if maximized { "\u{E923}" } else { "\u{E922}" },
-                WindowControlArea::Max,
-                active,
-                palette,
-            ))
-            .child(caption(
-                "close",
-                "\u{E8BB}",
-                WindowControlArea::Close,
-                active,
-                palette,
-            ))
+            .when(!IN_BROWSER, |bar| {
+                bar.child(caption(
+                    "minimise",
+                    "\u{E921}",
+                    WindowControlArea::Min,
+                    active,
+                    palette,
+                ))
+                .child(caption(
+                    "maximise",
+                    if maximized { "\u{E923}" } else { "\u{E922}" },
+                    WindowControlArea::Max,
+                    active,
+                    palette,
+                ))
+                .child(caption(
+                    "close",
+                    "\u{E8BB}",
+                    WindowControlArea::Close,
+                    active,
+                    palette,
+                ))
+            })
     }
 }
 

@@ -29,7 +29,7 @@ jobs:
       - run: rustup toolchain install
       - run: cargo fmt --check
 
-  # The crates without Windows calls have to work elsewhere too: the browser demo will use them.
+  # The crates without Windows calls have to work elsewhere too: the browser demo uses them.
   # So do the parts of `ipc` and `update` that read what other programs and the network send.
   portable:
     name: Portable crates
@@ -178,6 +178,38 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe" -Earlier "$env:RUNNER_TEMP/tasklumen-setup-$env:ARCH.exe"
+
+  # The demo for browsers, the only WebAssembly with a window. A quick build is large, but shows that
+  # everything fits together.
+  web-demo:
+    name: Browser demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # The version of the crate in Cargo.lock; `cargo xtask web-demo` refuses another.
+      VERSION: 0.2.130
+      SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install wasm-bindgen
+        run: |
+          name="wasm-bindgen-$VERSION-x86_64-unknown-linux-musl"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/wasm-bindgen.tar.gz" \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/wasm-bindgen.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 "$name/wasm-bindgen"
+      - run: cargo clippy -p tasklumen-web-demo --target wasm32-unknown-unknown --locked -- -D warnings
+      - run: cargo xtask web-demo --quick --out "$RUNNER_TEMP/web-demo" --wasm-bindgen "$RUNNER_TEMP/wasm-bindgen"
+
   vendor:
     name: Patched crates match their patches
     runs-on: ubuntu-24.04
@@ -310,7 +342,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [format, portable, check, app, machine, lifecycle, vendor, worker, dependencies, secrets, workflows, website]
+    needs: [format, portable, check, app, machine, lifecycle, web-demo, vendor, worker, dependencies, secrets, workflows, website]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

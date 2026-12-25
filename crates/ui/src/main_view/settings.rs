@@ -3,7 +3,7 @@
 //! Manager, Updates and Crash reports.
 
 use super::{
-    MainView,
+    MainView, no_dialog,
     pages::{M, button, button_face},
     stops::Stop as _,
 };
@@ -851,7 +851,7 @@ impl MainView {
                 Ok(Ok(Some(path))) => path,
                 Ok(Err(error)) => {
                     let _ = this.update(cx, |this, cx| {
-                        this.copying = Copying::Failed(error.to_string());
+                        this.copying = Copying::Failed(no_dialog(&error, &this.texts));
                         cx.notify();
                     });
                     return;

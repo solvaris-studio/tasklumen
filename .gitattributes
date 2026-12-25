@@ -3,6 +3,7 @@
 *.ico binary
 *.gif binary
 *.webp binary
+*.ttf binary
 *.wasm binary
 *.db binary
 fuzz/corpus/** binary
