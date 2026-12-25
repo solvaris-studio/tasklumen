@@ -1374,7 +1374,10 @@ pub(crate) fn map(
     let per_byte = width / installed;
     // The app of the sentence, if the sentence is about the memory. Low memory can also stand below a
     // sentence about something else, and that names another app.
-    let headline = snapshot.verdict.as_ref().and_then(|it| it.headline.as_ref());
+    let headline = snapshot
+        .verdict
+        .as_ref()
+        .and_then(|it| it.headline.as_ref());
     let lit_app = headline
         .filter(|found| matches!(found.rule, RuleId::R01 | RuleId::R07))
         .and_then(|found| app_of(&found.args));

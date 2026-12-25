@@ -638,7 +638,11 @@ pub(crate) fn heard_picture(snapshot: Option<&Snapshot>, texts: &Texts) -> Strin
                 _ => {
                     let long = i64::from(*step_s) * values.len() as i64;
                     // Whole hours from two on, as the sentence says it.
-                    let long = if long < 7200 { long } else { long - long % 3600 };
+                    let long = if long < 7200 {
+                        long
+                    } else {
+                        long - long % 3600
+                    };
                     let time = Value::Text(texts.long_length(long));
                     let args = [("app", of(ArgName::App)), ("time", time)];
                     text("chart-memory-over", &args)

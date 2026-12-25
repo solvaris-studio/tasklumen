@@ -297,7 +297,10 @@ fn a_missing_value_says_why_in_every_language() {
             assert!(words.chars().count() > name.chars().count() + 2, "{words}");
             assert!(!words.contains(MISSING) && !words.contains('{'), "{words}");
             // Each reason has words of its own, and names keep their capital within a line.
-            assert!(!words.contains("windows") && !words.contains("tasklumen"), "{words}");
+            assert!(
+                !words.contains("windows") && !words.contains("tasklumen"),
+                "{words}"
+            );
             assert!(!all.contains(&words), "{words}");
             all.push(words);
         }
