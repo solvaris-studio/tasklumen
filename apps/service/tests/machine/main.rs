@@ -13,7 +13,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 use tasklumen_ipc::bounded::BStr;
-use tasklumen_ipc::frame::encode;
+use tasklumen_ipc::frame::{FrameReader, Kind, Side, encode};
 use tasklumen_ipc::msg::{self, Error, GrantState, Hello, PROTO, Reply, Request, Role, Streams};
 use tasklumen_ipc::names::{file, pipe};
 use tasklumen_ipc::win::client::{Client, ClientError};
@@ -22,6 +22,7 @@ use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::random;
 use tasklumen_ipc::win::sd::{PIPE_SDDL, describe, instance_pipe};
 use tasklumen_ipc::win::server::Listener;
+use tasklumen_ipc::win::testing::is_in_front;
 use tasklumen_ipc::win::token::with_privilege;
 use tools::{Fake, Installed, SOON, STOPPED, as_meant, connect, open, publish, published, user};
 use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
@@ -66,7 +67,7 @@ fn the_tools_of_these_tests_work() {
 
 #[test]
 #[ignore = "changes the PC"]
-fn it_comes_when_it_is_needed_and_goes_by_itself() {
+fn machine_it_comes_when_it_is_needed_and_goes_by_itself() {
     let service = Installed::new();
     assert_eq!(service.number("STATE"), STOPPED);
     let client = connect(Role::Cli);
@@ -87,7 +88,7 @@ fn it_comes_when_it_is_needed_and_goes_by_itself() {
 
 #[test]
 #[ignore = "changes the PC"]
-fn whoever_stops_it_stops_it_at_once() {
+fn machine_whoever_stops_it_stops_it_at_once() {
     let service = Installed::new();
     let mut client = connect(Role::Cli);
     // Somebody who never listens does not hold it up.
@@ -103,7 +104,7 @@ fn whoever_stops_it_stops_it_at_once() {
 
 #[test]
 #[ignore = "changes the PC"]
-fn nobody_can_pose_as_the_service() {
+fn machine_nobody_can_pose_as_the_service() {
     let service = Installed::new();
     // Somebody was here first, and has written down his own name.
     let early = Fake::new(pipe::service(random::nonce().unwrap()));
@@ -138,24 +139,43 @@ fn nobody_can_pose_as_the_service() {
 
 #[test]
 #[ignore = "changes the PC"]
-fn only_normal_programs_of_this_pc_reach_the_pipe() {
+fn machine_only_normal_programs_of_this_pc_reach_the_pipe() {
     let _service = Installed::new();
     let _client = connect(Role::Cli);
     let name = published().unwrap();
     win::with_trust(win::MEDIUM, || open(&name)).unwrap();
     let low = win::with_trust(win::LOW, || open(&name).map(drop));
     assert_eq!(low, Err(ERROR_ACCESS_DENIED));
-    // The way over the network, also if it leads back to this PC.
+    // The way over the network, also if it leads back to this PC. Whoever comes there is refused
+    // twice: by the pipe itself, whatever its access list says, and by the access list.
+    let access = format!("D:P(A;;GA;;;{})", user());
     for pc in ["localhost", "127.0.0.1"] {
-        let remote = name.replacen(r"\\.\", &format!(r"\\{pc}\"), 1);
-        assert_ne!(remote, name);
-        assert!(open(&remote).is_err(), "{remote}");
+        let over = |name: &str| {
+            let remote = name.replacen(r"\\.\", &format!(r"\\{pc}\"), 1);
+            assert_ne!(remote, name);
+            open(&remote).map(drop)
+        };
+        let new_name = || pipe::service(random::nonce().unwrap());
+        // Without both, the way must be open. Otherwise this machine refuses everybody, and
+        // nothing below would say anything about us.
+        let everybody = new_name();
+        let _pipe = win::pipe_for_other_pcs(&everybody, &access);
+        assert_eq!(over(&everybody), Ok(()), "{pc}: cannot be tried here");
+
+        let ours = new_name();
+        let mut listener = Listener::new(&ours, &access).unwrap();
+        let _end = listener.listen().unwrap();
+        let refused = [over(&ours), over(&name)];
+        println!("{pc}: {refused:?}");
+        assert_eq!(refused, [Err(ERROR_ACCESS_DENIED); 2], "{pc}");
+        // It was the way and not the pipe.
+        open(&ours).unwrap();
     }
 }
 
 #[test]
 #[ignore = "changes the PC"]
-fn a_flood_leaves_nothing_behind() {
+fn machine_a_flood_leaves_nothing_behind() {
     let service = Installed::new();
     let mut client = connect(Role::Cli);
     let name = published().unwrap();
@@ -193,6 +213,20 @@ fn a_flood_leaves_nothing_behind() {
 
 const MARK: &str = "a-word-that-nobody-else-may-see";
 
+/// What the service has told without a question, out of everything that it has sent.
+fn events(mut bytes: &[u8]) -> Vec<msg::Event> {
+    let mut reader = FrameReader::new(Side::Client);
+    let mut events = Vec::new();
+    while !bytes.is_empty() {
+        let count = bytes.read(reader.space()).unwrap();
+        let frame = reader.filled(count).unwrap();
+        if let Some(frame) = frame.filter(|frame| frame.kind == Kind::Event) {
+            events.push(frame.read().unwrap());
+        }
+    }
+    events
+}
+
 /// A program with this word on its command line. It waits for a line that never comes.
 fn marked() -> Child {
     Command::new("cmd.exe")
@@ -205,7 +239,7 @@ fn marked() -> Child {
 
 #[test]
 #[ignore = "changes the PC"]
-fn without_an_approval_there_are_only_numbers() {
+fn machine_without_an_approval_there_are_only_numbers() {
     let service = Installed::new();
     connect(Role::Cli);
     let mut secret = marked();
@@ -244,6 +278,18 @@ fn without_an_approval_there_are_only_numbers() {
     }
     let refused = encode(3, &Reply::Err(Error::NeedGrant)).unwrap();
     assert!(bytes.windows(refused.len()).any(|part| part == refused));
+    // The numbers of this very program came, and they were all that came.
+    let events = events(&bytes);
+    let numbers = events.iter().filter(|event| match event {
+        msg::Event::Sample(sample) => sample.procs.iter().any(|process| process.id == id),
+        _ => false,
+    });
+    let count = numbers.count();
+    println!(
+        "{count} samples with the program among {} events",
+        events.len()
+    );
+    assert!(count > 0, "{events:?}");
     secret.kill().unwrap();
     secret.wait().unwrap();
 }
@@ -293,7 +339,7 @@ fn app(path: &Path) -> (Child, impl FnMut(&str) -> String + use<>) {
 
 #[test]
 #[ignore = "changes the PC"]
-fn an_administrator_approves_the_installed_app_and_no_other() {
+fn machine_an_administrator_approves_the_installed_app_and_no_other() {
     let _service = Installed::new();
     let _client = connect(Role::Cli);
     let install = Install::of_this_pc().unwrap();
@@ -325,10 +371,12 @@ fn an_administrator_approves_the_installed_app_and_no_other() {
 
     let event = says("event");
     let details = says("details");
+    println!("approval: {event}");
     if event.contains(&format!("{:?}", GrantState::Active)) {
         assert!(details.contains("the_app"), "{details}");
     } else {
         // Nobody sits in front of this machine, so the approval waits for him.
+        assert!(!is_in_front(), "{event}");
         let paused = format!("{:?}", GrantState::PausedLocked);
         assert!(event.contains(&paused), "{event}");
         assert!(details.contains("NeedGrant"), "{details}");

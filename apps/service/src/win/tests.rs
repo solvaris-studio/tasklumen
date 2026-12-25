@@ -1,5 +1,6 @@
 //! What several tests of the Windows side need.
 
+use super::shared::Shared;
 use crate::os::{Failure, Listed, Service, StartupEntry};
 use crate::probe::{Probe, Reading, Rights};
 use std::os::windows::process::CommandExt;
@@ -56,7 +57,8 @@ impl Drop for Child {
     }
 }
 
-/// Opens every process without a question. Only for those that a test has started itself.
+/// Opens every process without a question. Only for those that a test has started itself. What there
+/// is on this PC it says truly, because there is no plan without it.
 #[derive(Default)]
 pub(super) struct NoGuard {
     /// What is being counted at the moment.
@@ -65,7 +67,7 @@ pub(super) struct NoGuard {
 
 impl Probe for NoGuard {
     fn processes(&self) -> Result<Vec<Listed>, Refusal> {
-        Err(Refusal::CheckFailed)
+        Shared::default().processes()
     }
 
     fn pin(&self, id: ProcId, rights: Rights, _: &[u32]) -> Result<Process, Refusal> {
@@ -100,7 +102,7 @@ impl Probe for NoGuard {
     }
 
     fn services(&self) -> Result<Vec<Service>, Refusal> {
-        Err(Refusal::CheckFailed)
+        Shared::default().services()
     }
 
     fn check_service(&self, _: &Service) -> Result<(), Refusal> {
