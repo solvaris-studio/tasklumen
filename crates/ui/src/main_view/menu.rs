@@ -2,7 +2,11 @@
 //! selected row is disabled, not hidden. It opens at the pointer, or under the row when the
 //! keyboard opened it, and stays inside the window.
 
-use super::{MainView, pages::M};
+use super::{
+    MainView,
+    pages::M,
+    shapes::{self, Drawn as _},
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     Confirm, Down, First, Last, ShowMenu, Up,
@@ -326,6 +330,10 @@ impl MainView {
                     .into_any_element();
             };
             let enabled = entry.enabled(&open.offer);
+            // The keyboard is on it: in a contrast theme it is filled, as under the pointer.
+            let is_chosen = open.chosen == Some(at);
+            let (around, colours) = (palette, palette.chosen(is_chosen));
+            let palette = &*colours;
             let word = self
                 .texts
                 .text(entry.word(&open.offer), &[])
@@ -351,22 +359,25 @@ impl MainView {
                 } else {
                     palette.ink_off
                 })
-                .child(entry.icon().size(px(16.)).text_color(icon))
+                .child(entry.icon().size(px(16.)).ink_inside(icon, palette))
                 .child(div().flex_1().child(word))
                 .children(entry.keys().map(|keys| {
                     div()
                         .ps(px(24.))
                         .font_family(small.family)
                         .text_size(small.size)
-                        .text_color(if enabled {
-                            palette.ink_2
-                        } else {
-                            palette.ink_off
-                        })
+                        .ink_inside(
+                            if enabled {
+                                palette.ink_2
+                            } else {
+                                palette.ink_off
+                            },
+                            palette,
+                        )
                         .child(keys)
                 }));
             // The keyboard is on it: the ground of the pointer and a frame of 2 px inside.
-            let row = if open.chosen == Some(at) {
+            let row = if is_chosen {
                 row.bg(palette.hover_raise)
                     .border_2()
                     .border_color(palette.ink)
@@ -374,9 +385,7 @@ impl MainView {
                 row
             };
             if enabled {
-                let (hover, press) = (palette.hover_raise, palette.press_raise);
-                row.hover(move |style| style.bg(hover))
-                    .active(move |style| style.bg(press))
+                shapes::entry(row, around)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.perform(entry, window, cx);
                     }))
@@ -403,7 +412,7 @@ impl MainView {
             .bg(palette.raise)
             .border_1()
             .border_color(palette.rule_strong)
-            .shadow_lg()
+            .above_page(palette)
             .children(entries);
         Some(
             deferred(

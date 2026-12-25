@@ -5,6 +5,7 @@ use super::{
     MainView,
     pages::{M, button},
     settings::{segment, segments},
+    shapes::Drawn as _,
     startup_apps::cell,
 };
 use crate::direction::{Sides as _, h_flex};
@@ -294,19 +295,16 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
                         .text_right()
                         .child(row.cpu.clone()),
                 )
-                .child(
-                    div().w(px(ruler)).h(px(8.)).flex_none().child(
-                        div()
-                            .h_full()
-                            .w(px(filled))
-                            .rounded(px(2.))
-                            .bg(if row.rest {
-                                palette.column_2
-                            } else {
-                                palette.column
-                            }),
+                .child(div().w(px(ruler)).h(px(8.)).flex_none().child(
+                    div().h_full().w(px(filled)).rounded(px(2.)).quiet(
+                        if row.rest {
+                            palette.column_2
+                        } else {
+                            palette.column
+                        },
+                        palette,
                     ),
-                ),
+                )),
         )
         .when(io, |line| {
             line.child(

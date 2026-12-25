@@ -5,13 +5,14 @@
 use super::{
     MainView, begin, lit_paragraph,
     now_page::{clicks, height, lines, plain, text},
-    on, paragraph,
+    paragraph,
+    shapes::{Drawn as _, Shapes as _},
 };
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     look_back,
     now::{self, Block, Button, Said},
-    theme::{Palette, Tokens, TypeRole},
+    theme::{self, Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     App, AppContext as _, Context, FocusHandle, InteractiveElement as _, InteractiveText,
@@ -350,14 +351,9 @@ impl QuickView {
         body: TypeRole,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let face = if button.outlined {
-            div()
-                .border_1()
-                .border_color(palette.control_edge)
-                .text_color(palette.ink)
-        } else {
-            div().bg(palette.accent).text_color(on(palette.accent))
-        };
+        let face = div()
+            .face(!button.outlined, palette)
+            .pointed_face(None, palette);
         let pressed = button.clone();
         face.id("quick-button")
             .debug_selector(|| "quick-button".to_owned())
@@ -397,13 +393,14 @@ fn link(
         .text_color(palette.ink)
         .underline()
         .text_decoration_color(palette.rule_strong)
-        .hover(|style| style.text_decoration_color(palette.ink))
+        .hover(|style| style.text_decoration_color(palette.pointed_ink()))
         .child(words)
 }
 
 impl Render for QuickView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Tokens::get().now(cx.theme().mode.is_dark());
+        theme::dress(&palette, cx);
         let tokens = Tokens::get();
         let (body, small, value) = (
             tokens.role("body"),

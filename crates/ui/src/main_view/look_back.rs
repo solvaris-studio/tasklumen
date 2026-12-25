@@ -7,6 +7,7 @@ use super::{
     pages::M,
     paragraph,
     settings::{segment, segments},
+    shapes::{Drawn as _, Shapes as _},
     stops::{Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -19,7 +20,9 @@ use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, MouseButton,
     NavigationDirection, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
     component::{Icon, v_flex},
-    div, px,
+    div,
+    prelude::FluentBuilder as _,
+    px,
 };
 use tasklumen_core::model::{Page, RowRef, Snapshot};
 
@@ -246,11 +249,11 @@ impl MainView {
             .justify_center()
             .rounded(px(4.))
             .cursor_pointer()
-            .hover(|style| style.bg(palette.hover))
+            .pointed_face(Some(palette.hover), palette)
             .child(
                 Icon::new(crate::direction::back())
                     .size(px(16.))
-                    .text_color(palette.ink),
+                    .ink_inside(palette.ink, palette),
             )
             .stop(palette)
             .on_click(cx.listener(|this, _, window, cx| this.leave_look_back(window, cx)));
@@ -397,7 +400,11 @@ impl MainView {
                         .top_0()
                         .w(px(10.))
                         .h(px(ground))
-                        .bg(palette.well),
+                        // Its frame in a contrast theme, where the well has no colour.
+                        .map(|band| match palette.contrast {
+                            Some(colors) => band.border_1().border_color(colors.highlight),
+                            None => band.bg(palette.well),
+                        }),
                 )
                 .child(
                     div()
@@ -478,11 +485,14 @@ impl MainView {
                 .flex_col()
                 .justify_end()
                 .items_center()
-                .child(div().w(px(2.)).h(px(tall)).bg(if column.above {
-                    palette.column
-                } else {
-                    palette.column_2
-                }));
+                .child({
+                    let line = div().w(px(2.)).h(px(tall));
+                    if column.above {
+                        line.bg(palette.cap())
+                    } else {
+                        line.capped(palette.column_2, palette)
+                    }
+                });
             if let Some(finding) = column.finding.filter(|_| choosing) {
                 slot = slot
                     .cursor_pointer()
@@ -583,6 +593,8 @@ impl MainView {
                 chosen,
             } => {
                 let start = *start;
+                let colours = palette.chosen(*chosen);
+                let palette = &*colours;
                 h_flex()
                     .id(("look-row", at))
                     .w_full()
@@ -592,8 +604,8 @@ impl MainView {
                     .rounded(px(4.))
                     .cursor_pointer()
                     .relative()
-                    .when_chosen(*chosen, palette)
-                    .hover(|style| style.bg(palette.hover))
+                    .chosen_row(*chosen, palette)
+                    .pointed(Some(palette.hover), palette)
                     .child(words(value).w(px(44.)).flex_none().child(time.clone()))
                     .child(
                         words(body)
@@ -772,15 +784,5 @@ impl MainView {
                 )
                 .into_any_element(),
         )
-    }
-}
-/// The chosen row of the list stands on `raise`, as the selected row of a table.
-trait Chosen {
-    fn when_chosen(self, chosen: bool, palette: &Palette) -> Self;
-}
-
-impl<E: gpui_kit::Styled> Chosen for E {
-    fn when_chosen(self, chosen: bool, palette: &Palette) -> Self {
-        if chosen { self.bg(palette.raise) } else { self }
     }
 }

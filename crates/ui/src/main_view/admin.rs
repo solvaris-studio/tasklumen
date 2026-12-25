@@ -2,7 +2,12 @@
 //! Restart on Services and the switches of apps of every user on Startup apps. Here are the questions
 //! before, and the shield in the title bar while an administrator has approved.
 
-use super::{MainView, pages::button, stops::Stop as _};
+use super::{
+    MainView,
+    pages::button,
+    shapes::{self, Drawn as _, Shapes as _},
+    stops::Stop as _,
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask, Outcome, Work},
@@ -10,7 +15,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, component::tooltip::Tooltip, div, px,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 /// The shield of the font that draws the caption buttons.
@@ -217,23 +222,23 @@ impl MainView {
             .font_family(body.family)
             .text_size(body.size)
             .text_color(palette.ink_2)
-            .hover(|style| style.bg(palette.well))
+            .pointed_face(Some(palette.well), palette)
             .child(
                 div()
                     .w(px(GLYPH))
                     .flex_none()
                     .font_family(super::title_bar::GLYPHS)
-                    .text_color(palette.ink)
+                    .ink_inside(palette.ink, palette)
                     .child(SHIELD),
             )
             .children(shield)
             .child(
                 div()
                     .font_weight(body.strong)
-                    .text_color(palette.ink)
+                    .ink_inside(palette.ink, palette)
                     .child(give_up),
             )
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(move |window, cx| shapes::tip(tip.clone(), window, cx))
             .stop(palette)
             .tab_index(1)
             .on_click(cx.listener(|this, _, _, cx| this.give_up_admin(cx)));

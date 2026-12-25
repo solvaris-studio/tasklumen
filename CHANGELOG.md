@@ -21,6 +21,11 @@ All notable changes are listed here. The format follows
   numbers that change every second, and nothing while another window is in front.
 - In a contrast theme of Windows the window takes its colours from Windows: grounds, text, lines, links,
   disabled text, and a frame in the colour of highlight around the selected page and row.
+- In a contrast theme of Windows every state is a shape. The selected row, the chosen range and the entry
+  under the pointer are filled with highlight and take its text, quiet columns and bars are outlines, the
+  one that the sentence names is solid, and there are no shadows and no grid lines. The search field, the
+  scroll bars and the hints now have the colours of the window in every theme, and the logo has its light
+  only while something slows the PC down.
 - A screen reader says a question as an alert, with its reason, and the name of every button in it. On
   Now it finds the picture as a figure whose columns say the app and the amount, and which of them the
   sentence names, and the main button and the link under the reason by their words.

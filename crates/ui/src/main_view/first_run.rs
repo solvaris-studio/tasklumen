@@ -103,7 +103,7 @@ impl MainView {
                     .pt(px(8.))
                     .cursor_pointer()
                     .text_color(palette.ink_2)
-                    .hover(|style| style.text_color(palette.ink).underline())
+                    .hover(|style| style.text_color(palette.pointed_ink()).underline())
                     .stop(palette)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_page(Page::Settings, window, cx);

@@ -5,6 +5,7 @@ use super::{
     MainView,
     pages::{M, button},
     paragraph,
+    shapes::{self, Drawn as _, Shapes as _},
     stops::{Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -20,7 +21,6 @@ use gpui_kit::{
     component::{
         Icon, IconName, Sizable as _,
         input::{Input, InputEvent, InputState},
-        tooltip::Tooltip,
         v_flex,
     },
     div,
@@ -64,7 +64,7 @@ fn cell(column: Column, cell: &Cell, body: TypeRole, palette: &Palette) -> AnyEl
         })
         .child(cell.text.clone())
         .when_some(cell.tip.clone(), |face, tip| {
-            face.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            face.tooltip(move |window, cx| shapes::tip(tip.clone(), window, cx))
         })
         .into_any_element()
 }
@@ -341,12 +341,12 @@ impl MainView {
             .justify_center()
             .rounded(px(4.))
             .cursor_pointer()
-            .hover(|style| style.bg(palette.hover))
-            .tooltip(move |window, cx| Tooltip::new(back_tip.clone()).build(window, cx))
+            .pointed_face(Some(palette.hover), palette)
+            .tooltip(move |window, cx| shapes::tip(back_tip.clone(), window, cx))
             .child(
                 Icon::new(crate::direction::back())
                     .size(px(16.))
-                    .text_color(palette.ink),
+                    .ink_inside(palette.ink, palette),
             )
             .stop(palette)
             .on_click(cx.listener(|this, _, window, cx| {
@@ -568,13 +568,7 @@ impl MainView {
                             .pe(px(4.))
                             .gap(px(8.))
                             .rounded(px(4.))
-                            .bg(palette.layer)
-                            .border_1()
-                            .border_color(if focused {
-                                palette.accent
-                            } else {
-                                palette.control_edge
-                            })
+                            .field(focused, palette)
                             .text_color(palette.ink_2)
                             .child(Icon::new(icon).small())
                             .children(field.map(|field| {
@@ -824,6 +818,8 @@ impl MainView {
             range
                 .map(|at| {
                     let row = &drawn.rows[at];
+                    let colours = palette.chosen(row.selected);
+                    let palette = &*colours;
                     let (key, view) = (row.key, view.clone());
                     let cells = drawn
                         .columns
@@ -842,9 +838,7 @@ impl MainView {
                         .when(row.name.missing, |name| name.text_color(palette.ink_2))
                         .child(row.name.text.clone())
                         .when_some(row.name.tip.clone(), |name, tip| {
-                            name.tooltip(move |window, cx| {
-                                Tooltip::new(tip.clone()).build(window, cx)
-                            })
+                            name.tooltip(move |window, cx| shapes::tip(tip.clone(), window, cx))
                         });
                     h_flex()
                         .id(at)
@@ -853,8 +847,8 @@ impl MainView {
                         .ps(px(M))
                         .pe(px(R))
                         .relative()
-                        .when(row.selected, |line| line.bg(palette.raise))
-                        .hover(|style| style.bg(palette.hover))
+                        .chosen_row(row.selected, palette)
+                        .pointed(Some(palette.hover), palette)
                         .child(
                             h_flex()
                                 .flex_1()
@@ -874,7 +868,7 @@ impl MainView {
                                         .text_color(palette.ink_3)
                                         .child(detail)
                                         .tooltip(move |window, cx| {
-                                            Tooltip::new(tip.clone()).build(window, cx)
+                                            shapes::tip(tip.clone(), window, cx)
                                         })
                                 })),
                         )

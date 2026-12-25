@@ -3,7 +3,13 @@
 //! once, without a question: it can be turned back. An app of every user needs an administrator, so
 //! the service of Tasklumen switches it (`service.md` 7.1).
 
-use super::{MainView, pages::M, settings::switch, stops::frame};
+use super::{
+    MainView,
+    pages::M,
+    settings::switch,
+    shapes::{self, Shapes as _},
+    stops::frame,
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask},
@@ -13,11 +19,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px,
+    StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    prelude::FluentBuilder as _, px,
 };
 use std::sync::Arc;
 use tasklumen_core::model::{Consumer, Query, Refused};
@@ -65,7 +68,7 @@ pub(super) fn cell(
     match &cell.why {
         Some(why) => {
             let why = why.clone();
-            face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx))
                 .into_any_element()
         }
         None => face.into_any_element(),
@@ -293,6 +296,8 @@ impl MainView {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let colours = palette.chosen(row.selected);
+        let palette = &*colours;
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
@@ -336,9 +341,7 @@ impl MainView {
                 None => crate::now::MISSING.to_owned(),
             }));
         let switch = match row.locked.clone() {
-            Some(why) => {
-                face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
-            }
+            Some(why) => face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx)),
             None => {
                 let key = key.clone();
                 // The click also reaches the row, which becomes the selected one.
@@ -356,8 +359,8 @@ impl MainView {
             .pe(px(R))
             .cursor_pointer()
             .relative()
-            .when(row.selected, |line| line.bg(palette.raise))
-            .hover(|style| style.bg(palette.hover))
+            .chosen_row(row.selected, palette)
+            .pointed(Some(palette.hover), palette)
             .child(
                 h_flex()
                     .flex_1()

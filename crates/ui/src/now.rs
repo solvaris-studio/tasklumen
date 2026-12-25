@@ -22,6 +22,12 @@ pub(crate) fn verdict(snapshot: Option<&Snapshot>) -> Verdict {
         .unwrap_or_else(Verdict::checking)
 }
 
+/// Whether something slows the PC down now: then the light of the logo is on (`system.md` 17).
+pub(crate) fn finds(snapshot: Option<&Snapshot>) -> bool {
+    let verdict = snapshot.and_then(|snapshot| snapshot.verdict.as_deref());
+    verdict.is_some_and(|verdict| verdict.state == VerdictState::Finding && !verdict.ended)
+}
+
 /// The finding in a few words for the title bar (`system.md` 5.2), longest first: with the app,
 /// then without it. Whoever shows them takes the first that fits, and none if none does.
 pub(crate) fn short(snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<String> {

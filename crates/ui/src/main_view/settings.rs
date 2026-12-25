@@ -5,6 +5,7 @@
 use super::{
     MainView,
     pages::{M, button, button_face},
+    shapes::{self, Shapes as _},
     stops::Stop as _,
 };
 use crate::direction::{Sides as _, h_flex};
@@ -95,6 +96,9 @@ pub(super) fn segment(
     usable: bool,
     palette: &Palette,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    // The chosen one is filled in a contrast theme.
+    let colours = palette.chosen(chosen && usable);
+    let palette = &*colours;
     let body = Tokens::get().role("body");
     let face = div()
         .id(id)
@@ -136,7 +140,7 @@ pub(super) fn segment(
         face
     };
     if usable && !chosen {
-        face.cursor_pointer().hover(|style| style.bg(palette.well))
+        face.cursor_pointer().pointed(Some(palette.well), palette)
     } else {
         face
     }
@@ -150,14 +154,25 @@ pub(super) fn switch(on: bool, palette: &Palette) -> gpui_kit::Div {
         .flex_none()
         .rounded(px(10.))
         .px(px(4.))
-        .bg(if on { palette.accent } else { palette.ink_2 })
-        .when(on, |track| track.justify_flex_end())
-        .when(!on, |track| track.justify_flex_start())
-        .child(div().size(px(12.)).rounded(px(6.)).bg(if on {
-            super::on(palette.accent)
-        } else {
-            palette.layer
-        }))
+        .map(|track| match (on, palette.contrast) {
+            (true, _) => track.justify_flex_end().bg(palette.accent_face),
+            (false, None) => track.justify_flex_start().bg(palette.ink_2),
+            // An empty track with its knob in the colour of the text.
+            (false, Some(_)) => track
+                .justify_flex_start()
+                .border_1()
+                .border_color(palette.ink),
+        })
+        .child(
+            div()
+                .size(px(12.))
+                .rounded(px(6.))
+                .bg(match (on, palette.contrast) {
+                    (true, _) => palette.on_accent,
+                    (false, None) => palette.layer,
+                    (false, Some(_)) => palette.ink,
+                }),
+        )
 }
 
 impl MainView {
@@ -760,19 +775,17 @@ impl MainView {
             }
             Picking::Open(apps) => (word("settings-not-recorded-choose"), &apps[..]),
         };
-        let (hover, press) = (palette.hover_raise, palette.press_raise);
         let lines = apps.iter().enumerate().map(|(at, app)| {
             let chosen = app.clone();
-            h_flex()
+            let line = h_flex()
                 .id(("settings-choice", at))
                 .w_full()
                 .h(px(32.))
                 .flex_none()
                 .px(px(8.))
                 .rounded(px(4.))
-                .cursor_pointer()
-                .hover(move |style| style.bg(hover))
-                .active(move |style| style.bg(press))
+                .cursor_pointer();
+            shapes::entry(line, palette)
                 .child(
                     words(body)
                         .min_w_0()

@@ -2,6 +2,7 @@
 
 use super::{
     MainView,
+    shapes::{self, Drawn as _, Shapes as _, tip},
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -14,7 +15,7 @@ use gpui_kit::{
     Context, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, StyledText,
     UnderlineStyle, Window, canvas,
-    component::{Icon, Sizable as _, tooltip::Tooltip, v_flex},
+    component::{Icon, Sizable as _, v_flex},
     div, px, uniform_list,
 };
 use std::{cell::Cell, rc::Rc};
@@ -280,7 +281,7 @@ impl MainView {
                 place
                     .size(px(40.))
                     .justify_center()
-                    .tooltip(move |window, cx| Tooltip::new(word.clone()).build(window, cx))
+                    .tooltip(move |window, cx| tip(word.clone(), window, cx))
             } else {
                 place.h(px(36.)).px(px(10.)).gap(px(12.))
             };
@@ -291,18 +292,11 @@ impl MainView {
                 .text_size(body.size)
                 .font_weight(if selected { body.strong } else { body.weight })
                 .text_color(if selected { palette.ink } else { palette.ink_2 })
-                .when_selected(selected, palette)
-                .hover(|style| style.bg(palette.well))
-                .children(selected.then(|| {
-                    div()
-                        .absolute()
-                        .inset_s(px(0.))
-                        .top(px(if rail { 12. } else { 10. }))
-                        .w(px(3.))
-                        .h(px(16.))
-                        .rounded(px(2.))
-                        .bg(palette.accent)
-                }))
+                .open_page(selected, palette)
+                .pointed(Some(palette.well), palette)
+                .children(
+                    selected.then(|| shapes::bar(if rail { 12. } else { 10. }, palette.accent)),
+                )
                 .child(
                     Icon::empty()
                         .path(format!("icons/{id}.svg"))
@@ -431,9 +425,9 @@ impl MainView {
                     .pt(px(8.))
                     .cursor_pointer();
                 let column = if head.sorted {
-                    column.bg(palette.well).items_s()
+                    column.band(palette).items_s()
                 } else {
-                    column.items_end().hover(|style| style.bg(palette.well))
+                    column.items_end().pointed(Some(palette.well), palette)
                 };
                 column
                     .child(
@@ -488,6 +482,8 @@ impl MainView {
             range
                 .map(|at| {
                     let row = &rows_table.rows[at];
+                    let colours = palette.chosen(row.selected);
+                    let palette = &*colours;
                     let id = row.id;
                     let (view, menu_view) = (view.clone(), view.clone());
                     let drawn = row.selected.then(|| {
@@ -559,9 +555,9 @@ impl MainView {
                                     .border_1()
                                     .border_color(palette.lit_edge)
                             } else if row.kind == Kind::Process {
-                                div().bg(palette.column_2)
+                                div().quiet(palette.column_2, palette)
                             } else {
-                                div().bg(palette.column)
+                                div().quiet(palette.column, palette)
                             };
                             face.h(px(if row.kind == Kind::Process { 6. } else { 12. }))
                                 .w(px(((WIDE - NUMBER - 40.) * share).max(1.)))
@@ -572,7 +568,7 @@ impl MainView {
                             .h_full()
                             .pe(px(12.))
                             .gap(px(14.))
-                            .bg(palette.well)
+                            .band(palette)
                             .child(number)
                             .child(h_flex().flex_1().children(bar))
                     });
@@ -598,7 +594,7 @@ impl MainView {
                         .h(px(ROW))
                         .ps(px(M))
                         .pe(px(R))
-                        .when_row_selected(row.selected, palette)
+                        .chosen_row(row.selected, palette)
                         .when_section(row.kind == Kind::Section, palette)
                         .children(drawn)
                         .child(
@@ -612,6 +608,7 @@ impl MainView {
                                 .child(name),
                         )
                         .children(cells)
+                        .pointed(None, palette)
                         .on_click(move |_, window, cx| {
                             let _ = view.update(cx, |this, cx| {
                                 window.focus(&this.table_focus, cx);
@@ -890,7 +887,7 @@ impl MainView {
             .reading()
             .items_center()
             .justify_center()
-            .bg(gpui_kit::hsla(0., 0., 0., 0.35))
+            .bg(shapes::scrim(gpui_kit::hsla(0., 0., 0., 0.35), palette))
             .child(
                 v_flex()
                     // The screen reader says the question and its reason when it opens.
@@ -1051,22 +1048,18 @@ pub(super) fn button_face(
         .text_size(body.size)
         .font_weight(body.strong);
     if !enabled {
-        face.border_1()
-            .border_color(palette.rule)
-            .text_color(palette.ink_3)
-    } else if main {
-        face.bg(palette.accent)
-            .text_color(super::on(palette.accent))
-            .cursor_pointer()
-            .stop(palette)
-    } else {
-        face.border_1()
-            .border_color(palette.control_edge)
-            .text_color(palette.ink)
-            .cursor_pointer()
-            .hover(|style| style.bg(palette.well))
-            .stop(palette)
+        // Gray in a contrast theme (`system.md` 3.4).
+        let (edge, ink) = match palette.contrast {
+            Some(colors) => (colors.gray_text, colors.gray_text),
+            None => (palette.rule, palette.ink_3),
+        };
+        return face.border_1().border_color(edge).text_color(ink);
     }
+    let ground = (!main).then_some(palette.well);
+    face.face(main, palette)
+        .pointed_face(ground, palette)
+        .cursor_pointer()
+        .stop(palette)
 }
 
 /// Small helpers that keep the drawing above readable.
@@ -1086,31 +1079,10 @@ impl<E: gpui_kit::Styled> Boxed for E {
 }
 
 trait Marks: Sized {
-    fn when_selected(self, selected: bool, palette: &Palette) -> Self;
-    fn when_row_selected(self, selected: bool, palette: &Palette) -> Self;
     fn when_section(self, section: bool, palette: &Palette) -> Self;
 }
 
 impl<E: gpui_kit::Styled> Marks for E {
-    /// In a contrast theme a frame of 2 px in highlight (`system.md` 3.4).
-    fn when_selected(self, selected: bool, palette: &Palette) -> Self {
-        match (selected, palette.contrast) {
-            (false, _) => self,
-            (true, Some(colors)) => self.border_2().border_color(colors.highlight),
-            (true, None) => self.bg(palette.well),
-        }
-    }
-
-    /// In a contrast theme the design fills the row with highlight. Until its words take the text
-    /// of highlight, a frame keeps them readable.
-    fn when_row_selected(self, selected: bool, palette: &Palette) -> Self {
-        match (selected, palette.contrast) {
-            (false, _) => self,
-            (true, Some(colors)) => self.border_2().border_color(colors.highlight),
-            (true, None) => self.bg(palette.raise),
-        }
-    }
-
     fn when_section(self, section: bool, palette: &Palette) -> Self {
         if section {
             self.border_t_1().border_color(palette.rule)

@@ -5,9 +5,10 @@
 use super::{
     MainView,
     evidence::{self, Line, Place, Table},
-    lit_paragraph, on,
+    lit_paragraph,
     pages::list_width,
     paragraph,
+    shapes::{self, Drawn as _, Shapes as _},
     stops::{self, Stop as _},
     title_bar,
 };
@@ -20,9 +21,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
     ParentElement as _, Role, ScrollStrategy, StatefulInteractiveElement as _, Styled as _,
-    StyledText, TextRun, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div, font, px,
+    StyledText, TextRun, Window, component::v_flex, div, font, px,
 };
 use tasklumen_core::history::UserMark;
 use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, RowRef, Snapshot};
@@ -390,7 +389,7 @@ impl MainView {
                                 div()
                                     .w_full()
                                     .h(px((34. * fill.clamp(0., 1.)).max(1.)))
-                                    .bg(palette.column)
+                                    .capped(palette.column, palette)
                             }));
                         // The reader hears the reading with its detail, also where it is not shown.
                         let cell = h_flex()
@@ -435,7 +434,7 @@ impl MainView {
                             None => cell,
                             Some(device) => cell
                                 .cursor_pointer()
-                                .hover(|style| style.bg(palette.well))
+                                .pointed(Some(palette.well), palette)
                                 .stop(palette)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.carry_out_now(now::to_device(device), None, window, cx);
@@ -921,7 +920,7 @@ impl MainView {
                 );
             words = words.child(match sure {
                 Some(sure) => {
-                    reason.tooltip(move |window, cx| Tooltip::new(sure.clone()).build(window, cx))
+                    reason.tooltip(move |window, cx| shapes::tip(sure.clone(), window, cx))
                 }
                 None => reason,
             });
@@ -968,14 +967,9 @@ impl MainView {
         }
         if let Some(button) = &block.button {
             let Button { action, app, .. } = *button;
-            let face = if button.outlined {
-                div()
-                    .border_1()
-                    .border_color(palette.control_edge)
-                    .text_color(palette.ink)
-            } else {
-                div().bg(palette.accent).text_color(on(palette.accent))
-            };
+            let face = div()
+                .face(!button.outlined, palette)
+                .pointed_face(None, palette);
             words = words.child(
                 face.id("now-button")
                     .debug_selector(|| "now-button".to_owned())
@@ -1020,7 +1014,7 @@ impl MainView {
                     .role(Role::Link)
                     .aria_label(second.label.clone())
                     .cursor_pointer()
-                    .hover(|style| style.text_color(palette.ink).underline())
+                    .hover(|style| style.text_color(palette.pointed_ink()).underline())
                     .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.carry_out_now(action, app, window, cx);
@@ -1156,7 +1150,7 @@ fn picture(
                 .border_e(px(2.))
                 .border_color(palette.lit_edge)
         } else {
-            column.bg(palette.column)
+            column.quiet(palette.column, palette)
         }
     };
     match chart {
@@ -1213,9 +1207,14 @@ fn picture(
                 .children(values.into_iter().enumerate().map(|(at, share)| {
                     let newest = at == last;
                     match share {
-                        Some(share) => fill(newest, false)
-                            .w(px(if newest { 6. } else { 2. }))
-                            .h(px((plot * share).max(1.))),
+                        Some(share) => {
+                            let column = if newest {
+                                fill(true, false).w(px(6.))
+                            } else {
+                                div().w(px(2.)).capped(palette.column, palette)
+                            };
+                            column.h(px((plot * share).max(1.)))
+                        }
                         None => div().w(px(2.)),
                     }
                 }));

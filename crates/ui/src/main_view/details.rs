@@ -4,6 +4,7 @@
 use super::{
     MainView,
     pages::{M, button},
+    shapes::{self, Shapes as _},
     stops::{Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -14,11 +15,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, ClipboardItem, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    ScrollStrategy, StatefulInteractiveElement as _, Styled as _, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px, uniform_list,
+    ScrollStrategy, StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    prelude::FluentBuilder as _, px, uniform_list,
 };
 use std::rc::Rc;
 use tasklumen_core::model::{RowRef, Snapshot};
@@ -72,7 +70,7 @@ fn cell(cell: &Cell, sort: Sort, top: bool, body: TypeRole, palette: &Palette) -
     match &cell.why {
         Some(why) => {
             let why = why.clone();
-            face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx))
                 .into_any_element()
         }
         None => face.into_any_element(),
@@ -156,8 +154,8 @@ impl MainView {
                 .h_full()
                 .pt(px(8.))
                 .cursor_pointer()
-                .when(sorted, |face| face.bg(palette.well))
-                .hover(|style| style.bg(palette.well))
+                .when(sorted, |face| face.band(palette))
+                .pointed(Some(palette.well), palette)
                 .child(
                     words(small)
                         .text_color(palette.ink_2)
@@ -220,6 +218,8 @@ impl MainView {
             range
                 .map(|at| {
                     let row = &drawn[at];
+                    let colours = palette.chosen(row.selected);
+                    let palette = &*colours;
                     let id = row.id;
                     let view = view.clone();
                     let cells = Sort::COLUMNS
@@ -236,8 +236,8 @@ impl MainView {
                         .ps(px(M))
                         .pe(px(R))
                         .relative()
-                        .when(row.selected, |line| line.bg(palette.raise))
-                        .hover(|style| style.bg(palette.hover))
+                        .chosen_row(row.selected, palette)
+                        .pointed(Some(palette.hover), palette)
                         .child(
                             words(body)
                                 .flex_1()

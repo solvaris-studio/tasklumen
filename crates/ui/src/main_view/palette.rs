@@ -1,7 +1,11 @@
 //! The command palette on the screen (`system-pages.md` 2.7): Ctrl+K, on every page. The keys stay in
 //! the field: Up and Down choose, Enter carries out, Esc closes and the focus goes back.
 
-use super::{MainView, title_bar};
+use super::{
+    MainView,
+    shapes::{self, Drawn as _, Shapes as _},
+    title_bar,
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
@@ -18,7 +22,9 @@ use gpui_kit::{
         input::{Enter, Escape, Input, InputEvent, InputState, MoveDown, MoveUp},
         v_flex,
     },
-    div, px,
+    div,
+    prelude::FluentBuilder as _,
+    px,
 };
 use tasklumen_core::model::{Page, RowRef, Speed};
 
@@ -226,9 +232,7 @@ impl MainView {
             .pe(px(10.))
             .gap(px(8.))
             .rounded(px(4.))
-            .bg(palette.layer)
-            .border_1()
-            .border_color(palette.accent)
+            .field(true, palette)
             .text_color(palette.ink_2)
             .child(Icon::new(IconName::Search).small())
             .child(
@@ -316,14 +320,16 @@ impl MainView {
             .bg(palette.raise)
             .border_1()
             .border_color(palette.rule_strong)
-            // The shadow of a dialog: 0, 24, 48.
-            .shadow(vec![gpui_kit::BoxShadow {
-                color: shade(0.24, 0.5),
-                offset: gpui_kit::point(px(0.), px(24.)),
-                blur_radius: px(48.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            // The shadow of a dialog: 0, 24, 48. A contrast theme has none.
+            .when(palette.contrast.is_none(), |panel| {
+                panel.shadow(vec![gpui_kit::BoxShadow {
+                    color: shade(0.24, 0.5),
+                    offset: gpui_kit::point(px(0.), px(24.)),
+                    blur_radius: px(48.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+            })
             // The field has the keyboard; these keys are the palette's, not the field's.
             .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
                 this.palette_step(-1, cx);
@@ -360,7 +366,7 @@ impl MainView {
                 .justify_center()
                 .items_start()
                 .pt(px(8.))
-                .bg(shade(0.32, 0.56))
+                .bg(shapes::scrim(shade(0.32, 0.56), palette))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| {
@@ -382,6 +388,8 @@ impl MainView {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let (around, colours) = (palette, palette.chosen(chosen));
+        let palette = &*colours;
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let icon = match entry.kind {
@@ -440,7 +448,7 @@ impl MainView {
             } else {
                 gpui_kit::transparent_black()
             }))
-            .child(Icon::new(icon).size(px(16.)).text_color(icon_ink))
+            .child(Icon::new(icon).size(px(16.)).ink_inside(icon_ink, palette))
             .child(
                 div()
                     .flex_1()
@@ -453,7 +461,7 @@ impl MainView {
                 div()
                     .font_family(small.family)
                     .text_size(small.size)
-                    .text_color(palette.ink_3)
+                    .ink_inside(palette.ink_3, palette)
                     .child(fact)
             }));
         let row = if chosen {
@@ -462,9 +470,8 @@ impl MainView {
             row
         };
         if entry.on {
-            let hover = palette.hover_raise;
             row.cursor_pointer()
-                .hover(move |style| style.bg(hover))
+                .pointed_face(Some(palette.hover_raise), around)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.carry_out(at, window, cx);
                 }))

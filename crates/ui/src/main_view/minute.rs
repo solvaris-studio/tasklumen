@@ -1,7 +1,11 @@
 //! "Record one minute" in the window: how it begins and ends, and its words in the title bar, where
 //! every page shows them. What is recorded stands in [`crate::minute`].
 
-use super::{MainView, stops::Stop as _};
+use super::{
+    MainView,
+    shapes::{self, Shapes as _},
+    stops::Stop as _,
+};
 use crate::direction::Sides as _;
 use crate::{
     minute::{self, Stage},
@@ -10,7 +14,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement as _,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
-    component::{Icon, IconName, Sizable as _, tooltip::Tooltip},
+    component::{Icon, IconName, Sizable as _},
     div, px,
 };
 use std::path::Path;
@@ -113,7 +117,7 @@ impl MainView {
                 .rounded(px(4.))
                 .font_weight(body.strong)
                 .text_color(palette.ink)
-                .hover(|style| style.bg(palette.well))
+                .pointed_face(Some(palette.well), palette)
                 .child(word)
                 .stop(palette)
                 .tab_index(1)
@@ -136,8 +140,8 @@ impl MainView {
                 .size(px(CLOSE))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|style| style.bg(palette.well))
-                .tooltip(move |window, cx| Tooltip::new(word.clone()).build(window, cx))
+                .pointed_face(Some(palette.well), palette)
+                .tooltip(move |window, cx| shapes::tip(word.clone(), window, cx))
                 .child(Icon::new(IconName::Close).small())
                 .stop(palette)
                 .tab_index(1)

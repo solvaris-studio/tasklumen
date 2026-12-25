@@ -80,7 +80,8 @@ fn mark() -> Hsla {
     }
 }
 
-fn ring(color: Hsla, spread: f32, inset: bool) -> BoxShadow {
+/// A line of this width around a control, or inside its edge. It takes no room.
+pub(super) fn ring(color: Hsla, spread: f32, inset: bool) -> BoxShadow {
     BoxShadow {
         color,
         offset: point(px(0.), px(0.)),
@@ -94,6 +95,8 @@ fn ring(color: Hsla, spread: f32, inset: bool) -> BoxShadow {
 /// keyboard. It lies inside the edge of what contains it.
 pub(super) fn frame(list: &FocusHandle, palette: &Palette) -> impl gpui_kit::IntoElement + use<> {
     let (list, ink) = (list.clone(), palette.ink);
+    // On a frame or a ground of highlight it needs a gap (`system.md` 3.4).
+    let gap = if palette.contrast.is_some() { AWAY } else { 0. };
     canvas(
         move |entry, window, _| {
             let shows = list.is_focused(window) && window.last_input_was_keyboard();
@@ -109,7 +112,7 @@ pub(super) fn frame(list: &FocusHandle, palette: &Palette) -> impl gpui_kit::Int
         },
     )
     .absolute()
-    .inset_0()
+    .inset(px(gap))
 }
 
 fn outline(around: Bounds<Pixels>, ink: Hsla) -> PaintQuad {

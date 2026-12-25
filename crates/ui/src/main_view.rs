@@ -1,12 +1,15 @@
 use crate::direction::{Sides as _, h_flex};
-use crate::{now, processes, theme::Tokens};
+use crate::{
+    now, processes,
+    theme::{self, Tokens},
+};
 use gpui_kit::{
     AppContext as _, Context, Entity, FocusHandle, FontWeight, HighlightStyle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
     StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task, UnderlineStyle,
     UniformListScrollHandle, Window, accesskit,
     component::{
-        ActiveTheme as _, Theme,
+        ActiveTheme as _,
         input::{InputEvent, InputState},
         v_flex,
     },
@@ -212,9 +215,9 @@ fn begin<V: 'static>(texts: &Texts, window: &mut Window, cx: &mut Context<V>) {
     // The face of the words, by the same texts: Hebrew, Japanese and Chinese have their own.
     crate::theme::Voice::of(&texts.language()).set();
     // Light or dark as chosen in Windows, also when that changes while the window is open.
-    Theme::sync_system_appearance(Some(window), cx);
+    theme::follow(window, cx);
     cx.observe_window_appearance(window, |_, window, cx| {
-        Theme::sync_system_appearance(Some(window), cx);
+        theme::follow(window, cx);
     })
     .detach();
 }
@@ -455,6 +458,7 @@ impl Render for MainView {
 
         let aloud = self.aloud(snapshot, window);
         let palette = Tokens::get().now(cx.theme().mode.is_dark());
+        theme::dress(&palette, cx);
         // The table is made once a frame: the page and the hits in the search field share it.
         let table = (self.page == Page::Processes || !self.table.filter.is_empty())
             .then(|| processes::table(snapshot, &self.table, &self.texts))
@@ -612,15 +616,6 @@ fn to_rows<A: gpui_kit::Action>(
     }
 }
 
-/// Black or white, whichever reads better on a face of this colour.
-fn on(face: Hsla) -> Hsla {
-    if face.l > 0.6 {
-        gpui_kit::black()
-    } else {
-        gpui_kit::white()
-    }
-}
-
 /// One paragraph of the sentence. The subject, the word for a resource and the name of an app are
 /// strong; a resource also has a thin line (`system.md` 7).
 fn paragraph(spans: &[tasklumen_i18n::Span], strong: FontWeight, line: Hsla) -> StyledText {
@@ -688,6 +683,7 @@ mod performance;
 mod quick_view;
 mod services;
 mod settings;
+mod shapes;
 mod speed;
 mod startup_apps;
 mod stops;

@@ -1,6 +1,6 @@
 //! What was measured: the table that opens from the line "how sure" on Now (`system.md` 7.4).
 
-use super::{MainView, now_page::text, stops::Stop as _, title_bar::measure};
+use super::{MainView, now_page::text, shapes::Drawn as _, stops::Stop as _, title_bar::measure};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     now,
@@ -191,7 +191,7 @@ impl MainView {
             .items_end()
             .gap(px(4.))
             .cursor_pointer()
-            .hover(|style| style.text_color(palette.ink))
+            .hover(|style| style.text_color(palette.pointed_ink()))
             .stop(palette)
             .on_click(cx.listener(|this, _, _, cx| this.turn_evidence(cx)))
             .child(
@@ -313,7 +313,7 @@ impl MainView {
             .bg(palette.raise)
             .border_1()
             .border_color(palette.rule_strong)
-            .shadow_lg()
+            .above_page(palette)
             .text_color(palette.ink)
             .child(
                 text(body)

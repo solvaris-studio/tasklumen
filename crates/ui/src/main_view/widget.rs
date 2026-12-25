@@ -10,7 +10,7 @@ use crate::direction::{Sides as _, h_flex};
 use crate::{
     now::{self, Reading},
     performance::standing,
-    theme::{Palette, Tokens, TypeRole},
+    theme::{self, Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _,
@@ -370,7 +370,7 @@ impl Widget {
                     .debug_selector(|| "widget-hint".to_owned())
                     .child(told.clone().unwrap_or_default())
             };
-            Tooltip::element(words).build(window, cx)
+            super::shapes::flat(Tooltip::element(words), cx).build(window, cx)
         });
         let hint = hint.with_placement(Placement::Bottom);
         self.hints
@@ -495,6 +495,7 @@ fn sentence_view(sentence: &Sentence, is_lit: bool, palette: &Palette) -> impl I
 impl Render for Widget {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Tokens::get().now(cx.theme().mode.is_dark());
+        theme::dress(&palette, cx);
         let tokens = Tokens::get();
         let (body, small, value) = (
             tokens.role("body"),
