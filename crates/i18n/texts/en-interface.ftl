@@ -408,6 +408,8 @@ startup-failed = The apps that start with Windows cannot be read.
 startup-nothing = No app starts with Windows.
 startup-on = Start with Windows
 startup-off = Do not start
+startup-starts-with = { $app } starts with Windows
+startup-asks = Windows will ask you to approve
 startup-name = Name
 startup-impact = Slows the start
 startup-publisher = Publisher
@@ -822,6 +824,44 @@ theme-refused = This file is not a Tasklumen theme.
 
 ## For the screen reader only
 
+a11y-percent = { $value } percent
+a11y-kilobytes = { $count ->
+    [one] { $value } kilobyte
+   *[other] { $value } kilobytes
+}
+a11y-megabytes = { $count ->
+    [one] { $value } megabyte
+   *[other] { $value } megabytes
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } gigabyte
+   *[other] { $value } gigabytes
+}
+a11y-kilobits = { $count ->
+    [one] { $value } kilobit
+   *[other] { $value } kilobits
+}
+a11y-megabits = { $count ->
+    [one] { $value } megabit
+   *[other] { $value } megabits
+}
+a11y-gigabits = { $count ->
+    [one] { $value } gigabit
+   *[other] { $value } gigabits
+}
+a11y-per-second = { $value } per second
+a11y-hours = { $count ->
+    [one] { $count } hour
+   *[other] { $count } hours
+}
+a11y-minutes = { $count ->
+    [one] { $count } minute
+   *[other] { $count } minutes
+}
+a11y-seconds = { $count ->
+    [one] { $count } second
+   *[other] { $count } seconds
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, named in the sentence
 a11y-row-lit = { $name }, named in the sentence
@@ -839,6 +879,7 @@ a11y-hour = The last hour. { $count ->
    *[other] { $count } minutes were above the line.
 }
 a11y-tile = { $app }, { $value } of { $total }
+a11y-sorted-a = Sorted by { $column }, from A to Z
 a11y-sorted = Sorted by { $column }, largest first
 a11y-sorted-up = Sorted by { $column }, smallest first
 

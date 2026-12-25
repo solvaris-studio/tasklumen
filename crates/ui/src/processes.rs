@@ -5,12 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use tasklumen_core::model::{
-    AppGroup, Column, Eco, GroupId, ProcClass, ProcId, ProcRow, RowRef, Section, Sig, Snapshot, Sum,
+    AppGroup, Column, Eco, GroupId, ProcClass, ProcId, ProcRow, RowRef, Section, Sig, Snapshot,
+    Sum, Why,
 };
 use tasklumen_core::rules::{Arg, ArgName};
 use tasklumen_i18n::{Texts, Units, Value};
 
-use crate::now::MISSING;
+use crate::{now::MISSING, spoken};
 
 /// The columns of numbers, in their order on the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -78,6 +79,16 @@ impl Measure {
         }
     }
 
+    /// The unit that the table writes after the number.
+    fn unit(self) -> &'static str {
+        match self {
+            Self::Processor | Self::Graphics => "%",
+            Self::Memory => " GB",
+            Self::Disk => " MB/s",
+            Self::Network => " Mbps",
+        }
+    }
+
     /// As the table writes it (`system.md` 10.5): memory in GB with two decimals, the others with
     /// one, with the decimal mark of the language. Something that is not 0 is never written as 0.
     pub(crate) fn text(self, value: f32, units: Units) -> String {
@@ -133,6 +144,43 @@ pub(crate) struct Cell {
     pub(crate) zero: bool,
     /// Some processes could not be read, so the real number may be higher.
     pub(crate) partial: bool,
+    /// Why there is a dash instead of a number.
+    pub(crate) why: Option<Why>,
+}
+
+impl Row {
+    /// The detail as a screen reader says it: "4 processes" for an app, not "(4)". A section counts
+    /// its apps, and its number stands alone.
+    pub(crate) fn detail_said(&self, texts: &Texts) -> Option<String> {
+        let detail = self.detail.as_deref()?;
+        let count = detail.strip_prefix('(').and_then(|it| it.strip_suffix(')'));
+        let Some(count) = count else {
+            return Some(detail.to_owned());
+        };
+        let processes = count.parse().ok().filter(|_| self.open.is_some());
+        processes
+            .and_then(|many| texts.text("processes-count", &[("count", Value::Number(many))]))
+            .or_else(|| Some(count.to_owned()))
+    }
+}
+
+impl Cell {
+    /// As a screen reader says it: the unit in words, also after a 0, which has none on the screen.
+    pub(crate) fn said(&self, head: &Head, texts: &Texts) -> String {
+        if let Some(why) = self.why {
+            return spoken::unread(texts, &head.name, why);
+        }
+        let words = if self.zero {
+            spoken::aloud(texts, &format!("{}{}", self.text, head.measure.unit()))
+        } else {
+            spoken::aloud(texts, &self.text)
+        };
+        if self.partial {
+            spoken::at_least(texts, words)
+        } else {
+            words
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,12 +229,15 @@ pub(crate) fn places(rows: &[Row]) -> Vec<Place> {
         Kind::App => 1 + usize::from(sections),
         Kind::Process => 2 + usize::from(sections),
     };
+    places_of(rows.iter().map(level))
+}
+
+/// The place of every row of a tree, from the levels of its rows: 1 for the outermost, at most 3.
+pub(crate) fn places_of(levels: impl Iterator<Item = usize>) -> Vec<Place> {
     // A row starts new sets for every level under its own.
     let mut counts = [0; 4];
-    let mut places: Vec<Place> = rows
-        .iter()
-        .map(|row| {
-            let level = level(row);
+    let mut places: Vec<Place> = levels
+        .map(|level| {
             counts[level + 1..].fill(0);
             counts[level] += 1;
             Place {
@@ -295,13 +346,15 @@ pub(crate) fn table(snapshot: Option<&Snapshot>, view: &View, texts: &Texts) -> 
                 top: number > 0. && number >= scales[at],
                 zero: number <= 0.,
                 partial: value.1,
+                why: None,
             },
-            Sig::Unavailable(_) => Cell {
+            Sig::Unavailable(why) => Cell {
                 text: MISSING.to_owned(),
                 bar: None,
                 top: false,
                 zero: false,
                 partial: false,
+                why: Some(why),
             },
         }
     };

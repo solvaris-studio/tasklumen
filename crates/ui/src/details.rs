@@ -6,7 +6,7 @@ use tasklumen_core::model::{
 };
 use tasklumen_i18n::{Texts, Value};
 
-use crate::now::MISSING;
+use crate::{now::MISSING, spoken};
 
 /// The columns, in their order. Name stands first and cannot be taken away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +52,34 @@ impl Sort {
             Self::CpuTime => "details-cpu-time",
         }
     }
+
+    /// The same without the unit, for the screen reader: its values say the unit.
+    fn heard(self) -> &'static str {
+        match self {
+            Self::Memory => "resource-memory",
+            other => other.label(),
+        }
+    }
+
+    /// What is written in this column, as a screen reader says it.
+    pub(crate) fn aloud(self, written: &str, texts: &Texts) -> String {
+        match self {
+            Self::Cpu => spoken::aloud(texts, written),
+            // The unit stands in the head, and the comma only separates the thousands.
+            Self::Memory => spoken::aloud(texts, &format!("{} MB", written.replace(',', ""))),
+            Self::CpuTime => spoken::time(texts, written),
+            Self::Name | Self::Pid | Self::Status | Self::User => written.to_owned(),
+        }
+    }
+
+    /// The text that says how the table is sorted by this column.
+    pub(crate) fn order(self) -> &'static str {
+        match self {
+            Self::Name | Self::Status | Self::User => "a11y-sorted-a",
+            Self::Pid => "a11y-sorted-up",
+            Self::Cpu | Self::Memory | Self::CpuTime => "a11y-sorted",
+        }
+    }
 }
 
 /// How the table is sorted, what is selected, and the filter of the search field.
@@ -75,6 +103,8 @@ impl Default for View {
 pub(crate) struct Cell {
     pub(crate) text: String,
     pub(crate) why: Option<String>,
+    /// The reason alone, if it is one of those for a value that cannot be read.
+    unread: Option<Why>,
     /// A zero is drawn in `ink-3`.
     pub(crate) zero: bool,
 }
@@ -84,15 +114,42 @@ impl Cell {
         Self {
             text,
             why: None,
+            unread: None,
             zero,
         }
     }
 
+    /// A dash that explains itself in a sentence.
     pub(crate) fn missing(why: String) -> Self {
         Self {
             text: MISSING.to_owned(),
             why: Some(why),
+            unread: None,
             zero: false,
+        }
+    }
+
+    /// A dash for a value that cannot be read, with the words for its tooltip.
+    pub(crate) fn unread(words: String, why: Why) -> Self {
+        Self {
+            unread: Some(why),
+            ..Self::missing(words)
+        }
+    }
+
+    /// As a screen reader says it, in the column with this name. `aloud` says what is written.
+    pub(crate) fn said(
+        &self,
+        column: &str,
+        texts: &Texts,
+        aloud: impl FnOnce(&str) -> String,
+    ) -> String {
+        match (self.unread, &self.why, self.text.strip_suffix('+')) {
+            (Some(why), _, _) => spoken::unread(texts, column, why),
+            (None, Some(words), _) => words.clone(),
+            // Only some of it could be read.
+            (None, None, Some(number)) => spoken::at_least(texts, aloud(number)),
+            (None, None, None) => aloud(&self.text),
         }
     }
 }
@@ -112,6 +169,8 @@ pub(crate) struct Row {
 pub(crate) struct Head {
     pub(crate) sort: Sort,
     pub(crate) label: String,
+    /// The label for the screen reader.
+    pub(crate) heard: String,
     /// The sum of the column, if it has one.
     pub(crate) total: Option<String>,
 }
@@ -173,11 +232,12 @@ fn status(texts: &Texts, row: &ProcRow) -> String {
 
 /// What a missing value says: the head of the tooltip and the reason.
 fn missing(texts: &Texts, head: &str, why: Why) -> Cell {
-    Cell::missing(format!(
+    let words = format!(
         "{} {}",
         text(texts, head),
         crate::performance::why(texts, why)
-    ))
+    );
+    Cell::unread(words, why)
 }
 
 pub(crate) fn user(texts: &Texts, row: &ProcRow) -> Cell {
@@ -287,6 +347,7 @@ pub(crate) fn table(
         .map(|(sort, _)| Head {
             sort: *sort,
             label: text(texts, sort.label()),
+            heard: text(texts, sort.heard()),
             total: match sort {
                 Sort::Cpu => Some(units.share(cpu.min(1.))),
                 Sort::Memory => Some(units.bytes(memory)),

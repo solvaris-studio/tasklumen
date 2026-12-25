@@ -5,7 +5,12 @@ use std::collections::HashMap;
 use tasklumen_core::model::{GroupId, ProcRow, SessionRow, SessionState, Sig, Snapshot, Why};
 use tasklumen_i18n::{Texts, Units, Value};
 
-use crate::{details::Cell, performance::Scale};
+use crate::{
+    details::Cell,
+    performance::Scale,
+    processes::{Place, places_of},
+    spoken,
+};
 
 /// A row at the top level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -57,6 +62,46 @@ pub(crate) struct Line {
     pub(crate) open: Option<bool>,
     /// The last row under an opened person.
     pub(crate) last: bool,
+}
+
+/// The columns of numbers. Their units stand in the totals of the head only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Number {
+    Cpu,
+    Memory,
+    Disk,
+    Net,
+}
+
+impl Number {
+    /// What is written in this column, as a screen reader says it.
+    pub(crate) fn aloud(self, written: &str, texts: &Texts) -> String {
+        let unit = match self {
+            Self::Cpu => "%",
+            Self::Memory => " GB",
+            Self::Disk => " MB/s",
+            Self::Net => " Mbps",
+        };
+        spoken::aloud(texts, &format!("{written}{unit}"))
+    }
+}
+
+impl Line {
+    /// What stands small after the name, for the screen reader: "You, 128 processes".
+    pub(crate) fn detail(&self, texts: &Texts) -> Option<String> {
+        let count = self.count.and_then(|count| {
+            texts.text("processes-count", &[("count", Value::Number(count as f64))])
+        });
+        spoken::all(texts, self.word.clone().into_iter().chain(count))
+    }
+}
+
+/// Where each row stands: the people and Windows beside each other, the apps under their person.
+pub(crate) fn places(lines: &[Line]) -> Vec<Place> {
+    places_of(lines.iter().map(|line| match line.kind {
+        Kind::Person | Kind::Windows => 1,
+        Kind::App | Kind::More => 2,
+    }))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -147,11 +192,15 @@ fn cell(
     match (value, missing) {
         (Some(value), None) => Cell::value(show(value), value < 0.05),
         (Some(value), Some(_)) => Cell::value(format!("{}+", show(value)), false),
-        (None, why) => Cell::missing(format!(
-            "{} {}",
-            text(texts, head),
-            crate::performance::why(texts, why.unwrap_or(Why::NotSampledYet))
-        )),
+        (None, why) => {
+            let why = why.unwrap_or(Why::NotSampledYet);
+            let words = format!(
+                "{} {}",
+                text(texts, head),
+                crate::performance::why(texts, why)
+            );
+            Cell::unread(words, why)
+        }
     }
 }
 
@@ -467,15 +516,20 @@ pub(crate) fn table(
             )
             .unwrap_or_default(),
         totals: [
-            units.share(all.cpu.unwrap_or(0.).min(1.)),
+            total(all.cpu.map(|cpu| units.share(cpu.min(1.)))),
             units.bytes(all.memory),
-            units.speed(all.disk.unwrap_or(0.)),
-            units.bits(all.net.unwrap_or(0.) * 8.),
+            total(all.disk.map(|disk| units.speed(disk))),
+            total(all.net.map(|net| units.bits(net * 8.))),
         ],
         scale: Scale::by_value(highest, 1.),
         lines,
         connected,
     })
+}
+
+/// A total of nothing that could be read is a dash, not a 0. Its cells say why.
+fn total(written: Option<String>) -> String {
+    written.unwrap_or_else(|| crate::now::MISSING.to_owned())
 }
 
 /// Which of Signed in, Processor, Disk and Network fit in this width, in that order. Memory never

@@ -79,6 +79,12 @@ pub struct MainView {
     sure_bounds: menu::RowBounds,
     /// The search field in the title bar (`system.md` 5.2, 10.7).
     search: Entity<InputState>,
+    /// Waits until the typing rests, then the field says its hits.
+    search_rests: Option<Task<()>>,
+    /// How many it found when they were last counted, "4 of 312".
+    search_hits: Option<String>,
+    /// The words with numbers that a screen reader has now, by their place on the page.
+    heard: std::cell::RefCell<std::collections::HashMap<String, grid::Said>>,
     /// The window itself, so that its keys work before anything else has the focus.
     focus: FocusHandle,
     /// The table of Processes, for its keys.
@@ -291,6 +297,11 @@ impl MainView {
                 let value = search.read(cx).value().to_string();
                 this.filter(value, cx);
             }
+            // The reader says the field when it comes there, so the number is that of now.
+            if matches!(event, InputEvent::Focus) {
+                this.count_hits();
+                cx.notify();
+            }
         });
         let focus = cx.focus_handle();
         let stop = || cx.focus_handle().tab_index(0).tab_stop(true);
@@ -330,6 +341,9 @@ impl MainView {
             evidence: None,
             sure_bounds: menu::RowBounds::default(),
             search,
+            search_rests: None,
+            search_hits: None,
+            heard: std::cell::RefCell::default(),
             focus,
             table_focus,
             pages_focus,
@@ -677,6 +691,7 @@ mod details;
 mod evidence;
 mod find;
 mod first_run;
+mod grid;
 mod keys;
 mod look_back;
 mod menu;

@@ -371,6 +371,8 @@ startup-failed = Windows と一緒に起動するアプリを読み取れませ�
 startup-nothing = Windows と一緒に起動するアプリはありません。
 startup-on = Windows と一緒に起動
 startup-off = 起動しない
+startup-starts-with = { $app } は Windows と一緒に起動
+startup-asks = Windows が許可を求めます
 startup-name = 名前
 startup-impact = 起動への影響
 startup-publisher = 発行元
@@ -724,6 +726,17 @@ theme-refused = このファイルは Tasklumen のテーマではありませ�
 
 ## For the screen reader only
 
+a11y-percent = { $value } パーセント
+a11y-kilobytes = { $value } キロバイト
+a11y-megabytes = { $value } メガバイト
+a11y-gigabytes = { $value } ギガバイト
+a11y-kilobits = { $value } キロビット
+a11y-megabits = { $value } メガビット
+a11y-gigabits = { $value } ギガビット
+a11y-per-second = 毎秒 { $value }
+a11y-hours = { $count } 時間
+a11y-minutes = { $count } 分
+a11y-seconds = { $count } 秒
 a11y-column = { $app }、{ $value }
 a11y-column-lit = { $app }、{ $value }、文中で言及
 a11y-row-lit = { $name }、文中で言及
@@ -740,6 +753,7 @@ a11y-hour = 直近 1 時間。{ $count ->
    *[other] 線より上の分は { $count } 分です。
 }
 a11y-tile = { $app }、{ $value } / { $total }
+a11y-sorted-a = { $column }で並べ替え、昇順
 a11y-sorted = { $column }で並べ替え、大きい順
 a11y-sorted-up = { $column }で並べ替え、小さい順
 
