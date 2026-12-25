@@ -11,6 +11,8 @@ Setup puts it at a path that stays the same after an update; in the portable cop
 & "C:\Program Files\Tasklumen\tl.exe" why
 ```
 
+Without a command, `tl` lists them and ends with 0.
+
 ## `tl why`
 
 Says what is slowing this PC down, in the same words as the page Now:

@@ -36,11 +36,12 @@ These rules apply to every release:
   first, each time. Only after your yes does Windows open the path there, and it signs in to that
   computer with your name, as Explorer does.
 - **Update check:** once a day, and only after you said yes in setup or in Settings, the app asks GitHub for
-  the newest version. GitHub sees your IP address, as with any download. The app keeps the date of the last
-  answer in its settings, and what that answer said in a folder `update` next to them. You can turn the check
-  off. Only when you press Install does the app download the new version from GitHub, into the same folder;
-  setup checks it again before it installs it, or in a copy for one user or a portable copy the app itself. The app
-  deletes it once it is not newer than the version you have.
+  the newest version. GitHub sees your IP address, as with any download; what it does with it is in
+  [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+  The app keeps the date of the last answer in its settings, and what that answer said in a folder `update` next
+  to them. You can turn the check off. Only when you press Install does the app download the new version from
+  GitHub, into the same folder; setup checks it again before it installs it, or in a copy for one user or a
+  portable copy the app itself. The app deletes it once it is not newer than the version you have.
 - **Crash reports** are sent only after you agree, each time or always. They contain the version, the
   version of Windows and the place in the code, and no names of processes, files or users.
 

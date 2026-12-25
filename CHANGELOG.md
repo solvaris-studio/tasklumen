@@ -36,6 +36,12 @@ All notable changes are listed here. The format follows
 
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- A download can be checked without an account on GitHub: each release has the statement of where its files
+  come from as a file, `tasklumen-attestation.json`. [Install, check and
+  remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) says how, and what to do if
+  Windows or an antivirus program objects. The README and each release now say before the download that
+  Tasklumen will probably not start if Smart App Control is on, and that nobody has tested it on Windows 10
+  yet. `tl` without a command lists its commands and ends with 0.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

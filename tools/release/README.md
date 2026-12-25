@@ -36,34 +36,52 @@ Until then every copy refuses every update and says so.
 ## One release
 
 Two numbers give a release its place. The epoch is 1 until a key is lost or stolen. The other one, `seq`,
-is one higher than in the last manifest that was signed, for whichever channel. A version such as
+is higher than in every manifest that was signed before, for whichever channel. A version such as
 `1.5.0-beta.1` belongs to the beta channel, every other one to the stable channel.
 
-On the machines that build it:
+Both numbers are in [`order.toml`](order.toml), and only there: `cargo xtask package` builds them into every
+program, and the maintainer signs them. A program without them would refuse every later release that the
+release key signs, so xtask does not make a package with a 0. A package made with `--quick` has none: it is
+no release.
 
-1. Build the programs with the two numbers in `TASKLUMEN_EPOCH` and `TASKLUMEN_SEQ`. Whatever changes a
-   program, such as a signature of Windows, comes before step 2.
-2. Pack them. Setup contains the payload of an installed copy: it is built with the absolute path of that
-   file in `TASKLUMEN_PAYLOAD`.
-3. Write the manifest.
+1. In a pull request: the version in `Cargo.toml`, its section in `CHANGELOG.md`, and `seq` in `order.toml`
+   above the last one that was signed. The workflow of the release compares it with the published ones.
+2. After the merge, a trial: `gh workflow run release.yml --ref main`, or **Actions**, **Release**, **Run
+   workflow** on the website. It does everything that the tag starts, and stops before the release. The run
+   keeps the files with their checksums and provenance as `release` and the text as `notes`, and its job
+   `Version` says whether it would be a pre-release or a draft. GitHub records in public where these files
+   come from too, but from `main` and not from a tag, so the script below does not take them.
+3. Push the tag `v1.4.0` for that commit of `main`. The workflow stops for a commit that is not on `main`. It
+   builds everything on machines of GitHub, tests setup, and says where each file comes from.
+   - While `keys.rs` has no keys, it publishes the release. That is all.
+   - With keys, the release stays a draft, and the rest is up to the maintainer.
+4. On the PC of the maintainer, in a clean checkout of the tag:
+
+   ```powershell
+   tools\release\sign-release.ps1 -Version 1.4.0 -Folder D:\release-1.4.0 -Key K:\release.key
+   ```
+
+   It downloads the draft and the payloads, checks that this workflow made them from this tag, writes and
+   signs `release.json`, makes the packages, and checks whether a copy with the release before would take
+   them. It changes nothing on GitHub.
+5. Install and try the files in `D:\release-1.4.0\files`.
+6. Publish them. This needs no key. A stable version then is the one to which a link to the latest release
+   leads:
+
+   ```powershell
+   tools\release\sign-release.ps1 -Version 1.4.0 -Folder D:\release-1.4.0 -Publish
+   ```
+
+7. Ask for updates in a copy with an older version.
+
+Keep the folder `payloads`. `cargo xtask package` makes a payload like the first of these commands, and the
+script runs the others. They also work by hand:
 
 ```text
-tasklumen-release pack x64-installed.bin programs/x64-installed
-tasklumen-release pack x64-portable.bin programs/x64-portable
-tasklumen-release draft release.json --version 1.4.0 --epoch 1 --seq 7 --x64-installed x64-installed.bin --x64-portable x64-portable.bin
-```
-
-ARM64 has the same two options. On the PC of the maintainer, who first checks that the files were made from
-the right commit:
-
-4. Sign the manifest.
-5. Make one package for each payload, in a folder of their own. They get the names that the app asks for.
-6. Check them against a package of the release before: would a copy with that one take them?
-
-```text
+tasklumen-release pack x64-installed.bin tasklumen.exe tl.exe
+tasklumen-release draft release.json --version 1.4.0 --epoch 1 --seq 7 --x64-installed x64-installed.bin --x64-portable x64-portable.bin --arm64-installed arm64-installed.bin --arm64-portable arm64-portable.bin
 tasklumen-release sign release.json release.sig --key release.key
 tasklumen-release package packages release.json release.sig x64-installed.bin
-tasklumen-release package packages release.json release.sig x64-portable.bin
 tasklumen-release check packages --over tasklumen-1.3.0-x64-installed-1.6.pkg
 ```
 
@@ -71,7 +89,13 @@ tasklumen-release check packages --over tasklumen-1.3.0-x64-installed-1.6.pkg
 
 Copies ask an address that never changes. So each channel has a GitHub release of its own, with the tag
 `stable` or `beta`, whose files are replaced. These two releases must not be immutable, and they are marked
-as pre-releases, because a link to the latest release must not lead there.
+as pre-releases, because a link to the latest release must not lead there. Somebody makes them once, by hand,
+before the first release with keys:
+
+```text
+gh release create stable --prerelease --title "Updates: stable" --notes "Copies of Tasklumen look here for new versions."
+gh release create beta --prerelease --title "Updates: beta" --notes "Copies of Tasklumen look here for new versions."
+```
 
 | Order | Files | To |
 |---|---|---|
@@ -82,21 +106,40 @@ as pre-releases, because a link to the latest release must not lead there.
 A copy that asks between the two small files refuses both and asks again later. Packages of older manifests
 can go a few days later, but those that `recovery.json` names must stay.
 
+## A version is bad
+
+A copy never goes back by itself, and nobody can take back a file that somebody has.
+
+1. Put the last good source under a higher version, with the next `seq`, and release it. Copies take it like
+   every other version.
+2. Say in the notes of the bad version, first line, what is wrong and which version to take. Do not delete it:
+   people may have links to it, and its checksums prove what it was.
+3. A hole in the security also gets an advisory, see [SECURITY.md](../../SECURITY.md).
+
 ## Every 60 days
 
 A manifest is good for 90 days. After that every copy says that it cannot tell whether it has the newest
-version. So sign the current version again in time: the same version and payloads, the next `seq`, and then
-steps 3 to 6 and the last two rows above. Keep the payloads for that. Users notice nothing.
+version. So sign the current version again in time, in a checkout of its tag, with the next number and the
+payloads that you kept, because GitHub deletes them after some weeks. Users notice nothing:
+
+```powershell
+tools\release\sign-release.ps1 -Version 1.4.0 -Folder D:\release-1.4.0-again -Key K:\release.key -Seq 8 -Payloads D:\release-1.4.0\payloads
+tools\release\sign-release.ps1 -Version 1.4.0 -Folder D:\release-1.4.0-again -Publish
+```
+
+The next version then needs a `seq` above 8.
 
 ## A key is lost or stolen
 
 | What | What to do |
 |---|---|
-| The release key is lost | Put a new one into `keys.rs`. Make a higher version in the next epoch, with `--epoch 2 --seq 1`, and sign it with the recovery key |
+| The release key is lost | Put a new one into `keys.rs`. Make a higher version in the next epoch: `epoch = 2` and `seq = 1` in `order.toml`, and the same in `draft`. Sign it with the recovery key |
 | The release key is stolen | The same, and `--revoke <public half of the stolen key>` |
 | The recovery key is lost | Put a new one into `keys.rs` and make a normal release |
 | The recovery key is stolen | The same at once, and tell everybody: until a copy has that release, the thief can sign anything for it |
 | Both are lost | No update reaches the copies any more. They say so after 90 days at the latest, and people have to install by hand |
+
+`sign-release.ps1` refuses a new epoch, so this release is signed by hand with the commands above.
 
 A release that the recovery key has signed is a stable version, and its two small files are published twice:
 also as `recovery.json` and `recovery.sig`. These stay there when the next normal release comes. A copy that
@@ -110,15 +153,20 @@ the source of an older version, to see what the copies of that version do.
 
 Programs and this tool trust other keys if two public halves, with a blank between them, are in
 `TASKLUMEN_TEST_KEYS` when they are built. Then their product is `tasklumen-test`, so they take no real
-release, and no real copy takes theirs. A workflow keeps the secret halves of such keys in its secrets:
+release, and no real copy takes theirs.
+
+The workflow `Update rehearsal` does this for every change of setup or of the updates. It makes such keys,
+builds an invented 1.0.0 and 1.0.1 with them, installs the published beta, and updates it to the first one
+with its setup and then to the second one with its package. The keys go with the machine.
+
+It cannot press Install in the app: the programs there run with administrator rights, and an app with them
+does not change its own files. For that, make a repository for the test and start the workflow by hand with
+its address. The run then keeps the first version, and what belongs into a release `stable` of that
+repository. Install the first version on a PC that nobody needs, and update it from there.
+
+A workflow that needs the same keys twice can have the secret half in its secrets. The tool then refuses a key
+that real copies trust:
 
 ```text
 tasklumen-release sign release.json release.sig --key-env TEST_RELEASE_KEY
 ```
-
-This way the tool refuses a key that real copies trust.
-
-## Not there yet
-
-There is no workflow that does steps 1 to 3, and no single command for the maintainer that gets its files,
-checks where they come from, does steps 4 to 6 and publishes. Until then people do it by hand.
