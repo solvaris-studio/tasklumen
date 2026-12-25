@@ -10,6 +10,10 @@ All notable changes are listed here. The format follows
 
 - When the display language of Windows is German, Tasklumen speaks German and writes numbers as German does:
   4,1 GB and 25 %. The German was written with the help of AI, so corrections in an issue are welcome.
+- Settings has a group for crash reports: never, ask each time, or always, and "never" until you change it. A
+  report holds the version, the version of Windows and the place in the code, no names, and the question shows
+  it as it would be sent. This version does not have an address for reports yet, so it writes, asks and sends
+  nothing about a crash, and Settings says so.
 - Tasklumen also speaks Spanish, French, Portuguese (of Brazil) and Russian, as Windows does, each with its
   own numbers: a decimal comma, and in French and Russian a space before "%". These were also written with
   the help of AI, and corrections are welcome.
@@ -28,12 +32,20 @@ All notable changes are listed here. The format follows
   words, and rows that say their level, their place among the rows beside them, whether they are open
   or selected, and that the sentence names their app. In the picture on Now the bundle is "All others
   together" and free memory "Free".
+- A screen reader finds the page Performance: the devices as a list that says each reading and which one
+  is open, every chart as one item, such as "Processor in the last minute. Now 62%, lowest 60%, highest
+  100%. The mark is at 85%.", the cores, the map of the memory, the busiest apps, and the facts. A device
+  or a fact without a value says why, as "Temperature cannot be read, not available on this PC". The
+  picture on Now has a name, "Memory by app", or says a minute in the same words as a chart.
 - A screen reader hears where the words of the sentence lead, as "memory, show in Performance", finds
   the list of pages in the landmark of the navigation, and hears the memory under the sentence as
   "Memory, 97%, 15.5 GB of 16.0 GB".
 
 ### Fixed
 
+- When the sentence on Now is about the memory, the map of the memory frames the app that it names.
+- On the page Performance the light is on the device that Now is about, also when another one that a rule
+  reports stands above it in the list.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
 - A settings file that another program has open at the start is read a moment later. If it still cannot be read,
