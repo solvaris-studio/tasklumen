@@ -372,9 +372,8 @@ pub fn is_installed() -> WinResult<bool> {
 /// program from anywhere else.
 fn approver(install: &Install) -> WinResult<std::path::PathBuf> {
     let what = "find the program that approves";
-    let this = std::env::current_exe().context(what)?;
     let version = install
-        .version_of(&this, &[file::APP, file::CLI])
+        .version_of_this_program(&[file::APP, file::CLI])
         .ok_or(WinError::new(what, ERROR_FILE_NOT_FOUND))?;
     Ok(install.version_folder(&version).join(file::ELEVATE))
 }

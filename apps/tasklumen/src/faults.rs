@@ -1,5 +1,7 @@
 //! Starts that go wrong on request, so that tests can see what the user gets then.
 
+use windows::Win32::System::Diagnostics::Debug::{SEM_NOGPFAULTERRORBOX, SetErrorMode};
+
 /// Does what the variable `TASKLUMEN_START` says: `fails`, `hangs` or `panics`.
 pub(crate) fn before_graphics() -> anyhow::Result<()> {
     match std::env::var("TASKLUMEN_START").as_deref() {
@@ -51,6 +53,57 @@ pub(crate) fn language() -> Option<String> {
 pub(crate) fn data() -> Option<std::path::PathBuf> {
     std::env::var_os("TASKLUMEN_DATA").map(Into::into)
 }
+
+/// Where reports about crashes go, from the variable `TASKLUMEN_REPORTS`.
+pub(crate) fn reports() -> Option<String> {
+    std::env::var("TASKLUMEN_REPORTS").ok()
+}
+
+/// Whether `TASKLUMEN_CRASH` asks for this end. Windows shows no window about it then.
+fn is_to_crash(how: &str) -> bool {
+    let asked = std::env::var_os("TASKLUMEN_CRASH").is_some_and(|value| value == how);
+    if asked {
+        // SAFETY: the function only changes how this process ends.
+        unsafe { SetErrorMode(SEM_NOGPFAULTERRORBOX) };
+    }
+    asked
+}
+
+/// On the thread of the windows, once the start is settled: `TASKLUMEN_CRASH` is `panics`, or
+/// `reader-panics` for a panic on another thread, after which the app goes on.
+pub(crate) fn panic_after_start() {
+    if is_to_crash("panics") {
+        panic!("a simulated panic about {PRIVATE}");
+    }
+    if is_to_crash("reader-panics") {
+        let reader = std::thread::spawn(|| panic!("a simulated panic about {PRIVATE}"));
+        let _ = reader.join();
+    }
+}
+
+/// What may never be in a report.
+const PRIVATE: &str = r"Somebody, D:\Home\Somebody\letter.docx";
+
+/// Once the setting for crash reports is known: `TASKLUMEN_CRASH` is `crashes` or `overflows`.
+pub(crate) fn crash_after_start() {
+    if is_to_crash("crashes") {
+        // SAFETY: Windows never puts anything at this address, so the program ends here. That is what
+        // the test wants to see.
+        unsafe { std::ptr::without_provenance_mut::<u8>(8).write_volatile(1) };
+    }
+    if is_to_crash("overflows") {
+        overflow(1);
+    }
+}
+
+fn overflow(depth: u64) -> u64 {
+    let room = std::hint::black_box([depth; 512]);
+    if depth == 0 {
+        return 0;
+    }
+    overflow(depth.saturating_add(1)).wrapping_add(room[7])
+}
+
 /// The folder of a copy for one user from the variable `TASKLUMEN_PROGRAMS`, so that a test removes
 /// a copy of its own.
 pub(crate) fn programs() -> Option<std::path::PathBuf> {

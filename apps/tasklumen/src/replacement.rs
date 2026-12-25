@@ -339,9 +339,6 @@ mod tests;
 
 /// Whether this program is the app of the copy that setup installed for all users.
 pub(crate) fn is_installed_copy() -> bool {
-    let this = std::env::current_exe().ok();
     let install = Install::of_this_pc().ok();
-    this.zip(install)
-        .and_then(|(this, install)| install.version_of(&this, &[file::APP]))
-        .is_some()
+    install.is_some_and(|install| install.version_of_this_program(&[file::APP]).is_some())
 }
