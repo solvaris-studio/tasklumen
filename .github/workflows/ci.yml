@@ -232,11 +232,25 @@ jobs:
         with:
           advanced-security: false
 
+  # The website needs no packages. The build takes the newest version from the releases on GitHub.
+  website:
+    name: Website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node site/build.mjs
+      - run: node site/check.mjs
+
   # The only check that the branch rules ask for, so that jobs can be renamed and added freely.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [format, portable, check, app, lifecycle, vendor, dependencies, secrets, workflows]
+    needs: [format, portable, check, app, lifecycle, vendor, dependencies, secrets, workflows, website]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
