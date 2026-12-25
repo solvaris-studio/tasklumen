@@ -115,6 +115,18 @@ pub fn check(program: &str, level: Level) {
     }
 }
 
+/// For a finished program, before it goes to a user: an error if a protection is missing in the file
+/// itself. The settings of a build only say what was asked for. Without `release` the program need
+/// not have Control Flow Guard, because only the profile `release-privileged` asks for it.
+pub fn protected(program: &Path, release: bool) -> Result<(), String> {
+    let name = program.display();
+    let image = std::fs::read(program).map_err(|error| format!("{name}: {error}"))?;
+    match Image(image).unprotected(release)[..] {
+        [] => Ok(()),
+        ref missing => Err(format!("{name} is without {}", missing.join(" and "))),
+    }
+}
+
 /// For a test of each program: panics if the file does not carry the icon and the details of
 /// [`version`].
 pub fn check_version(program: &str) {
@@ -133,6 +145,16 @@ pub fn check_version(program: &str) {
     assert!(value("OriginalFilename").eq_ignore_ascii_case(&file));
     assert!(version::has_icon(&image), "{file} has no icon");
 }
+
+/// The place in the headers of the bits that say what the program can do.
+const CHARACTERISTICS: usize = 24 + 70;
+/// `IMAGE_DLLCHARACTERISTICS_GUARD_CF`.
+const GUARD_CF: u16 = 0x4000;
+/// The place in the load configuration of the bits about Control Flow Guard.
+const GUARD_FLAGS: usize = 0x90;
+/// `IMAGE_GUARD_CF_INSTRUMENTED` and `IMAGE_GUARD_CF_FUNCTION_TABLE_PRESENT`: the program checks its
+/// calls, and has the list of its functions.
+const CHECKS_WITH_TABLE: usize = 0x100 | 0x400;
 
 /// A 64-bit program file. Only for files that our own linker has written, so a wrong number may
 /// panic.
@@ -175,9 +197,37 @@ impl Image {
         self.offset(self.u32(self.headers() + 24 + 112 + index * 8))
     }
 
-    fn dependent_load_flags(&self) -> u16 {
+    /// The place in the file of what Windows reads before it starts the program, if that is there
+    /// and at least so long.
+    fn load_config(&self, length: usize) -> Option<usize> {
         const LOAD_CONFIG: usize = 10;
-        self.u16(self.table(LOAD_CONFIG) + 78)
+        let is_there = self.u32(self.headers() + 24 + 112 + LOAD_CONFIG * 8) != 0;
+        let place = is_there.then(|| self.table(LOAD_CONFIG))?;
+        (self.u32(place) >= length).then_some(place)
+    }
+
+    fn dependent_load_flags(&self) -> u16 {
+        self.load_config(80).map_or(0, |place| self.u16(place + 78))
+    }
+
+    /// Control Flow Guard: Windows ends the program when it calls a place where no function begins.
+    fn has_flow_guard(&self) -> bool {
+        let flags = self.load_config(0x94);
+        let flags = flags.map_or(0, |place| self.u32(place + GUARD_FLAGS));
+        self.u16(self.headers() + CHARACTERISTICS) & GUARD_CF != 0
+            && flags & CHECKS_WITH_TABLE == CHECKS_WITH_TABLE
+    }
+
+    /// What a program that can run with administrator rights should have, and this one has not.
+    fn unprotected(&self, release: bool) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.dependent_load_flags() != SYSTEM32_ONLY {
+            missing.push("the rule that libraries come from System32 only");
+        }
+        if release && !self.has_flow_guard() {
+            missing.push("Control Flow Guard");
+        }
+        missing
     }
 
     fn libraries(&self) -> Vec<String> {
@@ -199,5 +249,48 @@ impl Image {
         let start = find(b"<assembly").expect("no manifest");
         let end = find(b"</assembly>").expect("no end of the manifest");
         String::from_utf8(self.0[start..end].to_vec()).unwrap()
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_without_a_protection_is_refused() {
+        let this = std::env::current_exe().unwrap();
+        let without = |release| protected(&this, release).unwrap_err();
+        assert!(without(true).ends_with("System32 only and Control Flow Guard"));
+        assert!(without(false).ends_with("System32 only"));
+
+        // The same program with everything, and then without one bit after the other.
+        let mut image = Image(std::fs::read(&this).unwrap());
+        let config = image.load_config(0x94).unwrap();
+        let characteristics = image.headers() + CHARACTERISTICS;
+        let bits = [
+            (config + 78, SYSTEM32_ONLY),
+            (characteristics, GUARD_CF),
+            (config + GUARD_FLAGS, 0x100),
+            (config + GUARD_FLAGS, 0x400),
+        ];
+        let mut set = |at: usize, bit: u16, on: bool| {
+            let old = image.u16(at);
+            let new = if on { old | bit } else { old & !bit };
+            image.0[at..at + 2].copy_from_slice(&new.to_le_bytes());
+            image.unprotected(true).len()
+        };
+        let all = bits.map(|(at, bit)| set(at, bit, true));
+        assert_eq!(all.last(), Some(&0));
+        for (at, bit) in bits {
+            assert_eq!(set(at, bit, false), 1, "{bit:#x}");
+            assert_eq!(set(at, bit, true), 0, "{bit:#x}");
+        }
+    }
+
+    #[test]
+    fn the_guard_of_windows_itself_is_seen() {
+        let windows = std::env::var("SystemRoot").unwrap();
+        let program = Path::new(&windows).join("System32").join("cmd.exe");
+        assert!(Image(std::fs::read(program).unwrap()).has_flow_guard());
     }
 }

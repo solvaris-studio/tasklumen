@@ -4,6 +4,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use super::error::{Result, WinError};
+use super::process::Process;
 use super::random;
 use super::registry::{Hive, Lasting, MAX_VALUE, Registry, Value};
 use super::sd::instance_pipe;
@@ -24,11 +25,13 @@ use windows::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteTreeW};
+use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 
 /// The first line of every test that changes something outside a folder of its own: a service, the
 /// registry of the PC, a scheduled task, Program Files. Such a test is also marked
-/// `#[ignore = "changes the PC"]`. It runs on a disposable machine and nowhere else, and it fails
-/// instead of passing without having tested anything.
+/// `#[ignore = "changes the PC"]`, and its name begins with `machine_`: so
+/// `.github/scripts/machine-tests.ps1` runs it, and notices if it did not. It runs on a disposable
+/// machine and nowhere else, and it fails instead of passing without having tested anything.
 pub fn only_on_a_disposable_machine() {
     for (name, value) in [("GITHUB_ACTIONS", "true"), ("TASKLUMEN_MACHINE_TESTS", "1")] {
         let is_set = std::env::var_os(name).is_some_and(|found| found == value);
@@ -72,6 +75,14 @@ impl Elsewhere {
         let came = wait_any(&[self.waiting.as_handle()], Some(Duration::ZERO));
         came.unwrap().is_some()
     }
+}
+
+/// Whether this program runs in the Windows session of whoever sits in front of this PC. There an
+/// approval must work at once, and must not wait until somebody is there.
+pub fn is_in_front() -> bool {
+    let session = Process::current().and_then(|this| this.session());
+    // SAFETY: the call has no conditions.
+    session.unwrap() == unsafe { WTSGetActiveConsoleSessionId() }
 }
 
 const CHILD: &str = "TASKLUMEN_TEST_CHILD";

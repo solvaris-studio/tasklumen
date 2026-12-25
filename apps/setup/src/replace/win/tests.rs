@@ -366,10 +366,12 @@ fn machine_windows_opens_tasklumen_until_it_is_turned_off() {
     }
     machine.set(None);
     assert_eq!(machine.pc.what_starts(), Ok(Started::TaskManager));
+    // Nobody can delete the folder as long as this test has the lock in it open.
+    lock.remove().unwrap();
     // Windows may need a moment to let go of a program that has ended.
     let start = clock::now();
-    while fs::remove_dir_all(install.folder()).is_err() {
-        assert!(clock::now().since(start) < LIVE_TEST);
+    while let Err(error) = fs::remove_dir_all(install.folder()) {
+        assert!(clock::now().since(start) < LIVE_TEST, "{error}");
         thread::sleep(Duration::from_millis(50));
     }
 }

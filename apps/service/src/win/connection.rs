@@ -12,9 +12,10 @@ use tasklumen_ipc::frame::{Frame, Side};
 use tasklumen_ipc::msg::Request;
 use tasklumen_ipc::names::file;
 use tasklumen_ipc::win::event::Event;
+use tasklumen_ipc::win::install::Install;
 use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::server::channel::{Channel, Ended};
-use tasklumen_ipc::win::server::{Pipe, identify};
+use tasklumen_ipc::win::server::{Peer, Pipe, identify};
 use tasklumen_ipc::win::wait::wait_any;
 use windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS;
 
@@ -111,10 +112,16 @@ fn welcome<P: Probe>(
             return Ok(());
         }
     };
+    let client = client_of(&peer, &shared.install, process);
+    shared.hub.welcome(id, client, frame.seq, &request);
+    Ok(())
+}
+
+/// What the service knows about a client from here on.
+pub(super) fn client_of(peer: &Peer, install: &Install, process: &Arc<Process>) -> Client<Process> {
     let image = process.image().ok();
-    let version =
-        image.and_then(|image| shared.install.version_of(&image, &[file::APP, file::CLI]));
-    let client = Client {
+    let version = image.and_then(|image| install.version_of(&image, &[file::APP, file::CLI]));
+    Client {
         process: process.clone(),
         id: peer.process,
         user: peer.token.user,
@@ -122,9 +129,7 @@ fn welcome<P: Probe>(
         sign_in: peer.token.logon,
         is_administrator: peer.has_administrator_rights(),
         is_tasklumen: version.is_some(),
-    };
-    shared.hub.welcome(id, client, frame.seq, &request);
-    Ok(())
+    }
 }
 
 /// How long the client has to wait before we listen to him again.
