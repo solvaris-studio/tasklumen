@@ -717,10 +717,30 @@ theme-title = テーマ
 theme-windows = Windows と同じ
 theme-light = ライト
 theme-dark = ダーク
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = Windows の設定に合わせてライトまたはダークになります。
+theme-line-light = 灰色の石に差す日の光と、深緑のインク。
+theme-line-dark = ロゴの暗いタイルを、ウィンドウの大きさで。
+theme-line-blueprint = 青図の青に、淡い線。
+theme-line-verdigris = 古い銅のような、落ち着いた緑。
+theme-line-heather = 夜更けのための、くすんだ紫。
+theme-line-blackout = 有機 EL 画面のための真の黒。全体が少し暗めです。
+theme-line-enamel = 白い文字盤に黒い目盛り。コントラスト テーマを除いて最も強いコントラストです。
+theme-line-overcast = まぶしさのない、一様な灰色の日の光。
 theme-accent = Windows のアクセント カラーを使う
 theme-contrast = Windows のコントラスト テーマがオンです。この選択の代わりにそれが使われます。
+# The names are those in the file, such as ink-2.
+theme-missing = ファイルに #RRGGBB の形で書かれていない { $count } 色を補いました: { $names }
 theme-replaced = 読みにくいため { $count } 色を置き換えました: { $names }
+theme-files = ファイルのテーマ
+theme-files-text = このフォルダーにあるテーマ ファイルは上に表示されます。
+theme-files-open = フォルダーを開く
+# In place of a tile, under the name of the file.
 theme-refused = このファイルは Tasklumen のテーマではありません。
+theme-refused-name = このファイルは Tasklumen のテーマではありません。名前がありません。
+theme-refused-mode = このファイルは Tasklumen のテーマではありません。モードが「light」でも「dark」でもありません。
+theme-refused-large = このファイルはテーマとしては大きすぎます。上限は 64 KB です。
+theme-refused-read = このファイルを読み取れませんでした。
 
 ## For the screen reader only
 

@@ -810,13 +810,36 @@ theme-title = Tema
 theme-windows = Igual ao Windows
 theme-light = Claro
 theme-dark = Escuro
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = Claro ou escuro, conforme a configuração do Windows.
+theme-line-light = Luz do dia sobre pedra cinza, tinta verde-escura.
+theme-line-dark = O bloco escuro do logotipo, do tamanho da janela.
+theme-line-blueprint = Linhas claras sobre o azul de uma planta.
+theme-line-verdigris = Cobre antigo, verde e calmo.
+theme-line-heather = Violeta suave para o fim da noite.
+theme-line-blackout = Preto puro para telas OLED, tudo um pouco mais escuro.
+theme-line-enamel = Um mostrador branco com marcas pretas. O contraste mais forte fora dos temas de contraste.
+theme-line-overcast = Luz do dia cinza e uniforme, sem ofuscar.
 theme-accent = Usar a cor de destaque do Windows
 theme-contrast = Um tema de contraste do Windows está ativado. Ele é usado no lugar desta escolha.
+# The names are those in the file, such as ink-2.
+theme-missing = { $count ->
+    [one] { $count } cor não está no arquivo como #RRGGBB e foi completada: { $names }
+   *[other] { $count } cores não estão no arquivo como #RRGGBB e foram completadas: { $names }
+}
 theme-replaced = { $count ->
     [one] { $count } cor foi substituída porque era difícil de ler: { $names }
    *[other] { $count } cores foram substituídas porque eram difíceis de ler: { $names }
 }
+theme-files = Temas de um arquivo
+theme-files-text = Um arquivo de tema nesta pasta aparece acima.
+theme-files-open = Abrir pasta
+# In place of a tile, under the name of the file.
 theme-refused = Este arquivo não é um tema do Tasklumen.
+theme-refused-name = Este arquivo não é um tema do Tasklumen: ele não tem nome.
+theme-refused-mode = Este arquivo não é um tema do Tasklumen: o modo dele não é “light” nem “dark”.
+theme-refused-large = Este arquivo é grande demais para um tema. O limite é de 64 KB.
+theme-refused-read = Não foi possível ler este arquivo.
 
 ## For the screen reader only
 

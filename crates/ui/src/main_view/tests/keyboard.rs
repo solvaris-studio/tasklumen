@@ -23,7 +23,7 @@ use tasklumen_core::{
 };
 
 /// Each key goes down and up again: Enter and the space bar press a button when they come up.
-fn press(keys: &'static str, cx: &mut VisualTestContext) {
+pub(super) fn press(keys: &'static str, cx: &mut VisualTestContext) {
     for key in keys.split(' ') {
         cx.simulate_keystrokes(key);
         draw(cx);
@@ -53,7 +53,11 @@ fn at(view: &Entity<MainView>, cx: &mut VisualTestContext) -> Option<Bounds<Pixe
 }
 
 /// Presses Tab until the keyboard is on this control. The number of presses.
-fn tab_to(what: &'static str, view: &Entity<MainView>, cx: &mut VisualTestContext) -> usize {
+pub(super) fn tab_to(
+    what: &'static str,
+    view: &Entity<MainView>,
+    cx: &mut VisualTestContext,
+) -> usize {
     for presses in 1..60 {
         press("tab", cx);
         let control = cx.debug_bounds(what).unwrap();

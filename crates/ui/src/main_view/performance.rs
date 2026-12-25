@@ -199,7 +199,7 @@ impl MainView {
             .rounded(px(4.))
             .cursor_pointer()
             .relative()
-            .open_page(open, palette)
+            .open_page(open, palette.well, palette)
             .children(
                 (open && palette.contrast.is_some()).then(|| shapes::bar(18., palette.accent)),
             )

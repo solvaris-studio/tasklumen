@@ -5,7 +5,7 @@ use crate::{
     app::{Args, Source},
     history, instance,
     marks::{self, Mark},
-    settings, startup,
+    settings, startup, themes,
     tray::{self, Click, Spot},
 };
 use gpui_renderer_d3d11::{Rendering, rendering};
@@ -24,8 +24,8 @@ use tasklumen_ipc::{ids::Nonce, instance::Surface, win::instance::Instance};
 use tasklumen_probe::{LiveProbe, StartInfo};
 use tasklumen_ui::{
     AdminControl, AssistantsControl, Goes, MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed,
-    NoTray, NoUpdates, QUICK_WIDTH, QuickStarted, QuickView, ReplacementControl, SpeedControl,
-    Started, Texts, TrayControl, UpdatesControl,
+    NoThemes, NoTray, NoUpdates, QUICK_WIDTH, QuickStarted, QuickView, ReplacementControl,
+    SpeedControl, Started, Texts, ThemeControl, TrayControl, UpdatesControl,
     gpui_kit::{
         self, AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity,
         GraphicalEnvironment, Keystroke, Task, TitlebarOptions, Window, WindowBounds, WindowId,
@@ -75,6 +75,9 @@ pub(crate) async fn start(
                 tray::settled(source.clone(), texts.clone(), to_window.clone());
             }
             instance::settled(args.ready, pending.borrow_mut().take(), source.clone());
+            if keeps_history || has_icon {
+                themes::settled();
+            }
             if keeps_history {
                 history::settled(source.clone());
             }
@@ -94,6 +97,17 @@ pub(crate) async fn start(
         cx.spawn(async move |cx| following.follow_the_widget(changes, cx).await)
             .detach();
     }
+    let changes = themes::changes();
+    cx.spawn(async move |cx| {
+        while changes.recv().await.is_ok() {
+            cx.update(|cx| {
+                themes::show();
+                cx.refresh_windows();
+            });
+        }
+    })
+    .detach();
+    themes::before_the_first_window();
     if only_tray(&args) && is_the_one {
         instance::set_surface(Surface::Hidden);
         history::set_window_open(false);
@@ -136,6 +150,7 @@ struct Shell {
     tray: Arc<dyn TrayControl>,
     speed: Arc<dyn SpeedControl>,
     assistants: Arc<dyn AssistantsControl>,
+    themes: Arc<dyn ThemeControl>,
     admin: Arc<dyn AdminControl>,
     /// The connection to the service, which a demo does not have.
     service: Option<Arc<admin::Control>>,
@@ -221,6 +236,12 @@ impl Shell {
                 Arc::new(settings::ForAssistants)
             } else {
                 Arc::new(NoAssistants::default())
+            },
+            themes: match &live {
+                Some(_) => Arc::new(themes::Control {
+                    keeps: keeps_history || has_icon,
+                }),
+                None => Arc::new(NoThemes::default()),
             },
             admin,
             service,
@@ -319,6 +340,7 @@ impl Shell {
             tray: self.tray.clone(),
             speed: self.speed.clone(),
             assistants: self.assistants.clone(),
+            themes: self.themes.clone(),
             admin: self.admin.clone(),
             replacement: self.replacement.clone(),
             updates,

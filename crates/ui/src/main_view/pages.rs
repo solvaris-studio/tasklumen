@@ -136,6 +136,7 @@ impl MainView {
         if page == Page::Settings && self.page != Page::Settings {
             // Another program may have changed it meanwhile.
             self.replacement_looked.set(false);
+            self.themes_looked.set(false);
         }
         if self.page == Page::Now && page != Page::Now && self.told == super::first_run::Told::Now {
             self.told = super::first_run::Told::Before;
@@ -292,8 +293,8 @@ impl MainView {
                 .text_size(body.size)
                 .font_weight(if selected { body.strong } else { body.weight })
                 .text_color(if selected { palette.ink } else { palette.ink_2 })
-                .open_page(selected, palette)
-                .pointed(Some(palette.well), palette)
+                .open_page(selected, palette.select_mica, palette)
+                .pointed(Some(palette.hover_mica), palette)
                 .children(
                     selected.then(|| shapes::bar(if rail { 12. } else { 10. }, palette.accent)),
                 )
@@ -1055,9 +1056,13 @@ pub(super) fn button_face(
         };
         return face.border_1().border_color(edge).text_color(ink);
     }
-    let ground = (!main).then_some(palette.well);
+    let ground = if main {
+        palette.accent_face_hover
+    } else {
+        palette.well
+    };
     face.face(main, palette)
-        .pointed_face(ground, palette)
+        .pointed_face(Some(ground), palette)
         .cursor_pointer()
         .stop(palette)
 }

@@ -2,10 +2,26 @@
 
 use gpui_kit::{FontWeight, Hsla, Pixels, Rgba, px};
 use serde::Deserialize;
-use std::{borrow::Cow, cell::Cell, collections::BTreeMap, sync::OnceLock};
+use std::{
+    borrow::Cow,
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    sync::OnceLock,
+};
 
+mod choice;
+mod derive;
 mod library;
+mod roles;
+mod rules;
+mod shared;
+
+pub(crate) use choice::plain_name;
+pub use choice::{FileTheme, ThemeChoice};
 pub(crate) use library::{dress, follow};
+pub(crate) use roles::Roles;
+use roles::{ROLES, Rgb};
+pub use shared::{MOST_BYTES, Refused, SharedTheme};
 
 const TOKENS: &str = include_str!("../tokens.json");
 
@@ -15,8 +31,12 @@ pub struct Palette {
     pub id: &'static str,
     pub dark: bool,
     pub accent: Hsla,
-    /// What is filled with the accent colour, such as the main button, and the words on it.
+    /// What is filled with the accent colour, such as the main button, under the pointer and
+    /// pressed too, with its edge and the words on it.
     pub accent_face: Hsla,
+    pub accent_face_hover: Hsla,
+    pub accent_face_press: Hsla,
+    pub accent_border: Hsla,
     pub on_accent: Hsla,
     pub mica_flat: Hsla,
     pub layer: Hsla,
@@ -46,6 +66,12 @@ pub struct Palette {
     /// The same in menus, on `raise`.
     pub hover_raise: Hsla,
     pub press_raise: Hsla,
+    /// The chosen row, also under the pointer.
+    pub select: Hsla,
+    pub select_hover: Hsla,
+    /// In the list of pages: under the pointer, and the open one.
+    pub hover_mica: Hsla,
+    pub select_mica: Hsla,
     /// The colours of Windows, in a contrast theme. Then a state is a shape instead of a shade.
     pub contrast: Option<SystemColors>,
 }
@@ -65,6 +91,53 @@ pub struct SystemColors {
 }
 
 impl Palette {
+    /// The palette of a theme that names its colours, with the roles that are made from them.
+    pub(crate) fn of(id: &'static str, roles: &Roles) -> Self {
+        let made = derive::derive(roles);
+        let role = |name: &str| Hsla::from(roles.get(name));
+        Self {
+            id,
+            dark: roles.dark,
+            accent: made.accent.into(),
+            accent_face: made.accent_face.into(),
+            accent_face_hover: made.accent_face_hover.into(),
+            accent_face_press: made.accent_face_press.into(),
+            accent_border: made.accent_border.into(),
+            on_accent: made.on_accent.into(),
+            mica_flat: role("mica-flat"),
+            layer: role("layer"),
+            well: role("well"),
+            raise: role("raise"),
+            ink: role("ink"),
+            ink_2: role("ink-2"),
+            ink_3: role("ink-3"),
+            ink_off: role("ink-off"),
+            rule: role("rule"),
+            rule_strong: role("rule-strong"),
+            control_edge: role("control-edge"),
+            column: role("column"),
+            column_2: role("column-2"),
+            lit: role("lit"),
+            lit_edge: role("lit-edge"),
+            slot: role("slot"),
+            slot_edge: role("slot-edge"),
+            tile_1: role("tile-1"),
+            tile_2: role("tile-2"),
+            tile_3: role("tile-3"),
+            critical: role("critical"),
+            shadow: role("shadow"),
+            hover: made.hover.into(),
+            press: made.press.into(),
+            hover_raise: made.hover_raise.into(),
+            press_raise: made.press_raise.into(),
+            select: made.select.into(),
+            select_hover: made.select_hover.into(),
+            hover_mica: made.hover_mica.into(),
+            select_mica: made.select_mica.into(),
+            contrast: None,
+        }
+    }
+
     /// Every role takes a colour of Windows: every ground the window, every ink, line and edge its
     /// text, disabled text gray, links hot-light. There are no tints, no shadows and no Mica. A quiet
     /// column has the colour of the window: it is an outline in the colour of `cap`.
@@ -80,6 +153,9 @@ impl Palette {
             dark: luminance(window) < 0.5,
             accent: colors.hot_light,
             accent_face: colors.highlight,
+            accent_face_hover: colors.highlight,
+            accent_face_press: colors.highlight,
+            accent_border: colors.highlight,
             on_accent: colors.highlight_text,
             mica_flat: window,
             layer: window,
@@ -102,22 +178,34 @@ impl Palette {
             tile_2: window,
             tile_3: window,
             critical: text,
-            shadow: window,
+            shadow: text,
             hover: window,
             press: window,
-            hover_raise: window,
-            press_raise: window,
+            hover_raise: colors.highlight,
+            press_raise: colors.highlight,
+            select: colors.highlight,
+            select_hover: colors.highlight,
+            hover_mica: window,
+            select_mica: window,
             contrast: Some(colors),
         }
     }
 
     /// The colours on a row or an entry, chosen or not. A contrast theme fills what is chosen with
-    /// highlight, and everything on it takes the text of highlight (`system.md` 3.4).
+    /// highlight, and everything on it takes the text of highlight (`system.md` 3.4). In ours the
+    /// quietest words are a little stronger there, and the ground under the pointer is another one.
     pub fn chosen(&self, is_chosen: bool) -> Cow<'_, Self> {
-        match self.contrast.filter(|_| is_chosen) {
-            Some(colors) => Cow::Owned(Self::contrast(self.id, colors.on_highlight())),
-            None => Cow::Borrowed(self),
+        if !is_chosen {
+            return Cow::Borrowed(self);
         }
+        Cow::Owned(match self.contrast {
+            Some(colors) => Self::contrast(self.id, colors.on_highlight()),
+            None => Self {
+                ink_3: self.ink_2,
+                hover: self.select_hover,
+                ..self.clone()
+            },
+        })
     }
 
     /// The top of a column over time, and in a contrast theme the outline of a quiet one.
@@ -151,15 +239,6 @@ impl SystemColors {
             button_face: ground,
             button_text: ink,
         }
-    }
-}
-
-/// Black or white, whichever reads better on a face of this colour.
-fn on(face: Hsla) -> Hsla {
-    if face.l > 0.6 {
-        gpui_kit::black()
-    } else {
-        gpui_kit::white()
     }
 }
 
@@ -206,10 +285,17 @@ fn contrast_now() -> Option<SystemColors> {
     CONTRAST.get().and_then(|read| read())
 }
 
-/// How much `ink` lies over the ground under the pointer and when pressed, light and dark
-/// (`tokens.json`, `accentRule`).
-pub(crate) const HOVER: (f32, f32) = (0.06, 0.08);
-pub(crate) const PRESS: (f32, f32) = (0.1, 0.05);
+thread_local! {
+    /// The theme that the user chose, or `None` for light or dark as Windows is set. Like the voice,
+    /// it lives on the thread of the windows.
+    static CHOSEN: RefCell<Option<Palette>> = const { RefCell::new(None) };
+}
+
+/// Shows this theme from the next frame on, in every window. Before the first window it only takes
+/// note of it.
+pub fn choose(choice: &ThemeChoice) {
+    CHOSEN.set(choice.palette());
+}
 
 /// `b` with opacity `t` over `a`, in sRGB.
 pub(crate) fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
@@ -284,11 +370,28 @@ impl Voice {
     }
 }
 
+/// One of our own themes.
+pub(crate) struct OwnTheme {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    /// A line about it. The window says it in its language.
+    #[cfg(test)]
+    pub(crate) character: &'static str,
+    pub(crate) roles: Roles,
+    made: OnceLock<Palette>,
+}
+
+impl OwnTheme {
+    /// Made when it is first used, so that the first frame waits for no theme but its own.
+    pub(crate) fn palette(&self) -> &Palette {
+        self.made.get_or_init(|| Palette::of(self.id, &self.roles))
+    }
+}
+
 /// Everything of `tokens.json` that the views use so far.
 pub struct Tokens {
-    /// The themes with their own colours, in the order of the settings. The two of high contrast take
-    /// the colours of Windows and come with the accessibility work.
-    pub palettes: Vec<Palette>,
+    /// The themes with their own colours, in the order of the settings.
+    pub(crate) themes: Vec<OwnTheme>,
     /// The two contrast themes with the colours of Windows that the design shows, for the tests.
     pub contrasts: Vec<Palette>,
     roles: BTreeMap<String, TypeRole>,
@@ -308,27 +411,33 @@ impl Tokens {
         })
     }
 
-    pub fn palette(&self, id: &str) -> Option<&Palette> {
-        self.palettes.iter().find(|palette| palette.id == id)
+    pub(crate) fn theme(&self, id: &str) -> Option<&OwnTheme> {
+        self.themes.iter().find(|theme| theme.id == id)
     }
 
-    /// The theme of a window now: that of a contrast theme of Windows if one is on, else the light
-    /// or the dark one.
+    /// The palette of a window now: that of a contrast theme of Windows if one is on, else that of
+    /// the theme that the user chose, else the light or the dark one.
     pub fn now(&self, dark: bool) -> Palette {
-        Self::chosen(self.system(dark), contrast_now())
-    }
-
-    fn chosen(system: &Palette, contrast: Option<SystemColors>) -> Palette {
-        match contrast {
-            Some(colors) => Palette::contrast("contrast", colors),
-            None => system.clone(),
+        if let Some(colors) = contrast_now() {
+            return Palette::contrast("contrast", colors);
         }
+        let chosen = CHOSEN.with_borrow(Clone::clone);
+        chosen.unwrap_or_else(|| self.system(dark).clone())
     }
 
     /// The light or the dark theme, as chosen in Windows.
     pub fn system(&self, dark: bool) -> &Palette {
+        self.light_or_dark(dark).palette()
+    }
+
+    /// The colours that take the place of those that cannot be read in a theme from a file.
+    pub(crate) fn sound(&self, dark: bool) -> &Roles {
+        &self.light_or_dark(dark).roles
+    }
+
+    fn light_or_dark(&self, dark: bool) -> &OwnTheme {
         let id = if dark { "dark" } else { "light" };
-        self.palette(id).unwrap_or(&self.palettes[0])
+        self.theme(id).unwrap_or(&self.themes[0])
     }
 
     /// A type role such as `sentence-40`, `body` or `value`.
@@ -356,6 +465,9 @@ struct File {
 
 #[derive(Deserialize)]
 struct ThemeEntry {
+    name: String,
+    #[cfg(test)]
+    character: String,
     mode: String,
     accent: String,
     #[serde(flatten)]
@@ -379,10 +491,10 @@ struct RoleEntry {
 
 impl From<File> for Tokens {
     fn from(file: File) -> Self {
-        let palettes = file
+        let themes = file
             .theme_order
             .iter()
-            .filter_map(|id| palette(leak(id), file.themes.get(id)?))
+            .filter_map(|id| own(leak(id), file.themes.get(id)?))
             .collect();
         let contrasts = file
             .theme_order
@@ -443,7 +555,7 @@ impl From<File> for Tokens {
             })
             .collect();
         Self {
-            palettes,
+            themes,
             contrasts,
             roles,
             voices,
@@ -458,52 +570,31 @@ fn leak(text: &str) -> &'static str {
 }
 
 /// `None` for a theme that takes its colours from Windows.
-fn palette(id: &'static str, entry: &ThemeEntry) -> Option<Palette> {
-    let role = |name: &str| colour(entry.roles.get(name)?.as_str()?);
+fn own(id: &'static str, entry: &ThemeEntry) -> Option<OwnTheme> {
+    let colour = |name: &str| Rgb::read(entry.roles.get(name)?.as_str()?);
+    let accent = Rgb::read(&entry.accent)?;
     let dark = entry.mode == "dark";
-    let pick = |(light, dark_value): (f32, f32)| if dark { dark_value } else { light };
-    let (ink, layer, raise) = (role("ink")?, role("layer")?, role("raise")?);
-    let accent = colour(&entry.accent)?;
-    Some(Palette {
-        hover: mix(layer, ink, pick(HOVER)),
-        press: mix(layer, ink, pick(PRESS)),
-        hover_raise: mix(raise, ink, pick(HOVER)),
-        press_raise: mix(raise, ink, pick(PRESS)),
+    let roles = Roles::from_fn(dark, |name| {
+        if ROLES.contains(&name) {
+            colour(name)
+        } else {
+            Some(accent)
+        }
+    });
+    Some(OwnTheme {
         id,
-        dark: entry.mode == "dark",
-        accent,
-        accent_face: accent,
-        on_accent: on(accent),
-        mica_flat: role("mica-flat")?,
-        layer: role("layer")?,
-        well: role("well")?,
-        raise: role("raise")?,
-        ink: role("ink")?,
-        ink_2: role("ink-2")?,
-        ink_3: role("ink-3")?,
-        ink_off: role("ink-off")?,
-        rule: role("rule")?,
-        rule_strong: role("rule-strong")?,
-        control_edge: role("control-edge")?,
-        column: role("column")?,
-        column_2: role("column-2")?,
-        lit: role("lit")?,
-        lit_edge: role("lit-edge")?,
-        slot: role("slot")?,
-        slot_edge: role("slot-edge")?,
-        tile_1: role("tile-1")?,
-        tile_2: role("tile-2")?,
-        tile_3: role("tile-3")?,
-        critical: role("critical")?,
-        shadow: role("shadow")?,
-        contrast: None,
+        name: leak(&entry.name),
+        #[cfg(test)]
+        character: leak(&entry.character),
+        roles: roles.ok()?,
+        made: OnceLock::new(),
     })
 }
 
 /// A contrast theme with the colours of Windows that the tokens show as an example.
 fn contrast(id: &'static str, entry: &ThemeEntry) -> Option<Palette> {
     let system = entry.roles.get("system").filter(|_| entry.mode == "hc")?;
-    let colour = |name: &str| colour(system.get(name)?.as_str()?);
+    let colour = |name: &str| Rgb::read(system.get(name)?.as_str()?).map(Hsla::from);
     let colors = SystemColors {
         window: colour("window")?,
         window_text: colour("window-text")?,
@@ -515,13 +606,6 @@ fn contrast(id: &'static str, entry: &ThemeEntry) -> Option<Palette> {
         button_text: colour("button-text")?,
     };
     Some(Palette::contrast(id, colors))
-}
-
-/// `#RRGGBB`.
-fn colour(hex: &str) -> Option<Hsla> {
-    let digits = hex.strip_prefix('#').filter(|digits| digits.len() == 6)?;
-    let value = u32::from_str_radix(digits, 16).ok()?;
-    Some(gpui_kit::rgb(value).into())
 }
 
 #[cfg(test)]

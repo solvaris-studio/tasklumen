@@ -810,13 +810,36 @@ theme-title = Thème
 theme-windows = Comme Windows
 theme-light = Clair
 theme-dark = Sombre
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = Clair ou sombre, selon le réglage de Windows.
+theme-line-light = Lumière du jour sur pierre grise, encre vert foncé.
+theme-line-dark = La tuile sombre du logo, à la taille de la fenêtre.
+theme-line-blueprint = Lignes pâles sur le bleu d’un plan.
+theme-line-verdigris = Vieux cuivre, vert et calme.
+theme-line-heather = Violet doux pour les fins de soirée.
+theme-line-blackout = Noir pur pour les écrans OLED, tout est un peu plus sombre.
+theme-line-enamel = Un cadran blanc aux repères noirs. Le contraste le plus fort en dehors des thèmes de contraste.
+theme-line-overcast = Lumière du jour grise et égale, sans éblouissement.
 theme-accent = Utiliser la couleur d’accentuation de Windows
 theme-contrast = Un thème de contraste de Windows est activé. Il est utilisé à la place de ce choix.
+# The names are those in the file, such as ink-2.
+theme-missing = { $count ->
+    [one] { $count } couleur n’est pas dans le fichier au format #RRGGBB et a été complétée : { $names }
+   *[other] { $count } couleurs ne sont pas dans le fichier au format #RRGGBB et ont été complétées : { $names }
+}
 theme-replaced = { $count ->
     [one] { $count } couleur a été remplacée, car elle était difficile à lire : { $names }
    *[other] { $count } couleurs ont été remplacées, car elles étaient difficiles à lire : { $names }
 }
+theme-files = Thèmes d’un fichier
+theme-files-text = Un fichier de thème placé dans ce dossier apparaît ci-dessus.
+theme-files-open = Ouvrir le dossier
+# In place of a tile, under the name of the file.
 theme-refused = Ce fichier n’est pas un thème Tasklumen.
+theme-refused-name = Ce fichier n’est pas un thème Tasklumen : il n’a pas de nom.
+theme-refused-mode = Ce fichier n’est pas un thème Tasklumen : son mode n’est ni « light » ni « dark ».
+theme-refused-large = Ce fichier est trop grand pour un thème. La limite est de 64 Ko.
+theme-refused-read = Ce fichier n’a pas pu être lu.
 
 ## For the screen reader only
 

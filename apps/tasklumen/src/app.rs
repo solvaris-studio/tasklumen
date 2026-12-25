@@ -2,7 +2,7 @@ use crate::{
     history, instance, main_window,
     marks::{self, Mark},
     startup::{self, Ending},
-    uninstall,
+    themes, uninstall,
 };
 use std::future::Ready;
 use std::sync::Arc;
@@ -169,6 +169,10 @@ pub(crate) fn run() {
         } else {
             startup::open_windows_task_manager
         });
+    }
+    // A demo shows nothing of this PC, and a choice of its user is something of it.
+    if args.demo.is_none() {
+        themes::read_ahead();
     }
     let probe = match args.demo {
         Some(story) => Source::Demo(demo(story)),

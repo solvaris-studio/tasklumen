@@ -19,7 +19,7 @@ Today the window uses every crate in the picture. The command line, `apps/cli`, 
 | Part | Task | May not contain |
 |---|---|---|
 | `crates/core` | types; the rules that find the cause; a simulated PC | I/O, clocks, Windows |
-| `crates/ui` | views; themes (*planned*) | Windows calls |
+| `crates/ui` | views; [themes](THEMES.md) | Windows calls |
 | `crates/probe` | reads processes, processor, memory, disks, network, graphics | views, network access |
 | `crates/history` | local history | network access |
 | `crates/i18n` | texts and numbers; more languages, right-to-left text (*planned*) | I/O |

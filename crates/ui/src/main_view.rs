@@ -41,6 +41,8 @@ pub struct Started {
     pub speed: Arc<dyn crate::SpeedControl>,
     /// What AI assistants may read.
     pub assistants: Arc<dyn crate::AssistantsControl>,
+    /// Which theme the windows have.
+    pub themes: Arc<dyn crate::ThemeControl>,
     /// What needs an administrator: Start, Stop and Restart on Services.
     pub admin: Arc<dyn crate::AdminControl>,
     /// Whether Ctrl+Shift+Esc opens Tasklumen.
@@ -112,6 +114,11 @@ pub struct MainView {
     speeds: Arc<dyn crate::SpeedControl>,
     /// Only Settings looks at it.
     assistants: Arc<dyn crate::AssistantsControl>,
+    /// The choice of a theme, whether Settings has read the folder for themes again since it was
+    /// opened, and the tiles, for their keys.
+    themes: Arc<dyn crate::ThemeControl>,
+    themes_looked: std::cell::Cell<bool>,
+    themes_focus: FocusHandle,
     /// The service of Tasklumen, what it does now, and the question before the question of Windows.
     admin: Arc<dyn crate::AdminControl>,
     admin_now: crate::Admin,
@@ -199,6 +206,8 @@ pub(crate) const QUESTION: &str = "Question";
 pub(crate) const PAGES: &str = "Pages";
 /// The columns of the picture on Now.
 pub(crate) const COLUMNS: &str = "Columns";
+/// The themes in Settings.
+pub(crate) const TILES: &str = "Tiles";
 pub(crate) use menu::MENU;
 pub(crate) use quick_view::QUICK;
 pub use quick_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
@@ -298,7 +307,7 @@ impl MainView {
         let focus = cx.focus_handle();
         let stop = || cx.focus_handle().tab_index(0).tab_stop(true);
         let (table_focus, pages_focus, devices_focus) = (stop(), stop(), stop());
-        let picture_focus = stop();
+        let (picture_focus, themes_focus) = (stop(), stop());
         let word_focus = std::array::from_fn(|_| stop());
         // The content of the first page has the keyboard: on Processes the table.
         window.focus(
@@ -309,6 +318,14 @@ impl MainView {
             },
             cx,
         );
+        cx.observe_window_activation(window, |this, window, cx| {
+            // Whoever writes a theme comes back from another program to look at it.
+            if this.page == Page::Settings && window.is_window_active() {
+                this.themes_looked.set(false);
+                cx.notify();
+            }
+        })
+        .detach();
         let mut recent = crate::performance::Recent::default();
         if let Some(snapshot) = source.latest() {
             recent.push(&snapshot);
@@ -351,6 +368,9 @@ impl MainView {
             recent,
             speeds: started.speed,
             assistants: started.assistants,
+            themes: started.themes,
+            themes_looked: std::cell::Cell::new(false),
+            themes_focus,
             admin_now,
             admin: started.admin,
             admin_explain: None,
@@ -687,6 +707,7 @@ mod shapes;
 mod speed;
 mod startup_apps;
 mod stops;
+mod themes;
 mod title_bar;
 mod tray;
 mod users;

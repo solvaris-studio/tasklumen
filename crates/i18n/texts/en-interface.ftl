@@ -812,13 +812,36 @@ theme-title = Theme
 theme-windows = Same as Windows
 theme-light = Light
 theme-dark = Dark
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = Light or dark, as Windows is set.
+theme-line-light = Daylight on gray stone, dark green ink.
+theme-line-dark = The dark tile of the logo, at window size.
+theme-line-blueprint = Pale lines on drafting blue.
+theme-line-verdigris = Old copper, green and calm.
+theme-line-heather = Muted violet for late evenings.
+theme-line-blackout = True black for OLED screens, everything a little dimmer.
+theme-line-enamel = A white dial with black marks. The strongest contrast outside high contrast.
+theme-line-overcast = Flat gray daylight without glare.
 theme-accent = Use the accent color of Windows
 theme-contrast = A contrast theme of Windows is on. It is used instead of this choice.
+# The names are those in the file, such as ink-2.
+theme-missing = { $count ->
+    [one] { $count } color is not in the file as #RRGGBB and was filled in: { $names }
+   *[other] { $count } colors are not in the file as #RRGGBB and were filled in: { $names }
+}
 theme-replaced = { $count ->
     [one] { $count } color was replaced, because it was hard to read: { $names }
    *[other] { $count } colors were replaced, because they were hard to read: { $names }
 }
+theme-files = Themes from a file
+theme-files-text = A theme file in this folder appears above.
+theme-files-open = Open folder
+# In place of a tile, under the name of the file.
 theme-refused = This file is not a Tasklumen theme.
+theme-refused-name = This file is not a Tasklumen theme: it has no name.
+theme-refused-mode = This file is not a Tasklumen theme: its mode is neither “light” nor “dark”.
+theme-refused-large = This file is too large for a theme. The limit is 64 KB.
+theme-refused-read = This file could not be read.
 
 ## For the screen reader only
 

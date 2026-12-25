@@ -26,6 +26,10 @@ All notable changes are listed here. The format follows
   one that the sentence names is solid, and there are no shadows and no grid lines. The search field, the
   scroll bars and the hints now have the colours of the window in every theme, and the logo has its light
   only while something slows the PC down.
+- Settings has a new group, Theme: eight themes, and "Same as Windows", which stays the choice until you make
+  another. A theme of your own is one JSON file in a folder that Settings opens. Colours that are missing or
+  hard to read are replaced and named. A contrast theme of Windows wins over every choice.
+  [How to write and share a theme](docs/THEMES.md).
 - A screen reader says a question as an alert, with its reason, and the name of every button in it. On
   Now it finds the picture as a figure whose columns say the app and the amount, and which of them the
   sentence names, and the main button and the link under the reason by their words.

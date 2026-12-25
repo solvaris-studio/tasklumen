@@ -82,6 +82,7 @@ fn open_in(
         tray: Arc::new(crate::NoTray::default()),
         speed: Arc::new(crate::NoSpeed::default()),
         assistants: Arc::new(crate::NoAssistants::default()),
+        themes: Arc::new(crate::NoThemes::default()),
         admin,
         replacement,
         updates,
@@ -1245,5 +1246,6 @@ mod reader;
 mod replacement;
 mod services;
 mod startup;
+mod themes;
 mod updates;
 mod widget;

@@ -1,7 +1,8 @@
 # Privacy
 
 **Today:** the app sends nothing. It stores two files in `%LOCALAPPDATA%\Tasklumen`, or next to the
-program in the portable version: the history and the settings. The history holds the numbers of the PC
+program in the portable version: the history and the settings. A folder `themes` next to them holds only the
+theme files that you put there. The history holds the numbers of the PC
 and of each app, with the name of the app, and the sentences that the app showed, with a note if you
 used the button under one or said that the PC still feels slow; never file paths or user names. If you let
 Tasklumen stay in the tray, the history goes on while the window is closed. If you turn on the start with

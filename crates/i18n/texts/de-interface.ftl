@@ -810,13 +810,36 @@ theme-title = Design
 theme-windows = Wie Windows
 theme-light = Hell
 theme-dark = Dunkel
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = Hell oder dunkel, wie Windows eingestellt ist.
+theme-line-light = Tageslicht auf grauem Stein, dunkelgrüne Tinte.
+theme-line-dark = Die dunkle Kachel des Logos, so groß wie das Fenster.
+theme-line-blueprint = Blasse Linien auf dem Blau einer Blaupause.
+theme-line-verdigris = Altes Kupfer, grün und ruhig.
+theme-line-heather = Gedämpftes Violett für späte Abende.
+theme-line-blackout = Echtes Schwarz für OLED-Bildschirme, alles etwas dunkler.
+theme-line-enamel = Ein weißes Zifferblatt mit schwarzen Strichen. Der stärkste Kontrast außer den Kontrastdesigns.
+theme-line-overcast = Gleichmäßig graues Tageslicht, das nicht blendet.
 theme-accent = Die Akzentfarbe von Windows verwenden
 theme-contrast = Ein Kontrastdesign von Windows ist an. Es wird statt dieser Auswahl verwendet.
+# The names are those in the file, such as ink-2.
+theme-missing = { $count ->
+    [one] { $count } Farbe steht nicht als #RRGGBB in der Datei und wurde ergänzt: { $names }
+   *[other] { $count } Farben stehen nicht als #RRGGBB in der Datei und wurden ergänzt: { $names }
+}
 theme-replaced = { $count ->
     [one] { $count } Farbe wurde ersetzt, weil sie schwer zu lesen war: { $names }
    *[other] { $count } Farben wurden ersetzt, weil sie schwer zu lesen waren: { $names }
 }
+theme-files = Designs aus einer Datei
+theme-files-text = Eine Designdatei in diesem Ordner erscheint oben.
+theme-files-open = Ordner öffnen
+# In place of a tile, under the name of the file.
 theme-refused = Diese Datei ist kein Tasklumen-Design.
+theme-refused-name = Diese Datei ist kein Tasklumen-Design: Sie hat keinen Namen.
+theme-refused-mode = Diese Datei ist kein Tasklumen-Design: Ihr Modus ist weder „light“ noch „dark“.
+theme-refused-large = Diese Datei ist zu groß für ein Design. Die Grenze liegt bei 64 KB.
+theme-refused-read = Diese Datei konnte nicht gelesen werden.
 
 ## For the screen reader only
 

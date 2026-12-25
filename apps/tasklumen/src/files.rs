@@ -16,14 +16,24 @@ pub(crate) fn folder() -> Option<PathBuf> {
     FOLDER.get_or_init(choose).clone()
 }
 
+/// Where the settings most likely are, for whoever cannot wait until the start is settled and only
+/// reads: [`folder`], without the question whether a portable copy may write there.
+pub(crate) fn folder_to_read() -> Option<PathBuf> {
+    choose_with(|_| true)
+}
+
 fn choose() -> Option<PathBuf> {
+    choose_with(can_write)
+}
+
+fn choose_with(is_good: fn(&Path) -> bool) -> Option<PathBuf> {
     #[cfg(feature = "fault-switches")]
     if let Some(folder) = crate::faults::data() {
         return Some(folder);
     }
     let program = std::env::current_exe().ok();
     let beside = program.as_deref().and_then(folders::portable);
-    if let Some(beside) = beside.filter(|folder| can_write(folder)) {
+    if let Some(beside) = beside.filter(|folder| is_good(folder)) {
         return Some(beside);
     }
     folders::local_app_data()

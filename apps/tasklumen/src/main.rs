@@ -31,6 +31,8 @@ mod settings;
 #[cfg(windows)]
 mod startup;
 #[cfg(windows)]
+mod themes;
+#[cfg(windows)]
 mod tray;
 #[cfg(windows)]
 mod uninstall;

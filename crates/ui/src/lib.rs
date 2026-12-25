@@ -29,6 +29,7 @@ mod settings;
 mod speed;
 mod startup_apps;
 pub mod theme;
+mod themes;
 mod tray;
 mod updates;
 mod users;
@@ -44,6 +45,7 @@ pub use main_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
 pub use main_view::{Widget, WidgetSize, WidgetStarted};
 pub use replacement::{Change, Hindrance, NoReplacement, Opens, Replacement, ReplacementControl};
 pub use speed::{NoSpeed, SpeedControl};
+pub use themes::{NoThemes, ThemeControl, ThemeFile, changed_file};
 pub use tray::{NoTray, Shortcut, Start, TrayControl, TrayState, in_short};
 pub use updates::{Found, Install, Installer, NoUpdates, NotInstalled, Updates, UpdatesControl};
 
@@ -100,7 +102,7 @@ gpui_kit::actions!(
 /// The keys of the window (`system.md` 14). Call it once, after the library is set up.
 pub fn init(cx: &mut gpui_kit::App) {
     use gpui_kit::KeyBinding;
-    use main_view::{COLUMNS, KEYS, MENU, PAGES, QUESTION, QUICK, TABLE};
+    use main_view::{COLUMNS, KEYS, MENU, PAGES, QUESTION, QUICK, TABLE, TILES};
     cx.bind_keys([
         KeyBinding::new("ctrl-f", Search, Some(KEYS)),
         KeyBinding::new("ctrl-tab", NextPage, Some(KEYS)),
@@ -123,6 +125,12 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("down", Down, Some(COLUMNS)),
         KeyBinding::new("home", First, Some(COLUMNS)),
         KeyBinding::new("end", Last, Some(COLUMNS)),
+        KeyBinding::new("left", Shut, Some(TILES)),
+        KeyBinding::new("up", Up, Some(TILES)),
+        KeyBinding::new("right", Open, Some(TILES)),
+        KeyBinding::new("down", Down, Some(TILES)),
+        KeyBinding::new("home", First, Some(TILES)),
+        KeyBinding::new("end", Last, Some(TILES)),
         KeyBinding::new("up", Up, Some(TABLE)),
         KeyBinding::new("down", Down, Some(TABLE)),
         KeyBinding::new("home", First, Some(TABLE)),

@@ -856,14 +856,38 @@ theme-title = ערכת נושא
 theme-windows = כמו ב־Windows
 theme-light = בהיר
 theme-dark = כהה
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = בהיר או כהה, לפי ההגדרה של Windows.
+theme-line-light = אור יום על אבן אפורה, דיו ירוקה כהה.
+theme-line-dark = האריח הכהה של הלוגו, בגודל של חלון.
+theme-line-blueprint = קווים בהירים על כחול של שרטוט.
+theme-line-verdigris = נחושת ישנה, ירוקה ושקטה.
+theme-line-heather = סגול עמום לשעות הערב המאוחרות.
+theme-line-blackout = שחור מלא למסכי OLED, והכול קצת כהה יותר.
+theme-line-enamel = לוח שעון לבן עם סימונים שחורים. הניגודיות החזקה ביותר מלבד ערכות הניגודיות.
+theme-line-overcast = אור יום אפור ואחיד, בלי סנוור.
 theme-accent = שימוש בצבע ההדגשה של Windows
 theme-contrast = ערכת ניגודיות של Windows פעילה, ולכן היא באה במקום הבחירה הזאת.
+# The names are those in the file, such as ink-2.
+theme-missing = { $count ->
+    [one] צבע אחד לא מופיע בקובץ בתור קוד צבע, ולכן הושלם: { $names }
+    [two] שני צבעים לא מופיעים בקובץ בתור קוד צבע, ולכן הושלמו: { $names }
+   *[other] { $count } צבעים לא מופיעים בקובץ בתור קוד צבע, ולכן הושלמו: { $names }
+}
 theme-replaced = { $count ->
     [one] צבע אחד הוחלף, כי היה קשה לקרוא אותו: { $names }
     [two] שני צבעים הוחלפו, כי היה קשה לקרוא אותם: { $names }
    *[other] { $count } צבעים הוחלפו, כי היה קשה לקרוא אותם: { $names }
 }
+theme-files = ערכות נושא מקובץ
+theme-files-text = קובץ של ערכת נושא שנמצא בתיקייה הזאת מופיע למעלה.
+theme-files-open = פתיחת התיקייה
+# In place of a tile, under the name of the file.
 theme-refused = הקובץ הזה הוא לא ערכת נושא של Tasklumen.
+theme-refused-name = הקובץ הזה הוא לא ערכת נושא של Tasklumen: אין לו שם.
+theme-refused-mode = הקובץ הזה הוא לא ערכת נושא של Tasklumen: המצב שלו הוא לא light ולא dark.
+theme-refused-large = הקובץ הזה גדול מדי לערכת נושא. המגבלה היא 64 KB.
+theme-refused-read = אי אפשר לקרוא את הקובץ הזה.
 
 ## For the screen reader only
 

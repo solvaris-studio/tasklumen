@@ -866,15 +866,40 @@ theme-title = Тема
 theme-windows = Как в Windows
 theme-light = Светлая
 theme-dark = Тёмная
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = Светлая или тёмная, как настроено в Windows.
+theme-line-light = Дневной свет на сером камне, тёмно-зелёные чернила.
+theme-line-dark = Тёмная плитка логотипа размером с окно.
+theme-line-blueprint = Бледные линии на синем, как на чертеже.
+theme-line-verdigris = Старая медь, зелёная и спокойная.
+theme-line-heather = Приглушённый фиолетовый для поздних вечеров.
+theme-line-blackout = Настоящий чёрный для экранов OLED, всё немного темнее.
+theme-line-enamel = Белый циферблат с чёрными делениями. Самый сильный контраст, если не считать контрастных тем.
+theme-line-overcast = Ровный серый дневной свет, который не слепит.
 theme-accent = Использовать цвет элементов Windows
 theme-contrast = Включена контрастная тема Windows. Она используется вместо этого выбора.
+# The names are those in the file, such as ink-2.
+theme-missing = { $count ->
+    [one] В файле нет { $count } цвета в виде #RRGGBB, он добавлен: { $names }
+    [few] В файле нет { $count } цветов в виде #RRGGBB, они добавлены: { $names }
+    [many] В файле нет { $count } цветов в виде #RRGGBB, они добавлены: { $names }
+   *[other] В файле нет { $count } цвета в виде #RRGGBB, они добавлены: { $names }
+}
 theme-replaced = { $count ->
     [one] Заменён { $count } цвет, потому что его было трудно читать: { $names }
     [few] Заменены { $count } цвета, потому что их было трудно читать: { $names }
     [many] Заменено { $count } цветов, потому что их было трудно читать: { $names }
    *[other] Заменены { $count } цвета, потому что их было трудно читать: { $names }
 }
+theme-files = Темы из файла
+theme-files-text = Файл темы из этой папки появляется выше.
+theme-files-open = Открыть папку
+# In place of a tile, under the name of the file.
 theme-refused = Этот файл не является темой Tasklumen.
+theme-refused-name = Этот файл не является темой Tasklumen: в нём нет названия.
+theme-refused-mode = Этот файл не является темой Tasklumen: его режим не «light» и не «dark».
+theme-refused-large = Этот файл слишком велик для темы. Предел — 64 КБ.
+theme-refused-read = Не удалось прочитать этот файл.
 
 ## For the screen reader only
 

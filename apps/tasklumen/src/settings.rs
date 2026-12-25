@@ -22,7 +22,9 @@ use tasklumen_core::{
     model::{AppKey, Speed},
 };
 use tasklumen_ipc::names::file;
-use tasklumen_ui::{Assistants as Allowed, AssistantsControl, SpeedControl, WidgetSize};
+use tasklumen_ui::{
+    Assistants as Allowed, AssistantsControl, SpeedControl, WidgetSize, theme::ThemeChoice,
+};
 
 /// In the folder of the files of the user.
 const FILE: &str = file::SETTINGS;
@@ -33,6 +35,7 @@ const MOST: u64 = 64 * 1024;
 #[serde(default)]
 pub(crate) struct Settings {
     pub(crate) window: Window,
+    pub(crate) look: Look,
     pub(crate) history: History,
     pub(crate) tray: Tray,
     pub(crate) widget: Widget,
@@ -90,6 +93,29 @@ impl SpeedControl for UpdateSpeed {
         if self.speed() != speed {
             change(|settings| settings.window.set_speed(speed));
         }
+    }
+}
+
+/// How the windows look.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Look {
+    /// The name of one of our themes, or all of a theme from a file. Without it the windows are light
+    /// or dark, as Windows is set. Like the speed, a value that cannot be read loses only itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    theme: Option<Value>,
+    #[serde(flatten)]
+    others: Map<String, Value>,
+}
+
+impl Look {
+    pub(crate) fn theme(&self) -> ThemeChoice {
+        let read = self.theme.as_ref().and_then(ThemeChoice::read);
+        read.unwrap_or_default()
+    }
+
+    pub(crate) fn set_theme(&mut self, choice: &ThemeChoice) {
+        self.theme = choice.write();
     }
 }
 
@@ -371,6 +397,12 @@ pub(crate) fn load() -> Settings {
     settings
 }
 
+/// The theme in the file of this folder, for a window that opens before [`load`]. Everything else
+/// waits for that.
+pub(crate) fn theme_in(folder: &Path) -> ThemeChoice {
+    read(&folder.join(FILE)).look.theme()
+}
+
 /// Whether the file was read, or is not there.
 pub(crate) fn are_read() -> bool {
     CURRENT.lock().is_some()
@@ -510,6 +542,43 @@ mod tests {
         assert_eq!(saved["window"]["theme"], 1);
         let none = serde_json::to_value(Settings::default()).unwrap();
         assert!(none["window"].get("speed").is_none());
+    }
+
+    #[test]
+    fn a_theme_that_is_not_known_loses_only_itself() {
+        let none = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(none["look"], serde_json::json!({}));
+        let text = r#"{ "look": { "theme": "sunset", "size": 2 }, "history": { "keep_days": 7 } }"#;
+        let mut settings = parse(text);
+        assert_eq!(settings.look.theme(), ThemeChoice::Windows);
+        assert_eq!(settings.history.keep_days, 7);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["look"]["theme"], "sunset", "for a newer version");
+
+        settings.look.set_theme(&ThemeChoice::Own("heather"));
+        let folder = tempfile::tempdir().unwrap();
+        write(folder.path(), &settings).unwrap();
+        assert_eq!(theme_in(folder.path()), ThemeChoice::Own("heather"));
+        settings.look.set_theme(&ThemeChoice::Windows);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["look"], serde_json::json!({ "size": 2 }));
+    }
+
+    /// With all its colours, so that the next start needs only this file.
+    #[test]
+    fn a_theme_from_a_file_is_in_the_settings_as_a_whole() {
+        let text = r##"{ "look": { "theme": { "file": "dusk.json", "name": "Dusk", "mode": "dark",
+            "accent": "#CDB7F5" } } }"##;
+        let mut settings = parse(text);
+        let dusk = settings.look.theme();
+        assert!(matches!(dusk, ThemeChoice::Shared(_)));
+        settings.look.set_theme(&dusk);
+        let saved = serde_json::to_value(&settings).unwrap();
+        let saved = &saved["look"]["theme"];
+        assert_eq!(saved["file"], "dusk.json");
+        assert_eq!(saved["accent"], "#CDB7F5");
+        // The accent and the 24 roles, its file, name, mode and the line about it.
+        assert_eq!(saved.as_object().unwrap().len(), 29);
     }
 
     #[test]

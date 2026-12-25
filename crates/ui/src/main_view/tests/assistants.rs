@@ -16,7 +16,7 @@ fn nothing_is_allowed_until_the_user_turns_it_on(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     let (view, cx, _) = open(sim(Story::Calm), cx);
     // The group is the last one of the page.
-    cx.simulate_resize(size(px(1120.), px(1600.)));
+    cx.simulate_resize(size(px(1120.), px(2100.)));
     cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(Page::Settings, window, cx)));
     draw(cx);
     let allowed = |view: &Entity<MainView>, cx: &mut VisualTestContext| {

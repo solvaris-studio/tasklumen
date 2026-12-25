@@ -30,8 +30,8 @@ pub(super) trait Shapes: Sized {
     /// Under the pointer: a button, an entry of a menu. In a contrast theme it is filled with
     /// highlight, and its words take the text of highlight.
     fn pointed_face(self, ground: Option<Hsla>, palette: &Palette) -> Self;
-    /// The open page or device.
-    fn open_page(self, is_open: bool, palette: &Palette) -> Self;
+    /// The open page or device, on this ground.
+    fn open_page(self, is_open: bool, ground: Hsla, palette: &Palette) -> Self;
     /// The ground and the words of the chosen row, with the colours of `Palette::chosen`.
     fn chosen_row(self, is_chosen: bool, palette: &Palette) -> Self;
     /// The band of the sorted column: a line at each of its sides in a contrast theme.
@@ -65,11 +65,11 @@ impl<E: InteractiveElement + ParentElement + Styled> Shapes for E {
         }
     }
 
-    fn open_page(self, is_open: bool, palette: &Palette) -> Self {
+    fn open_page(self, is_open: bool, ground: Hsla, palette: &Palette) -> Self {
         match (is_open, palette.contrast) {
             (false, _) => self,
             (true, Some(colors)) => self.child(framed(2., colors.highlight)),
-            (true, None) => self.bg(palette.well),
+            (true, None) => self.bg(ground),
         }
     }
 
@@ -77,11 +77,11 @@ impl<E: InteractiveElement + ParentElement + Styled> Shapes for E {
         if !is_chosen {
             return self;
         }
-        let row = self.bg(palette.raise).text_color(palette.ink);
+        let row = self.text_color(palette.ink);
         if palette.contrast.is_none() {
-            return row;
+            return row.bg(palette.select);
         }
-        row.child(
+        row.bg(palette.layer).child(
             div()
                 .absolute()
                 .inset_s(px(0.))
@@ -172,7 +172,14 @@ pub(super) trait Drawn: Styled + Sized {
     /// The face of a button: the main one is filled, every other one has a border.
     fn face(self, is_main: bool, palette: &Palette) -> Self {
         if is_main {
-            return self.bg(palette.accent_face).text_color(palette.on_accent);
+            let face = self.bg(palette.accent_face).text_color(palette.on_accent);
+            // An accent colour like that of the light has a quiet face with an edge
+            // (`system.md` 3.3).
+            return if palette.accent_border == palette.accent_face {
+                face
+            } else {
+                face.border_1().border_color(palette.accent_border)
+            };
         }
         let face = self.border_1();
         match palette.contrast {

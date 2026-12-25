@@ -87,7 +87,7 @@ fn settings(
         cx,
     );
     // The group is the last one of the page.
-    cx.simulate_resize(size(px(1120.), px(1800.)));
+    cx.simulate_resize(size(px(1120.), px(2300.)));
     cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(Page::Settings, window, cx)));
     draw(cx);
     (view, cx)

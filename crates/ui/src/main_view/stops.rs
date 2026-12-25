@@ -387,6 +387,16 @@ impl MainView {
         cx.notify();
     }
 
+    /// The same in the themes of Settings, where the arrows choose.
+    pub(super) fn theme_by(&mut self, way: Way, cx: &mut Context<Self>) {
+        let (choices, now) = self.theme_choices();
+        let next = way(now, choices.len() - 1);
+        if next != now {
+            self.choose_theme(choices[next].clone(), cx);
+            self.reveal.asked.set(true);
+        }
+    }
+
     /// The same in the list of devices on Performance.
     pub(super) fn device_by(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         let Page::Performance(view) = self.page else {

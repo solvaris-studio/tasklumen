@@ -78,7 +78,6 @@ fn colour(to: &mut ThemeColor, palette: &Palette) {
             &mut [
                 &mut to.foreground,
                 &mut to.popover_foreground,
-                &mut to.accent_foreground,
                 &mut to.group_box_foreground,
                 &mut to.description_list_label_foreground,
                 &mut to.sidebar_foreground,
@@ -186,14 +185,7 @@ fn colour(to: &mut ThemeColor, palette: &Palette) {
                 &mut to.sidebar_primary_foreground,
             ],
         ),
-        (
-            palette.accent_face,
-            &mut [
-                &mut to.button_primary,
-                &mut to.button_primary_hover,
-                &mut to.button_primary_active,
-            ],
-        ),
+        (palette.accent_face, &mut [&mut to.button_primary]),
         (
             face,
             &mut [
@@ -229,7 +221,14 @@ fn colour(to: &mut ThemeColor, palette: &Palette) {
             **role = colour;
         }
     }
+    // An entry of a menu under the pointer is filled with highlight in a contrast theme.
+    to.accent_foreground = match palette.contrast {
+        Some(colors) => colors.highlight_text,
+        None => palette.ink,
+    };
     to.button_primary_foreground = palette.on_accent;
+    to.button_primary_hover = palette.accent_face_hover;
+    to.button_primary_active = palette.accent_face_press;
     for (hover, press) in [
         (&mut to.button_hover, &mut to.button_active),
         (
@@ -244,16 +243,15 @@ fn colour(to: &mut ThemeColor, palette: &Palette) {
 }
 
 /// The ground of selected words. The library draws the words over it in the colour that they have, so
-/// they must stay readable there: the ground takes less of its colour until they are.
+/// they must stay readable there. In a contrast theme the ground takes less of highlight until they
+/// are; ours have a colour for it.
 fn selection(palette: &Palette) -> Hsla {
-    let (colour, most, least) = match palette.contrast {
-        Some(colors) => (colors.highlight, 100, 4.5),
-        None if palette.dark => (palette.accent, 20, 7.),
-        None => (palette.accent, 13, 7.),
+    let Some(colors) = palette.contrast else {
+        return palette.select;
     };
-    (6..=most)
+    (6..=100)
         .rev()
-        .map(|percent| mix(palette.layer, colour, percent as f32 / 100.))
-        .find(|ground| ratio(palette.ink, *ground) >= least)
+        .map(|percent| mix(palette.layer, colors.highlight, percent as f32 / 100.))
+        .find(|ground| ratio(palette.ink, *ground) >= 4.5)
         .unwrap_or(palette.layer)
 }

@@ -1,5 +1,11 @@
-use super::{Palette, Tokens, Voice};
+use super::{
+    Palette, SHOWN, ThemeChoice, Tokens, Voice, choose,
+    derive::{self, derive},
+    roles::{ACCENT, Rgb},
+    rules::broken,
+};
 use gpui_kit::{FontWeight, Hsla, Rgba};
+use serde_json::Value;
 
 /// WCAG 2 contrast of two opaque colours.
 fn contrast(a: Hsla, b: Hsla) -> f32 {
@@ -21,7 +27,7 @@ fn contrast(a: Hsla, b: Hsla) -> f32 {
 #[test]
 fn the_tokens_of_the_program_can_be_read_and_have_every_theme_with_colours() {
     let tokens = Tokens::get();
-    let ids: Vec<_> = tokens.palettes.iter().map(|palette| palette.id).collect();
+    let ids: Vec<_> = tokens.themes.iter().map(|theme| theme.id).collect();
     assert_eq!(
         ids,
         [
@@ -78,7 +84,8 @@ fn every_language_speaks_in_its_voice() {
 #[test]
 fn every_text_can_be_read_on_its_grounds() {
     let tokens = Tokens::get();
-    for palette in tokens.palettes.iter().chain(&tokens.contrasts) {
+    let ours = tokens.themes.iter().map(|theme| theme.palette());
+    for palette in ours.chain(&tokens.contrasts) {
         let Palette { id, .. } = palette;
         for (ground, name) in [(palette.layer, "layer"), (palette.well, "well")] {
             let check = |ink: Hsla, least: f32, what: &str| {
@@ -133,18 +140,136 @@ fn a_contrast_theme_of_windows_gives_every_colour() {
     assert_eq!(night.accent_face, colors.highlight);
     assert_eq!(night.on_accent, colors.highlight_text);
     assert_eq!(tokens.system(true).contrast, None);
-    // Without a contrast theme a window has the light or the dark one; with one, its colours.
-    assert_eq!(
-        Tokens::chosen(tokens.system(true), None),
-        *tokens.system(true)
-    );
-    let chosen = Tokens::chosen(tokens.system(false), Some(colors));
-    assert_eq!(chosen.contrast, Some(colors));
-    assert_eq!(chosen.layer, colors.window);
+}
+
+/// Light or dark as Windows is set, until the user chooses a theme. A contrast theme of Windows comes
+/// before both, and what was chosen is there again after it.
+#[test]
+fn a_contrast_theme_comes_before_the_theme_of_the_user() {
+    let tokens = Tokens::get();
+    for dark in [false, true] {
+        assert_eq!(tokens.now(dark), *tokens.system(dark));
+    }
+    choose(&ThemeChoice::Own("heather"));
+    let colors = tokens.contrasts[1].contrast;
+    for dark in [false, true] {
+        assert_eq!(tokens.now(dark).id, "heather");
+        SHOWN.set(colors);
+        assert_eq!(tokens.now(dark).contrast, colors);
+        SHOWN.set(None);
+    }
+    choose(&ThemeChoice::Windows);
+    assert_eq!(tokens.now(true).id, "dark");
+}
+
+/// Every role of every theme, with its own accent colour and with three that are hard to use, has the
+/// value that the design worked out for it.
+#[test]
+fn every_role_has_the_value_of_the_design() {
+    let design: Value = serde_json::from_str(include_str!("tests/resolved.json")).unwrap();
+    let tokens = Tokens::get();
+    let mut compared = 0;
+    let mut same = |theme: &str, role: &str, ours: Rgb, design: &Value| {
+        assert_eq!(ours.write(), *design, "{theme}: {role}");
+        compared += 1;
+    };
+    for theme in &tokens.themes {
+        let of_theme = &design["themes"][theme.id];
+        for (role, colour) in theme.roles.all().filter(|(role, _)| *role != ACCENT) {
+            same(theme.id, role, colour, &of_theme["roles"][role]);
+        }
+        let accents = of_theme["accents"].as_object().unwrap();
+        assert_eq!(accents.len(), 4, "{}", theme.id);
+        for (accent, values) in accents {
+            let mut roles = theme.roles;
+            if accent != "own" {
+                roles.accent = Rgb::read(accent).unwrap();
+            }
+            let made = derive(&roles);
+            for (role, colour) in [
+                ("accent", made.accent),
+                ("accent-face", made.accent_face),
+                ("accent-face-hover", made.accent_face_hover),
+                ("accent-face-press", made.accent_face_press),
+                ("accent-border", made.accent_border),
+                ("on-accent", made.on_accent),
+                ("select", made.select),
+                ("select-hover", made.select_hover),
+                ("hover", made.hover),
+                ("press", made.press),
+                ("hover-raise", made.hover_raise),
+                ("press-raise", made.press_raise),
+                ("hover-mica", made.hover_mica),
+                ("select-mica", made.select_mica),
+            ] {
+                if let Some(value) = values.get(role) {
+                    same(theme.id, role, colour, value);
+                } else {
+                    // Only what an accent colour changes is given for the other three.
+                    assert_ne!(accent, "own", "{}: {role}", theme.id);
+                }
+            }
+        }
+    }
+    for palette in &tokens.contrasts {
+        let values = &design["contrasts"][palette.id];
+        for (role, colour) in [
+            ("mica-flat", palette.mica_flat),
+            ("layer", palette.layer),
+            ("well", palette.well),
+            ("raise", palette.raise),
+            ("ink", palette.ink),
+            ("ink-2", palette.ink_2),
+            ("ink-3", palette.ink_3),
+            ("ink-off", palette.ink_off),
+            ("rule", palette.rule),
+            ("rule-strong", palette.rule_strong),
+            ("control-edge", palette.control_edge),
+            ("column", palette.column),
+            ("column-line", palette.cap()),
+            ("column-2", palette.column_2),
+            ("lit", palette.lit),
+            ("lit-edge", palette.lit_edge),
+            ("slot", palette.slot),
+            ("slot-edge", palette.slot_edge),
+            ("tile-1", palette.tile_1),
+            ("tile-2", palette.tile_2),
+            ("tile-3", palette.tile_3),
+            ("critical", palette.critical),
+            ("shadow", palette.shadow),
+            ("accent", palette.accent),
+            ("accent-face", palette.accent_face),
+            ("accent-face-hover", palette.accent_face_hover),
+            ("accent-face-press", palette.accent_face_press),
+            ("accent-border", palette.accent_border),
+            ("on-accent", palette.on_accent),
+            ("select", palette.select),
+            ("select-hover", palette.select_hover),
+            ("select-text", palette.chosen(true).ink),
+            ("hover", palette.hover),
+            ("press", palette.press),
+            ("hover-raise", palette.hover_raise),
+            ("press-raise", palette.press_raise),
+            ("hover-mica", palette.hover_mica),
+            ("select-mica", palette.select_mica),
+        ] {
+            let value = Rgb::read(values[role].as_str().unwrap()).unwrap();
+            assert_eq!(colour, Hsla::from(value), "{}: {role}", palette.id);
+        }
+    }
+    assert!(compared > 400, "{compared}");
+}
+
+/// Our own themes break none of the rules by which a theme from a file is mended (`system.md` 3.5).
+#[test]
+fn our_themes_keep_the_rules_for_shared_ones() {
+    for theme in &Tokens::get().themes {
+        assert_eq!(broken(&theme.roles), [], "{}", theme.id);
+    }
 }
 
 /// On what is chosen, every ground is highlight and everything on it the text of highlight. Our own
-/// themes keep their colours there.
+/// themes keep their colours there, but for the quietest words and the ground under the pointer.
 #[test]
 fn what_is_chosen_takes_highlight_and_its_text() {
     let tokens = Tokens::get();
@@ -171,8 +296,13 @@ fn what_is_chosen_takes_highlight_and_its_text() {
         let readable = contrast(colors.highlight_text, colors.highlight);
         assert!(readable >= 4.5, "{}: {readable:.2}", palette.id);
     }
-    for palette in &tokens.palettes {
-        assert_eq!(*palette.chosen(true), *palette);
+    for palette in tokens.themes.iter().map(|theme| theme.palette()) {
+        let chosen = palette.chosen(true);
+        assert_eq!(chosen.ink_3, palette.ink_2);
+        assert_eq!(chosen.hover, palette.select_hover);
+        assert_eq!(chosen.ink, palette.ink);
+        assert_eq!(chosen.column, palette.column);
+        assert_eq!(*palette.chosen(false), *palette);
         let readable = contrast(palette.on_accent, palette.accent_face);
         assert!(readable >= 4.5, "{}: {readable:.2}", palette.id);
     }
@@ -180,17 +310,18 @@ fn what_is_chosen_takes_highlight_and_its_text() {
 
 #[test]
 fn the_shades_under_the_pointer_are_those_of_the_tokens() {
-    let file: serde_json::Value = serde_json::from_str(super::TOKENS).unwrap();
+    let file: Value = serde_json::from_str(super::TOKENS).unwrap();
     let rule = &file["accentRule"];
     let pair = |name: &str| {
-        let light = rule[name]["light"].as_f64().unwrap() as f32;
-        let dark = rule[name]["dark"].as_f64().unwrap() as f32;
-        (light, dark)
+        let of = |mode: &str| rule[name][mode].as_f64().unwrap();
+        (of("light"), of("dark"))
     };
-    assert_eq!(pair("hover"), super::HOVER);
-    assert_eq!(pair("press"), super::PRESS);
+    assert_eq!(pair("hover"), derive::HOVER);
+    assert_eq!(pair("press"), derive::PRESS);
+    assert_eq!(pair("select"), derive::SELECT);
+    assert_eq!(rule["nearLitDistance"], derive::NEAR_LIT);
     // A menu entry under the pointer can be told from the menu.
-    for palette in &Tokens::get().palettes {
+    for palette in Tokens::get().themes.iter().map(|theme| theme.palette()) {
         assert!(palette.hover_raise != palette.raise, "{}", palette.id);
     }
 }

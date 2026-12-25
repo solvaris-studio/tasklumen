@@ -718,10 +718,30 @@ theme-title = 主题
 theme-windows = 与 Windows 相同
 theme-light = 浅色
 theme-dark = 深色
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = 浅色或深色，与 Windows 的设置一致。
+theme-line-light = 灰色石面上的日光，深绿色的墨。
+theme-line-dark = 徽标的深色方块，放大到窗口大小。
+theme-line-blueprint = 蓝图底色上的浅色线条。
+theme-line-verdigris = 旧铜般的绿色，沉静安稳。
+theme-line-heather = 适合深夜的柔和紫色。
+theme-line-blackout = 适合 OLED 屏幕的纯黑，整体稍暗。
+theme-line-enamel = 白色表盘配黑色刻度。除对比度主题外，对比最强。
+theme-line-overcast = 均匀的灰色日光，不刺眼。
 theme-accent = 使用 Windows 的主题色
 theme-contrast = Windows 的对比度主题已打开。将使用它来代替这个选择。
+# The names are those in the file, such as ink-2.
+theme-missing = 有 { $count } 种颜色没有以 #RRGGBB 的形式写在文件中，已补上：{ $names }
 theme-replaced = 有 { $count } 种颜色因难以阅读而被替换：{ $names }
+theme-files = 来自文件的主题
+theme-files-text = 此文件夹中的主题文件会显示在上方。
+theme-files-open = 打开文件夹
+# In place of a tile, under the name of the file.
 theme-refused = 这个文件不是 Tasklumen 主题。
+theme-refused-name = 这个文件不是 Tasklumen 主题：它没有名称。
+theme-refused-mode = 这个文件不是 Tasklumen 主题：它的模式既不是“light”也不是“dark”。
+theme-refused-large = 这个文件对主题来说太大。上限为 64 KB。
+theme-refused-read = 无法读取这个文件。
 
 ## For the screen reader only
 

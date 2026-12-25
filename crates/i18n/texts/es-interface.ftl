@@ -810,13 +810,36 @@ theme-title = Tema
 theme-windows = Igual que Windows
 theme-light = Claro
 theme-dark = Oscuro
+# One line about each theme, under the tiles while it is chosen.
+theme-windows-line = Claro u oscuro, según esté configurado Windows.
+theme-line-light = Luz de día sobre piedra gris, tinta verde oscura.
+theme-line-dark = El mosaico oscuro del logotipo, del tamaño de la ventana.
+theme-line-blueprint = Líneas pálidas sobre el azul de un plano.
+theme-line-verdigris = Cobre viejo, verde y tranquilo.
+theme-line-heather = Violeta suave para las últimas horas del día.
+theme-line-blackout = Negro puro para pantallas OLED, todo un poco más tenue.
+theme-line-enamel = Una esfera blanca con marcas negras. El contraste más fuerte aparte de los temas de contraste.
+theme-line-overcast = Luz de día gris y uniforme, sin deslumbrar.
 theme-accent = Usar el color de énfasis de Windows
 theme-contrast = Hay un tema de contraste de Windows activado. Se usa en lugar de esta opción.
+# The names are those in the file, such as ink-2.
+theme-missing = { $count ->
+    [one] { $count } color no está en el archivo como #RRGGBB y se ha completado: { $names }
+   *[other] { $count } colores no están en el archivo como #RRGGBB y se han completado: { $names }
+}
 theme-replaced = { $count ->
     [one] Se sustituyó { $count } color porque costaba leerlo: { $names }
    *[other] Se sustituyeron { $count } colores porque costaba leerlos: { $names }
 }
+theme-files = Temas de un archivo
+theme-files-text = Un archivo de tema en esta carpeta aparece arriba.
+theme-files-open = Abrir carpeta
+# In place of a tile, under the name of the file.
 theme-refused = Este archivo no es un tema de Tasklumen.
+theme-refused-name = Este archivo no es un tema de Tasklumen: no tiene nombre.
+theme-refused-mode = Este archivo no es un tema de Tasklumen: su modo no es «light» ni «dark».
+theme-refused-large = Este archivo es demasiado grande para un tema. El límite es de 64 KB.
+theme-refused-read = No se pudo leer este archivo.
 
 ## For the screen reader only
 
