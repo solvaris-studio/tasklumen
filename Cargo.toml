@@ -30,7 +30,7 @@ fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
 getrandom = "0.4.4"
 gpui-fast-d3d11 = "=0.1.23"
-gpui-kit = { version = "=1.0.0", default-features = false, features = ["component", "assets"] }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["component", "assets", "gpui-fast"] }
 log = "0.4.28"
 parking_lot = "0.12.5"
 postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }

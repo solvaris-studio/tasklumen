@@ -28,7 +28,7 @@ window-maximize = Agrandir
 window-restore = Restaurer
 window-close = Fermer
 # The demo in a browser. The second stands after "was not saved:", as the reason.
-demo-opens-windows = Ceci est une démo. Sur un vrai PC, une fenêtre de Windows s’ouvre ici.
+demo-opens-window = Ceci est une démo. Sur un vrai PC, une autre fenêtre s’ouvre ici.
 demo-saves-nothing = la démo n’enregistre pas de fichiers.
 
 ## Resources. The same five words everywhere.

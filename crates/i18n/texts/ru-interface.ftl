@@ -28,7 +28,7 @@ window-maximize = Развернуть
 window-restore = Восстановить
 window-close = Закрыть
 # The demo in a browser. The second stands after "was not saved:", as the reason.
-demo-opens-windows = Это демоверсия. На настоящем ПК здесь откроется окно Windows.
+demo-opens-window = Это демоверсия. На настоящем ПК здесь откроется другое окно.
 demo-saves-nothing = демоверсия не сохраняет файлы.
 
 ## Resources. The same five words everywhere.

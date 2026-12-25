@@ -5,7 +5,7 @@ is nearly full (`crates/core`, the simulated PC). It runs as WebAssembly inside 
 
 - It reads nothing from the PC of the visitor and loads nothing but its own files.
 - Ending an app, efficiency mode and startup apps change only the invented PC.
-- Where the app would open a window of Windows, a short note says so. It saves no files.
+- Where the app would open another window, a short note says so. It saves no files.
 
 ## Build it
 
@@ -62,7 +62,7 @@ a size of its own, a picture in it for everybody who does not start the demo, an
 
 | | |
 |---|---|
-| `canRun()` | whether the browser has WebAssembly and WebGPU or WebGL 2. It loads nothing |
+| `canRun()` | whether the browser has WebAssembly and WebGL 2. It loads nothing |
 | `start(container, options)` | loads the demo into the container. Nothing is loaded before this call |
 | `language` | `de`, `en`, `es`, `fr`, `he`, `ja`, `pt`, `ru` or `zh`. Without it: the language of the browser |
 | `title` | the name of the frame for screen readers, in the language of the page |
@@ -111,4 +111,8 @@ and Hebrew in Noto Sans Hebrew. Chinese and Japanese come from the fonts of the 
 | `NotoSansHebrew.ttf` | Noto Sans Hebrew, SIL Open Font License 1.1: the file of `cosmic-text` 0.19.0, unchanged |
 | `TasklumenSigns.ttf` | the signs ↑ ↓ ⌄ ▸ ▾ ◂ and the letter m of Hack 3, MIT license, without hints and under a name of its own |
 
-There is one file for each weight, because the drawing library does not draw the weights of a variable font.
+## Graphics
+
+The demo draws with WebGL 2, also where the browser has WebGPU. With WebGPU, `gpui-fast` 0.1.23 leaves out
+everything inside boxes with round corners, so the page would be empty. `src/demo.rs` says why. Try WebGPU
+again when the library gets a new version.

@@ -31,12 +31,12 @@ globalThis.demoPage = {
     const wanted = new URLSearchParams(location.hash.slice(1)).get("language");
     return wanted ? [wanted] : [...navigator.languages];
   },
-  wordsForWindows(text, language, rtl) {
+  wordsForWindow(text, language, rtl) {
     note.dataset.text = text;
     note.dir = rtl ? "rtl" : "ltr";
     document.documentElement.lang = language;
   },
-  opensWindows() {
+  opensWindow() {
     note.textContent = note.dataset.text;
     note.hidden = false;
     clearTimeout(hideNote);
@@ -54,7 +54,7 @@ globalThis.demoPage = {
 
 // The links of the window lead to Windows Settings, which a browser does not have.
 window.open = () => {
-  globalThis.demoPage.opensWindows();
+  globalThis.demoPage.opensWindow();
   return null;
 };
 

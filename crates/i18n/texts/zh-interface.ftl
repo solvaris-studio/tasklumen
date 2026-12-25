@@ -29,7 +29,7 @@ window-maximize = 最大化
 window-restore = 还原
 window-close = 关闭
 # The demo in a browser. The second stands after "was not saved:", as the reason.
-demo-opens-windows = 这是演示。在真实的电脑上，这里会打开一个 Windows 窗口。
+demo-opens-window = 这是演示。在真实的电脑上，这里会打开另一个窗口。
 demo-saves-nothing = 演示不保存文件。
 
 ## Resources. The same five words everywhere.

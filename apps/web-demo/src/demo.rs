@@ -1,14 +1,22 @@
 //! What runs in the page `web/frame.html`: the library, the fonts, and the window with the invented PC.
 
 use crate::story::Pc;
-use std::{borrow::Cow, io, rc::Rc, sync::Arc, time::Duration};
+use async_channel::Receiver;
+use std::{
+    borrow::Cow,
+    io,
+    rc::Rc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 use tasklumen_core::{
     history::{NoFile, UserMark},
     model::{Actions, Page, ProcId, Refused, StartupSource},
     sim::SimProbe,
 };
 use tasklumen_ui::{
-    MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed, NoTray, NoUpdates, Started, Texts,
+    Found, MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed, NoTray, NoUpdates, Replacement,
+    ReplacementControl, Started, Texts, Updates, UpdatesControl,
     gpui_kit::{
         self, App, AppContext as _, Application, WindowOptions,
         component::Theme,
@@ -27,13 +35,13 @@ extern "C" {
     #[wasm_bindgen(js_namespace = demoPage)]
     fn languages() -> Vec<String>;
 
-    /// The words for a click that would open a window of Windows.
-    #[wasm_bindgen(js_namespace = demoPage, js_name = wordsForWindows)]
-    fn words_for_windows(text: &str, language: &str, rtl: bool);
+    /// The words for a click that would open another window: of Windows, or of the browser.
+    #[wasm_bindgen(js_namespace = demoPage, js_name = wordsForWindow)]
+    fn words_for_window(text: &str, language: &str, rtl: bool);
 
     /// Shows them.
-    #[wasm_bindgen(js_namespace = demoPage, js_name = opensWindows)]
-    fn opens_windows();
+    #[wasm_bindgen(js_namespace = demoPage, js_name = opensWindow)]
+    fn opens_window();
 
     /// The first frame is on the screen.
     #[wasm_bindgen(js_namespace = demoPage)]
@@ -44,8 +52,7 @@ extern "C" {
     fn failed(why: &str);
 }
 
-/// Every text is drawn in this face: the demo may not bring the fonts of Windows. One file for each
-/// weight, because the library does not draw the weights of a variable font.
+/// Every text is drawn in this face: the demo may not bring the fonts of Windows.
 const FACE: &str = "Open Sans";
 const FONTS: [&[u8]; 6] = [
     include_bytes!("../fonts/OpenSans-Regular.ttf"),
@@ -61,12 +68,16 @@ const TICK: Duration = Duration::from_millis(250);
 
 pub(crate) fn start() {
     platform::web_init();
-    // The console of somebody else's page stays quiet, unless something is wrong.
-    log::set_max_level(log::LevelFilter::Warn);
+    // The console of somebody else's page stays quiet, unless something is wrong. With WebGL the
+    // library always warns that text has no subpixels.
+    log::set_max_level(log::LevelFilter::Error);
     let platform = WebPlatform::new_with_backend_and_font_fallback(
         // One thread: more would need two headers that forbid other content on the page.
         false,
-        WebBackendPreference::Auto,
+        // Not WebGPU: there, version 0.1.23 of the library draws every frame a second time without what
+        // is inside boxes with round corners, and the page stays empty. `Queue::submit` of `wgpu` has no
+        // number to return in a browser, and the library takes that for "nothing was drawn".
+        WebBackendPreference::WebGl,
         // Chinese and Japanese come from the fonts of the visitor.
         CanvasFontFallback::EmojiAndCjk,
     );
@@ -98,8 +109,8 @@ fn set_fonts(cx: &mut App) -> Result<(), String> {
 
 fn open(cx: &mut App) {
     let texts = Arc::new(Texts::for_languages(&languages()));
-    let words = texts.text("demo-opens-windows", &[]).unwrap_or_default();
-    words_for_windows(&words, &texts.language(), texts.is_rtl());
+    let words = texts.text("demo-opens-window", &[]).unwrap_or_default();
+    words_for_window(&words, &texts.language(), texts.is_rtl());
 
     let mut pc = Pc::new(unix_s());
     let source = pc.probe.clone();
@@ -116,8 +127,8 @@ fn open(cx: &mut App) {
         speed: Arc::new(NoSpeed::default()),
         assistants: Arc::new(NoAssistants::default()),
         admin: Arc::new(NoAdmin),
-        replacement: Arc::new(NoReplacement),
-        updates: Arc::new(NoUpdates),
+        replacement: Arc::new(NoTaskManager),
+        updates: Arc::new(InventedUpdates::default()),
     };
     let options = WindowOptions {
         window_min_size: Some(size(px(720.), px(480.))),
@@ -171,7 +182,7 @@ impl Actions for InventedPc {
     }
 
     fn show_file(&self, _path: &str) -> Result<(), Refused> {
-        opens_windows();
+        opens_window();
         Ok(())
     }
 
@@ -182,4 +193,63 @@ impl Actions for InventedPc {
     fn user_marked(&self, what: UserMark) {
         self.0.user_marked(what);
     }
+}
+
+/// There is no Windows Task Manager to open.
+struct NoTaskManager;
+
+impl ReplacementControl for NoTaskManager {
+    fn now(&self) -> Replacement {
+        NoReplacement.now()
+    }
+
+    fn subscribe(&self) -> Receiver<()> {
+        NoReplacement.subscribe()
+    }
+
+    fn look(&self) {}
+
+    fn set(&self, _: bool) {}
+
+    fn open_task_manager(&self) {
+        opens_window();
+    }
+}
+
+/// The switch keeps its answer until the page closes. Nobody is asked: the invented PC always has the
+/// newest version.
+#[derive(Default)]
+struct InventedUpdates(Mutex<Updates>);
+
+impl InventedUpdates {
+    fn lock(&self) -> MutexGuard<'_, Updates> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl UpdatesControl for InventedUpdates {
+    fn now(&self) -> Updates {
+        self.lock().clone()
+    }
+
+    fn subscribe(&self) -> Receiver<()> {
+        // Settings draws itself again with each reading, so nobody has to wake it.
+        NoUpdates.subscribe()
+    }
+
+    fn allow(&self, on: bool) {
+        self.lock().allowed = Some(on);
+    }
+
+    fn check(&self) {
+        self.lock().found = Found::Newest;
+    }
+
+    fn open_releases(&self) {
+        opens_window();
+    }
+
+    fn install(&self) {}
+
+    fn cancel(&self) {}
 }

@@ -14,9 +14,6 @@ export function canRun() {
   if (typeof WebAssembly !== "object") {
     return false;
   }
-  if (navigator.gpu) {
-    return true;
-  }
   const graphics = document.createElement("canvas").getContext("webgl2");
   graphics?.getExtension("WEBGL_lose_context")?.loseContext();
   return graphics !== null;
