@@ -8,7 +8,7 @@ use super::{
     run_until, sim,
 };
 use crate::{look_back::Shown, main_view::MainView};
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{Entity, TestAppContext, VisualTestContext, px, size};
 use serde_json::Value;
 use std::sync::Arc;
 use tasklumen_core::{
@@ -41,6 +41,57 @@ fn shown(view: &Entity<MainView>, cx: &mut VisualTestContext) -> Shown {
 
 fn label(node: &Value) -> &str {
     node["label"].as_str().unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn the_last_hour_on_now_is_a_link_that_says_how_often_it_was_above_the_line(
+    cx: &mut TestAppContext,
+) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let source = sim(Story::Calm);
+    let history = Arc::new(NoFile::with_past(MemStore::with_past(source.past())));
+    let (view, cx, _) = open_with(source.clone(), history, cx);
+    // High enough for the picture under the words.
+    cx.simulate_resize(size(px(1120.), px(1200.)));
+    // The start is settled with a frame that has data. The news after it asks for the hour.
+    for seconds in [2, 15] {
+        run_until(&source, seconds);
+        for _ in 0..3 {
+            draw(cx);
+        }
+    }
+    in_front(cx);
+    for _ in 0..3 {
+        draw(cx);
+    }
+    let tree = nodes(cx);
+    let headings = with_role(&tree, "Heading");
+    let title = headings
+        .iter()
+        .find(|one| label(one).starts_with("The last hour, "))
+        .unwrap_or_else(|| panic!("no heading: {headings:?}"));
+    // The second level: the library counts from 0.
+    assert_eq!(title["level"], 1, "{title}");
+    let links = with_role(&tree, "Link");
+    let event = links.iter().find(|one| label(one).contains("Lanternfish"));
+    assert!(event.is_some(), "{links:?}");
+    let hour = links
+        .iter()
+        .find(|one| label(one).starts_with("The last hour. "))
+        .unwrap_or_else(|| panic!("no hour: {links:?}"));
+    assert!(label(hour).ends_with(" above the line."), "{hour}");
+
+    // Enter opens Look back over the hour, as a click does.
+    for _ in 0..20 {
+        press("tab", cx);
+        if label(&focused(cx)).starts_with("The last hour. ") {
+            break;
+        }
+    }
+    press("enter", cx);
+    let (page, range) = view.read_with(cx, |view, _| (view.page, view.look_back.range));
+    assert_eq!((page, range), (crate::Page::LookBack, 0));
 }
 
 #[gpui_kit::test]

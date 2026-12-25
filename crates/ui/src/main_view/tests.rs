@@ -96,6 +96,14 @@ fn open_in(
 static SAVED: std::sync::Mutex<Vec<(std::path::PathBuf, String)>> =
     std::sync::Mutex::new(Vec::new());
 
+/// What was written to one file, in order. The tests run beside each other and share the list, so
+/// each looks only at files of its own.
+fn saved(file: &std::path::Path) -> Vec<String> {
+    let saved = SAVED.lock().unwrap();
+    let to_it = saved.iter().filter(|(path, _)| path == file);
+    to_it.map(|(_, text)| text.clone()).collect()
+}
+
 fn save_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     let text = String::from_utf8_lossy(bytes).into_owned();
     SAVED.lock().unwrap().push((path.to_owned(), text));
@@ -899,39 +907,36 @@ fn a_copy_goes_only_where_the_user_saves_it(cx: &mut TestAppContext) {
         cx.update(|_, cx| view.update(cx, |view, cx| view.save_copy(cx)));
         draw(cx);
     };
-    let written = || SAVED.lock().unwrap().len();
+    let file = std::path::PathBuf::from("C:/copies/history.json");
+    let table = std::path::PathBuf::from("C:/copies/history.csv");
 
     // "Cancel" in the dialog of Windows writes nothing.
-    let before = written();
     save(cx);
     assert_eq!(copying(cx), Copying::Choosing);
     assert!(cx.did_prompt_for_new_path());
     cx.simulate_new_path_selection(|_| None);
     draw(cx);
     assert_eq!(copying(cx), Copying::Idle);
-    assert_eq!(written(), before);
+    assert_eq!((saved(&file).len(), saved(&table).len()), (0, 0));
 
     // A name that ends in .json gets everything, for a program.
     save(cx);
-    let file = std::path::PathBuf::from("C:/copies/history.json");
     cx.simulate_new_path_selection(|_| Some(file.clone()));
     draw(cx);
     assert_eq!(copying(cx), Copying::Saved("history.json".into(), false));
-    let saved = SAVED.lock().unwrap().clone();
-    let (path, text) = saved.iter().rfind(|(path, _)| *path == file).unwrap();
-    assert_eq!(*path, file);
-    let all: serde_json::Value = serde_json::from_str(text).unwrap();
+    let written = saved(&file);
+    assert_eq!(written.len(), 1);
+    let all: serde_json::Value = serde_json::from_str(&written[0]).unwrap();
     assert_eq!(all["format"], "tasklumen-history");
 
     // Any other name gets a table.
     save(cx);
-    let table = std::path::PathBuf::from("C:/copies/history.csv");
     cx.simulate_new_path_selection(|_| Some(table.clone()));
     draw(cx);
     assert_eq!(copying(cx), Copying::Saved("history.csv".into(), true));
-    let saved = SAVED.lock().unwrap().clone();
-    let (_, text) = saved.iter().rfind(|(path, _)| *path == table).unwrap();
-    assert!(text.starts_with("time,"), "{}", &text[..40]);
+    let written = saved(&table);
+    assert_eq!(written.len(), 1);
+    assert!(written[0].starts_with("time,"), "{}", &written[0][..40]);
 }
 
 #[gpui_kit::test]
