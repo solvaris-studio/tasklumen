@@ -35,8 +35,8 @@ All notable changes are listed here. The format follows
 ### Fixed
 
 - "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
-  history file that was set aside. Before, only "Delete all" and turning off the history did, or the file
-  went by itself after 7 days.
+  history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
+  start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
 
