@@ -608,17 +608,34 @@ pub(crate) struct Reading {
     pub(crate) detail: Option<String>,
     /// How full the tube is, from 0 to 1.
     pub(crate) fill: Option<f32>,
+    /// What the screen reader says (`system.md` 15): "Memory, 97%, 15.5 GB of 16.0 GB".
+    pub(crate) heard: String,
+    /// What it says after that, if `heard` does not say it: the time of a request of the disk.
+    pub(crate) told: Option<String>,
 }
 
 /// The five readings of the foot strip: processor, memory, disk, network, graphics.
 pub(crate) fn readings(snapshot: Option<&Snapshot>, texts: &Texts) -> [Reading; 5] {
     let units = texts.units();
     let name = |id: &str| texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-    let share = |id: &str, value: Option<Ratio>, detail: Option<String>| Reading {
-        name: name(id),
-        value: value.map_or(MISSING.to_owned(), |value| units.share(value.get())),
-        detail,
-        fill: value.map(Ratio::get),
+    let heard = |resource: &str, value: &str| {
+        let args = [
+            ("resource", Value::Text(resource.to_owned())),
+            ("value", Value::Text(value.to_owned())),
+        ];
+        texts.text("a11y-reading", &args).unwrap_or_default()
+    };
+    let share = |id: &str, value: Option<Ratio>, detail: Option<String>| {
+        let name = name(id);
+        let words = value.map_or(MISSING.to_owned(), |value| units.share(value.get()));
+        Reading {
+            heard: heard(&name, &words),
+            told: detail.clone(),
+            name,
+            value: words,
+            detail,
+            fill: value.map(Ratio::get),
+        }
     };
     let cpu = snapshot
         .and_then(|snapshot| snapshot.cpu.data.value())
@@ -654,13 +671,31 @@ pub(crate) fn readings(snapshot: Option<&Snapshot>, texts: &Texts) -> [Reading; 
             }
             Some(sum)
         });
+    let mut memory_reading = share("resource-memory", memory, memory_detail);
+    if let (Some(mem), Some(_)) = (mem, memory) {
+        let used = mem.total.saturating_sub(mem.available);
+        let args = [
+            ("resource", Value::Text(memory_reading.name.clone())),
+            ("pct", Value::Text(memory_reading.value.clone())),
+            ("value", Value::Text(units.bytes(used))),
+            ("total", Value::Text(units.bytes(mem.total))),
+        ];
+        if let Some(words) = texts.text("a11y-reading-of", &args) {
+            memory_reading.heard = words;
+            memory_reading.told = None;
+        }
+    }
+    let network_name = name("resource-network");
+    let network_value = network.map_or(MISSING.to_owned(), |bytes| units.bits(bytes * 8.));
     [
         share("resource-processor", cpu, None),
-        share("resource-memory", memory, memory_detail),
+        memory_reading,
         share("resource-disk", disk, latency.map(|ms| units.latency(ms))),
         Reading {
-            name: name("resource-network"),
-            value: network.map_or(MISSING.to_owned(), |bytes| units.bits(bytes * 8.)),
+            heard: heard(&network_name, &network_value),
+            told: None,
+            name: network_name,
+            value: network_value,
             detail: None,
             // How full needs the speed of the link, which comes with the page of the network.
             fill: None,
