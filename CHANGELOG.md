@@ -30,16 +30,18 @@ All notable changes are listed here. The format follows
   together" and free memory "Free".
 - A screen reader finds the page Performance: the devices as a list that says each reading and which one
   is open, every chart as one item, such as "Processor in the last minute. Now 62%, lowest 60%, highest
-  100%. The mark is at 85%.", the cores, the map of the memory, the busiest apps, and the facts. Where the
-  page draws a dash, it says why, as "Temperature cannot be read, not available on this PC". The picture
-  on Now has a name, "Memory by app", or says a minute in the same words as a chart.
+  100%. The mark is at 85%.", the cores, the map of the memory, the busiest apps, and the facts. A device
+  or a fact without a value says why, as "Temperature cannot be read, not available on this PC". The
+  picture on Now has a name, "Memory by app", or says a minute in the same words as a chart.
 - A screen reader hears where the words of the sentence lead, as "memory, show in Performance", finds
   the list of pages in the landmark of the navigation, and hears the memory under the sentence as
   "Memory, 97%, 15.5 GB of 16.0 GB".
 
 ### Fixed
 
-- The map of the memory frames the app that the sentence on Now names.
+- When the sentence on Now is about the memory, the map of the memory frames the app that it names.
+- On the page Performance the light is on the device that Now is about, also when another one that a rule
+  reports stands above it in the list.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
 

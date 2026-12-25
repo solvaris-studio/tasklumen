@@ -7,10 +7,10 @@ use tasklumen_core::model::{
     DiskId, DiskSample, GpuId, GpuKind, Media, NicId, PerfView, Ratio, Section, Sig, SignalId,
     Snapshot, Statics, Why,
 };
-use tasklumen_core::rules::{Arg, Args, Standing, Thresholds};
+use tasklumen_core::rules::{Arg, Args, RuleId, Standing, Thresholds};
 use tasklumen_i18n::{Sentence, Texts, Units, Value};
 
-use crate::now::{MISSING, app_of};
+use crate::now::{self, MISSING, app_of};
 use crate::processes::Measure;
 
 /// Columns in the chart of one minute.
@@ -400,17 +400,24 @@ pub(crate) fn entries(snapshot: Option<&Snapshot>, statics: &Statics, texts: &Te
             entries.push(share(PerfView::Gpu(gpu.id), gpu.load));
         }
     }
-    // Only the device that a rule reports carries the light (`system.md` 1.1).
-    if let Some(over) = entries
-        .iter_mut()
-        .find(|entry| standing(snapshot, entry.view) == Some(Standing::Over))
-    {
+    // Only a device that a rule reports carries the light (`system.md` 1.1), and of several the one
+    // that Now is about. One that Now does not name, such as an early finding beside a surer one, has
+    // the light without the words.
+    let is_over = |entry: &Entry| standing(snapshot, entry.view) == Some(Standing::Over);
+    let on_now = now::devices(Some(snapshot)).into_iter().find_map(|view| {
+        let mut entries = entries.iter();
+        entries.position(|entry| entry.view == view && is_over(entry))
+    });
+    if let Some(at) = on_now.or_else(|| entries.iter().position(is_over)) {
+        let over = &mut entries[at];
         over.lit = true;
-        let args = [
-            ("reading", Value::Text(over.heard.clone())),
-            ("page", Value::Text(text(texts, "nav-now"))),
-        ];
-        over.heard = texts.text("a11y-device-lit", &args).unwrap_or_default();
+        if on_now.is_some() {
+            let args = [
+                ("reading", Value::Text(over.heard.clone())),
+                ("page", Value::Text(text(texts, "nav-now"))),
+            ];
+            over.heard = texts.text("a11y-device-lit", &args).unwrap_or_default();
+        }
     }
     entries
 }
@@ -1365,12 +1372,12 @@ pub(crate) fn map(
     }
     let units = texts.units();
     let per_byte = width / installed;
-    // The app of the sentence, while the sentence is about the memory.
-    let lit_app = snapshot
-        .verdict
-        .as_ref()
-        .filter(|verdict| verdict.standing(PerfView::Memory) == Some(Standing::Over))
-        .and_then(|verdict| app_of(&verdict.args()));
+    // The app of the sentence, if the sentence is about the memory. Low memory can also stand below a
+    // sentence about something else, and that names another app.
+    let headline = snapshot.verdict.as_ref().and_then(|it| it.headline.as_ref());
+    let lit_app = headline
+        .filter(|found| matches!(found.rule, RuleId::R01 | RuleId::R07))
+        .and_then(|found| app_of(&found.args));
     let used = mem.total.saturating_sub(mem.available) as f32;
     let sections = [
         (Section::App, "processes-group-apps"),

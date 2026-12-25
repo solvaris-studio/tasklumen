@@ -236,7 +236,15 @@ fn the_picture_on_now_has_a_name_and_a_minute_is_one_item(cx: &mut TestAppContex
     let mut minutes = 0;
     for (name, source) in every_scenario() {
         let snapshot = source.latest();
-        let heard = now::heard_picture(snapshot.as_deref(), &texts, 0);
+        let heard = now::heard_picture(snapshot.as_deref(), &texts);
+        if name == "an app that has been growing for more than two hours" {
+            let title = "Memory of Fernwhistle Chat over 2 hours. Now ";
+            assert!(heard.starts_with(title), "{heard}");
+            // The same values say the same after a sleep of eight hours.
+            let mut later = (**snapshot.as_ref().unwrap()).clone();
+            later.unix_s += 8 * 3600;
+            assert_eq!(now::heard_picture(Some(&later), &texts), heard);
+        }
         let chart = now::chart(snapshot.as_deref(), &texts, now::NAMED);
         match chart {
             None => {}

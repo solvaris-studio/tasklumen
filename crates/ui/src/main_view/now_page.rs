@@ -528,8 +528,7 @@ impl MainView {
                                 cx,
                             ))
                             .children(chart.map(|(chart, least)| {
-                                let offset = (self.utc_offset)();
-                                let name = now::heard_picture(snapshot, &self.texts, offset);
+                                let name = now::heard_picture(snapshot, &self.texts);
                                 self.picture(chart, name, plot, least, room, outlined, palette, cx)
                             })),
                     )

@@ -278,6 +278,19 @@ pub(crate) fn also_links(snapshot: Option<&Snapshot>) -> Vec<Links> {
     links.collect()
 }
 
+/// The devices that the page names, that of the sentence first.
+pub(crate) fn devices(snapshot: Option<&Snapshot>) -> Vec<PerfView> {
+    let all = std::iter::once(links(snapshot)).chain(also_links(snapshot));
+    all.filter_map(|(_, device)| match device {
+        Some(ActionId::OpenPage(PageRef {
+            page: Page::Performance(view),
+            ..
+        })) => Some(view),
+        _ => None,
+    })
+    .collect()
+}
+
 fn leads(
     snapshot: Option<&Snapshot>,
     args: &Args,
@@ -581,11 +594,7 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
 
 /// What the screen reader calls the picture (`system.md` 15): "Memory by app" over its columns, which
 /// say the rest, and all of a reading over time in one text.
-pub(crate) fn heard_picture(
-    snapshot: Option<&Snapshot>,
-    texts: &Texts,
-    utc_offset_s: i64,
-) -> String {
+pub(crate) fn heard_picture(snapshot: Option<&Snapshot>, texts: &Texts) -> String {
     use tasklumen_core::{model::Column, rules::Picture};
     let verdict = verdict(snapshot);
     let Some(proof) = &verdict.proof else {
@@ -624,13 +633,15 @@ pub(crate) fn heard_picture(
                 SignalId::GpuLoad => text("chart-graphics", &[]),
                 SignalId::NicRx | SignalId::NicTx => text("chart-network", &[]),
                 SignalId::TcpResent => text("chart-network-loss", &[]),
-                // The memory of one app over hours.
+                // The memory of one app over hours. Only the time in which it was followed is in the
+                // values, so nobody can count back from now to a time of the clock.
                 _ => {
                     let long = i64::from(*step_s) * values.len() as i64;
-                    let start = snapshot.map_or(0, |snapshot| snapshot.unix_s) - long;
-                    let time = Value::Text(tasklumen_i18n::clock(start, utc_offset_s));
+                    // Whole hours from two on, as the sentence says it.
+                    let long = if long < 7200 { long } else { long - long % 3600 };
+                    let time = Value::Text(texts.long_length(long));
                     let args = [("app", of(ArgName::App)), ("time", time)];
-                    text("chart-memory-since", &args)
+                    text("chart-memory-over", &args)
                 }
             };
             // The columns can be the mean of some minutes: what is now counts too, so that it is
