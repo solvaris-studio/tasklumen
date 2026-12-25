@@ -97,10 +97,10 @@ fn it_asks_once_and_ends() {
 fn text_of(window: HWND) -> String {
     let mut text = String::new();
     let mut last = None;
-    // SAFETY: both names may be null. The function only returns a window.
-    while let Ok(part) =
-        unsafe { FindWindowExW(Some(window), last, PCWSTR::null(), PCWSTR::null()) }
-    {
+    loop {
+        // SAFETY: both names may be null. The function only returns a window.
+        let part = unsafe { FindWindowExW(Some(window), last, PCWSTR::null(), PCWSTR::null()) };
+        let Ok(part) = part else { return text };
         let mut buffer = [0u16; 2000];
         let (size, place) = (WPARAM(buffer.len()), LPARAM(buffer.as_mut_ptr() as isize));
         // SAFETY: Windows writes no more letters than the buffer has, before the call returns.
@@ -109,7 +109,6 @@ fn text_of(window: HWND) -> String {
         text.push('\n');
         last = Some(part);
     }
-    text
 }
 
 #[test]
