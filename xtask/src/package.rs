@@ -141,7 +141,9 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let built = |profile: &str| results.join(arch.triple()).join(profile);
 
     build(&root, arch, normal, &NORMAL, None)?;
-    build(&root, arch, privileged, &PRIVILEGED, None)?;
+    for program in PRIVILEGED {
+        build(&root, arch, privileged, &[program], None)?;
+    }
     let installed = out.join("installed");
     let portable = out.join("portable");
     fs::create_dir_all(&installed)?;
@@ -152,6 +154,9 @@ pub(crate) fn run(options: &Options) -> Result<()> {
             fs::copy(built(profile).join(&name), installed.join(&name))
                 .with_context(|| format!("copy {name}"))?;
         }
+    }
+    for program in PRIVILEGED {
+        protected(&installed.join(format!("{program}.exe")), options)?;
     }
     for name in [file::APP, file::CLI] {
         fs::copy(installed.join(name), portable.join(name))?;
@@ -185,6 +190,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     )?;
     let setup = out.join(format!("tasklumen-setup-{}.exe", arch.name()));
     fs::copy(built(privileged).join(file::SETUP), &setup)?;
+    protected(&setup, options)?;
     zip(
         &portable,
         &out.join(format!("tasklumen-portable-{}.zip", arch.name())),
@@ -226,8 +232,14 @@ fn build(
         command.args(["--config", ".cargo/privileged.toml"]);
     }
     command
-        .args(["build", "--locked", "--workspace", "--profile", profile])
+        .args(["build", "--locked", "--profile", profile])
         .args(["--target", arch.triple()]);
+    match programs {
+        // The package has the same name. Built with others, a program would get every feature that
+        // one of them asks for, and with it crates that `apps/service/deny.toml` does not name.
+        [alone] => command.args(["--package", alone]),
+        _ => command.arg("--workspace"),
+    };
     for program in programs {
         command.args(["--bin", program]);
     }
@@ -238,6 +250,11 @@ fn build(
     let status = command.status().context("start cargo")?;
     ensure!(status.success(), "cargo build {programs:?}: {status}");
     Ok(())
+}
+
+/// Reads the finished file of a program that can run with administrator rights.
+fn protected(program: &Path, options: &Options) -> Result<()> {
+    tasklumen_build::protected(program, !options.quick).map_err(anyhow::Error::msg)
 }
 
 /// Writes the licenses of the crates inside the programs, with `tools/release/about.toml`.

@@ -25,7 +25,7 @@ use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::registry::Hive;
 use tasklumen_ipc::win::sd::{INSTALL_SDDL, LocalSd};
 use tasklumen_update::order::Order;
-use tasklumen_update::win::copy::is_portable;
+use tasklumen_update::win::copy::is_portable_of_others;
 
 type Outcome<T = ()> = std::result::Result<T, Problem>;
 
@@ -320,15 +320,16 @@ fn is_per_user(image: &Path) -> bool {
         return false;
     };
     let has_our_path = image.ends_with(Path::new(r"Programs\Tasklumen").join(file::APP));
-    // A portable copy can be in any folder. If nobody knows which of them it is, the user is
-    // asked to close it.
-    has_our_path && matches!(is_portable(folder), Ok(false))
+    // A portable copy can be in any folder, also on another PC. If nobody knows which of them it
+    // is, the user is asked to close it.
+    has_our_path && matches!(is_portable_of_others(folder), Ok(false))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+    use tasklumen_ipc::win::testing::Elsewhere;
 
     #[test]
     fn a_portable_copy_is_not_closed_by_setup() {
@@ -345,5 +346,13 @@ mod tests {
             r"C:\missing\Programs\Tasklumen\tasklumen.exe"
         )));
         assert!(!is_per_user(Path::new(r"C:\tools\tasklumen.exe")));
+    }
+
+    #[test]
+    fn nobody_looks_for_the_kind_of_a_copy_in_another_place() {
+        let names = Path::new(r"Programs\Tasklumen").join(file::PORTABLE);
+        let elsewhere = Elsewhere::new(names.to_str().unwrap());
+        assert!(!is_per_user(&elsewhere.path().with_file_name(file::APP)));
+        assert!(!elsewhere.was_opened());
     }
 }

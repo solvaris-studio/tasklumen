@@ -15,8 +15,9 @@ use crate::{
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Role,
+    Stateful, StatefulInteractiveElement as _, Styled as _, Window,
+    accesskit::{Node, Toggled},
     component::{tooltip::Tooltip, v_flex},
     div, px, rgb,
 };
@@ -110,6 +111,11 @@ impl MainView {
         };
         let head = performance::head(view, snapshot, &statics, texts);
         let sentence = v_flex()
+            .id("performance-heading")
+            .role(Role::Heading)
+            // The first level: AccessKit counts from 0 and adds the 1 for Windows.
+            .aria_level(0)
+            .aria_label(head.plain())
             .pt(px(24.))
             .ps(px(M))
             .pe(px(40.))
@@ -124,7 +130,12 @@ impl MainView {
                     .map(|spans| div().child(paragraph(spans, title.strong, palette.ink_3))),
             );
 
+        // For the screen reader the devices are a list with one chosen entry (`system.md` 15).
         let list = v_flex()
+            .id("devices")
+            .role(Role::ListBox)
+            .aria_label(texts.text("a11y-devices", &[]).unwrap_or_default())
+            .aria_size_of_set(entries.len())
             .w(px(LIST))
             .flex_none()
             .gap(px(4.))
@@ -135,9 +146,9 @@ impl MainView {
             .on_action(cx.listener(|this, _: &First, window, cx| this.device_by(FIRST, window, cx)))
             .on_action(cx.listener(|this, _: &Last, window, cx| this.device_by(LAST, window, cx)))
             .children(
-                entries
-                    .iter()
-                    .map(|entry| self.entry(entry, entry.view == view, palette, body, cx)),
+                entries.iter().enumerate().map(|(at, entry)| {
+                    self.entry(entry, at, entry.view == view, palette, body, cx)
+                }),
             );
 
         let charts = performance::charts(view, snapshot, self.recent(), texts);
@@ -147,11 +158,10 @@ impl MainView {
             .flex_none()
             .child(self.ranges(palette));
         for (at, chart) in charts.iter().enumerate() {
-            block =
-                block.child(
-                    chart_view(chart, layout, lit, palette, &self.texts, window)
-                        .mt(px(if at == 0 { 0. } else { 26. })),
-                );
+            block = block.child(
+                chart_view(chart, at, layout, lit, palette, &self.texts, window)
+                    .mt(px(if at == 0 { 0. } else { 26. })),
+            );
         }
         block = block.child(self.below(view, snapshot, layout, palette, window, cx));
 
@@ -178,6 +188,7 @@ impl MainView {
     fn entry(
         &self,
         entry: &Entry,
+        at: usize,
         open: bool,
         palette: &Palette,
         body: TypeRole,
@@ -186,8 +197,20 @@ impl MainView {
         let value = Tokens::get().role("value");
         let view = entry.view;
         let id: gpui_kit::SharedString = format!("device-{view:?}").into();
-        h_flex()
+        let place = h_flex()
             .id(id)
+            .role(Role::ListBoxOption)
+            .aria_label(entry.heard.clone())
+            .aria_selected(open)
+            // From 0 as well.
+            .aria_position_in_set(at);
+        // The list keeps the focus, and the reader names the device that is open in it.
+        let place = if open {
+            place.aria_active_descendant()
+        } else {
+            place
+        };
+        place
             .min_h(px(52.))
             .py(px(6.))
             .ps(px(12.))
@@ -229,7 +252,12 @@ impl MainView {
             "range-hour",
             "range-day",
         ];
+        let name = self.texts.text("a11y-range", &[]).unwrap_or_default();
         h_flex()
+            .id("ranges")
+            .role(Role::RadioGroup)
+            .aria_label(name)
+            .aria_size_of_set(ids.len())
             .h(px(32.))
             .mb(px(28.))
             .gap(px(4.))
@@ -237,6 +265,10 @@ impl MainView {
                 let label = self.texts.text(id, &[]).unwrap_or_default();
                 let chip = words(small)
                     .id(id)
+                    .role(Role::RadioButton)
+                    .aria_label(label.clone())
+                    .aria_toggled(Toggled::from(at == 0))
+                    .aria_position_in_set(at)
                     .h(px(24.))
                     .px(px(10.))
                     .flex()
@@ -251,7 +283,9 @@ impl MainView {
                         .into_any_element()
                 } else {
                     let later = later.clone();
-                    chip.text_color(palette.ink_off)
+                    chip.aria_disabled(true)
+                        .aria_description(later.clone())
+                        .text_color(palette.ink_off)
                         .child(label)
                         .tooltip(move |window, cx| Tooltip::new(later.clone()).build(window, cx))
                         .into_any_element()
@@ -272,6 +306,8 @@ impl MainView {
         let statics = self.source.statics();
         let texts = &self.texts;
         let facts = performance::facts(view, snapshot, &statics, texts);
+        let name = snapshot.map(|now| performance::name(view, now, &statics, texts));
+        let name = name.unwrap_or_default();
         let busiest = performance::busiest(view, snapshot, texts, 3);
         let half = layout.half();
         let side = half.unwrap_or(layout.width);
@@ -289,15 +325,15 @@ impl MainView {
                 return v_flex()
                     .mt(px(32.))
                     .gap(px(32.))
-                    .children(map.map(|map| map_view(&map, layout.width, palette, window)))
-                    .child(facts_view(&facts, layout.width, palette, true))
+                    .children(map.map(|map| map_view(&map, layout.width, palette, texts, window)))
+                    .child(facts_view(&facts, name, layout.width, palette, true))
                     .into_any_element();
             }
             _ => self
                 .busiest(view, busiest, side, palette, cx)
                 .into_any_element(),
         };
-        let end = facts_view(&facts, side, palette, false);
+        let end = facts_view(&facts, name, side, palette, false);
         let halves = match half {
             Some(_) => h_flex()
                 .items_start()
@@ -338,10 +374,12 @@ impl MainView {
         let head = h_flex()
             .justify_between()
             .pb(px(6.))
-            .child(words(body).font_weight(body.strong).child(heading))
+            .child(words(body).font_weight(body.strong).child(heading.clone()))
             .child(
                 words(small)
                     .id("show-in-processes")
+                    .role(Role::Link)
+                    .aria_label(link.clone())
                     .text_color(palette.accent)
                     .cursor_pointer()
                     .hover(|style| style.underline())
@@ -355,8 +393,12 @@ impl MainView {
         let rows: Vec<AnyElement> = match busiest {
             Ok(rows) => rows
                 .into_iter()
-                .map(|row| {
+                .enumerate()
+                .map(|(at, row)| {
                     h_flex()
+                        .id(("busy", at))
+                        .role(Role::ListItem)
+                        .aria_label(row.heard)
                         .min_h(px(28.))
                         .gap(px(12.))
                         .child(
@@ -393,15 +435,25 @@ impl MainView {
                 } else {
                     Some(performance::why(texts, why))
                 };
+                let sentence = sentence.unwrap_or_default();
                 vec![
                     words(small)
+                        .id("busy-why")
+                        .role(Role::ListItem)
+                        .aria_label(sentence.clone())
                         .text_color(palette.ink_2)
-                        .child(sentence.unwrap_or_default())
+                        .child(sentence)
                         .into_any_element(),
                 ]
             }
         };
-        v_flex().w(px(width)).child(head).children(rows)
+        let rows = v_flex()
+            .id("busiest")
+            .role(Role::List)
+            .aria_label(heading)
+            .w_full()
+            .children(rows);
+        v_flex().w(px(width)).child(head).child(rows)
     }
 }
 
@@ -434,15 +486,17 @@ pub(super) fn tube(
         .into_any_element()
 }
 
-/// One chart over the last minute, with the column of this second beside its ruler.
+/// One chart over the last minute, with the column of this second beside its ruler. For the screen
+/// reader it is one item with one text (`system.md` 15).
 fn chart_view(
     chart: &Chart,
+    at: usize,
     layout: Layout,
     lit: bool,
     palette: &Palette,
     texts: &tasklumen_i18n::Texts,
     window: &Window,
-) -> gpui_kit::Div {
+) -> Stateful<gpui_kit::Div> {
     let tokens = Tokens::get();
     let (small, scale, value) = (
         tokens.role("small"),
@@ -707,6 +761,9 @@ fn chart_view(
                 .child(now),
         );
     chart_box
+        .id(("chart", at))
+        .role(Role::Image)
+        .aria_label(chart.heard.clone())
         .child(area)
         .child(foot)
         .children(under.map(|stat| words(small).text_color(palette.ink_2).child(stat)))
@@ -737,8 +794,9 @@ fn cores_view(
     let groups = cores
         .loads
         .chunks(cores.threads)
+        .zip(&cores.heard)
         .enumerate()
-        .map(|(core, loads)| {
+        .map(|(core, (loads, heard))| {
             let columns = gpui_kit::component::h_flex()
                 .gap(px(2.))
                 .items_end()
@@ -781,6 +839,9 @@ fn cores_view(
                         )
                 }));
             v_flex()
+                .id(("core", core))
+                .role(Role::ListItem)
+                .aria_label(heard.clone())
                 .w(px(pitch))
                 .child(columns)
                 .children(numbered.then(|| {
@@ -811,6 +872,9 @@ fn cores_view(
         )
         .child(
             gpui_kit::component::h_flex()
+                .id("cores")
+                .role(Role::List)
+                .aria_label(cores.heading.clone())
                 .flex_wrap()
                 .gap_y(px(8.))
                 .children(groups),
@@ -820,11 +884,21 @@ fn cores_view(
 }
 
 /// The facts: names in `ink-2`, values, a rule between rows. In two columns where every row fits.
-fn facts_view(facts: &[Fact], width: f32, palette: &Palette, two: bool) -> AnyElement {
+/// For the screen reader they are one list with the name of the device.
+fn facts_view(
+    facts: &[Fact],
+    device: String,
+    width: f32,
+    palette: &Palette,
+    two: bool,
+) -> AnyElement {
     let tokens = Tokens::get();
     let (body, value) = (tokens.role("body"), tokens.role("value"));
-    let row = |fact: &Fact, first: bool| {
+    let row = |at: usize, fact: &Fact, first: bool| {
         let line = h_flex()
+            .id(("fact", at))
+            .role(Role::ListItem)
+            .aria_label(fact.heard.clone())
             .min_h(px(26.))
             .justify_between()
             .gap(px(16.))
@@ -850,49 +924,51 @@ fn facts_view(facts: &[Fact], width: f32, palette: &Palette, two: bool) -> AnyEl
         match &fact.why {
             Some(why) => {
                 let why = why.clone();
-                line.id(gpui_kit::SharedString::from(format!("fact-{}", fact.name)))
-                    .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+                line.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
                     .into_any_element()
             }
             None => line.into_any_element(),
         }
     };
+    let list = |columns: gpui_kit::Div| {
+        columns
+            .id("facts")
+            .role(Role::List)
+            .aria_label(device)
+            .into_any_element()
+    };
+    // The first row of a column has no rule above it.
+    let column = |width: f32, from: usize, facts: &[Fact]| {
+        let rows = facts.iter().enumerate();
+        v_flex()
+            .w(px(width))
+            .children(rows.map(|(at, fact)| row(from + at, fact, at == 0)))
+    };
     if two {
         let half = ((width - HALVES) / 2.).floor();
         let split = facts.len().div_ceil(2);
         let (left, right) = facts.split_at(split);
-        h_flex()
-            .items_start()
-            .gap(px(HALVES))
-            .child(
-                v_flex()
-                    .w(px(half))
-                    .children(left.iter().enumerate().map(|(at, fact)| row(fact, at == 0))),
-            )
-            .child(
-                v_flex().w(px(half)).children(
-                    right
-                        .iter()
-                        .enumerate()
-                        .map(|(at, fact)| row(fact, at == 0)),
-                ),
-            )
-            .into_any_element()
+        list(
+            h_flex()
+                .items_start()
+                .gap(px(HALVES))
+                .child(column(half, 0, left))
+                .child(column(half, split, right)),
+        )
     } else {
-        v_flex()
-            .w(px(width))
-            .children(
-                facts
-                    .iter()
-                    .enumerate()
-                    .map(|(at, fact)| row(fact, at == 0)),
-            )
-            .into_any_element()
+        list(column(width, 0, facts))
     }
 }
 
-/// The memory map: its width is the whole memory (`system.md` 11.4).
-fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyElement {
+/// The memory map: its width is the whole memory (`system.md` 11.4). For the screen reader it is a
+/// list, also of the tiles that are too small for their words.
+fn map_view(
+    map: &Map,
+    width: f32,
+    palette: &Palette,
+    texts: &tasklumen_i18n::Texts,
+    window: &Window,
+) -> AnyElement {
     let tokens = Tokens::get();
     let (small, value, scale) = (
         tokens.role("small"),
@@ -1056,7 +1132,18 @@ fn map_view(map: &Map, width: f32, palette: &Palette, window: &Window) -> AnyEle
             );
         }
     }
+    let heard = map.heard.clone();
     v_flex()
+        .id("memory-map")
+        .role(Role::List)
+        .aria_label(texts.text("performance-map", &[]).unwrap_or_default())
+        .a11y_synthetic_children(move |tree| {
+            for (at, words) in heard.into_iter().enumerate() {
+                let mut part = Node::new(Role::ListItem);
+                part.set_label(words);
+                tree.push_child(tree.synthetic_node_id(("part", at)), part);
+            }
+        })
         .w(px(width))
         .gap(px(6.))
         .child(heads)

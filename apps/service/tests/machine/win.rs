@@ -4,6 +4,7 @@ use std::io;
 use std::os::windows::io::OwnedHandle;
 use tasklumen_ipc::win::handle::{own, raw};
 use tasklumen_ipc::win::process::Process;
+use tasklumen_ipc::win::sd::LocalSd;
 use tasklumen_ipc::win::wide::Wide;
 use windows::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, WIN32_ERROR};
 use windows::Win32::Security::{
@@ -93,6 +94,21 @@ pub(crate) fn add_an_end(name: &str) -> Result<(), WIN32_ERROR> {
     // SAFETY: the handle is new, and nobody else has it.
     unsafe { CloseHandle(pipe) }.unwrap();
     Ok(())
+}
+
+/// A pipe without what keeps other PCs away from ours. One client can open it.
+pub(crate) fn pipe_for_other_pcs(name: &str, access: &str) -> OwnedHandle {
+    let name = Wide::new(name).unwrap();
+    let access = LocalSd::new(access).unwrap();
+    let (mode, kind) = (PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE);
+    // SAFETY: the name ends with a 0, and the security descriptor outlives the call.
+    let pipe = unsafe {
+        let access = Some(&raw const *access.attributes());
+        CreateNamedPipeW(name.pcwstr(), mode, kind, 1, 0, 0, 0, access)
+    };
+    assert!(!pipe.is_invalid(), "{}", std::io::Error::last_os_error());
+    // SAFETY: the handle is new, and nobody else has it.
+    unsafe { own(pipe, "create a pipe") }.unwrap()
 }
 
 #[derive(Clone, Copy, Debug)]
