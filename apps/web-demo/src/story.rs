@@ -53,7 +53,10 @@ impl Pc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tasklumen_core::rules::VariantId;
+    use tasklumen_core::{
+        history::{HistoryRead as _, TimeRange},
+        rules::VariantId,
+    };
 
     fn finding(pc: &Pc) -> Option<VariantId> {
         let snapshot = pc.probe.latest()?;
@@ -70,9 +73,18 @@ mod tests {
 
     #[test]
     fn the_finding_is_in_the_history_beside_the_30_days_before() {
-        let pc = Pc::new(1_766_000_000);
-        let kept = pc.history.numbered_verdicts();
-        assert!(kept.len() > 1, "{} findings", kept.len());
+        let (end, days) = (1_766_000_000, 30);
+        let start = end - days * 24 * 60 * 60;
+        let pc = Pc::new(end);
+        let findings = pc.history.verdicts(TimeRange { start, end });
+        let begins = end - AHEAD.as_secs() as i64;
+        let (before, now): (Vec<_>, Vec<_>) = findings
+            .iter()
+            .partition(|finding| finding.t_start < begins);
+        assert!(!before.is_empty());
+        let still_true = now.iter().find(|finding| finding.t_end.is_none());
+        let still_true = still_true.map(|finding| finding.variant);
+        assert_eq!(still_true, Some(VariantId::MemLowNamed));
     }
 
     #[test]

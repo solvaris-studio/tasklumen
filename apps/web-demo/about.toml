@@ -20,7 +20,3 @@ targets = ["wasm32-unknown-unknown"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
 private = { ignore = true }
-
-# Only runs while building, inside a procedural macro of rust-embed, as in deny.toml.
-[option-ext]
-accepted = ["MPL-2.0"]
