@@ -76,6 +76,13 @@ pub(super) fn list_width(window: &Window) -> f32 {
     if rail(window) { 48. } else { wide_list() }
 }
 
+/// The text of the entry of a page in the list, such as `nav-processes`.
+pub(super) fn word_of(page: Page) -> Option<&'static str> {
+    let entries = PAGES.iter().chain([&(Page::Settings, "nav-settings")]);
+    let mut found = entries.filter(|(entry, _)| same(*entry, page));
+    found.next().map(|(_, id)| *id)
+}
+
 /// Whether two pages are the same entry of the list: Performance is one, whatever device it shows.
 /// Look back stands behind Now, and Find behind Processes; these stay selected.
 pub(super) fn same(a: Page, b: Page) -> bool {

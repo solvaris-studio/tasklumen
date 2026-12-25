@@ -393,18 +393,11 @@ impl MainView {
                                     .bg(palette.column)
                             }));
                         // The reader hears the reading with its detail, also where it is not shown.
-                        let heard = self.texts.text(
-                            "a11y-reading",
-                            &[
-                                ("resource", Value::Text(reading.name.clone())),
-                                ("value", Value::Text(reading.value.clone())),
-                            ],
-                        );
                         let cell = h_flex()
                             .id(("now-reading", at))
                             .debug_selector(|| format!("now-reading-{at}"))
                             .role(Role::Meter)
-                            .aria_label(heard.unwrap_or_default())
+                            .aria_label(reading.heard.clone())
                             .aria_min_numeric_value(0.)
                             .aria_max_numeric_value(100.);
                         // In f64, as the words on the screen, so that the value is their number.
@@ -412,8 +405,8 @@ impl MainView {
                             Some(fill) => cell.aria_numeric_value((f64::from(fill) * 100.).round()),
                             None => cell,
                         };
-                        let cell = match &reading.detail {
-                            Some(detail) => cell.aria_description(detail.clone()),
+                        let cell = match &reading.told {
+                            Some(told) => cell.aria_description(told.clone()),
                             None => cell,
                         };
                         let detail = reading.detail.filter(|_| !space.dense);
@@ -511,7 +504,9 @@ impl MainView {
                                     lit_paragraph(spans, words.strong, palette.rule_strong, light);
                                 let found = clicks(spans, links);
                                 let id = ("now-sentence", at);
-                                self.words_that_lead(id, words, found, &mut stop, palette, cx)
+                                self.words_that_lead(
+                                    id, words, spans, found, &mut stop, palette, cx,
+                                )
                             })),
                     )
                     .child(
@@ -551,16 +546,20 @@ impl MainView {
 
     /// A paragraph in which some words lead somewhere: links for the pointer, stops for the Tab key.
     /// `stop` counts them over the paragraphs.
+    #[allow(clippy::too_many_arguments)]
     fn words_that_lead(
         &self,
         id: (&'static str, usize),
         words: StyledText,
+        spans: &[Span],
         (ranges, actions): (Vec<std::ops::Range<usize>>, Vec<ActionId>),
         stop: &mut usize,
         palette: &Palette,
         cx: &Context<Self>,
     ) -> gpui_kit::Div {
+        let said: String = spans.iter().map(|span| span.text.as_str()).collect();
         let stops = ranges.iter().zip(&actions).map(|(range, action)| {
+            let heard = self.heard_link(said.get(range.clone()).unwrap_or_default(), *action);
             let (action, place) = (*action, *stop);
             *stop += 1;
             let press = cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -573,6 +572,7 @@ impl MainView {
                 focus,
                 layout,
                 range.clone(),
+                heard,
                 palette,
                 press,
             ))
@@ -591,6 +591,23 @@ impl MainView {
             .debug_selector(|| format!("{}-{}", id.0, id.1))
             .child(words)
             .children(stops)
+    }
+
+    /// What the screen reader says of words that lead to a page: "memory, show in Performance".
+    fn heard_link(&self, words: &str, action: ActionId) -> String {
+        let ActionId::OpenPage(to) = action else {
+            return words.to_owned();
+        };
+        let page = super::pages::word_of(to.page).and_then(|id| self.texts.text(id, &[]));
+        let Some(page) = page else {
+            return words.to_owned();
+        };
+        let args = [
+            ("words", Value::Text(words.trim().to_owned())),
+            ("page", Value::Text(page)),
+        ];
+        let heard = self.texts.text("a11y-show-in", &args);
+        heard.unwrap_or_else(|| words.to_owned())
     }
 
     /// The picture, whose columns open their app. It is one stop of the Tab key: the arrows go from
@@ -696,7 +713,8 @@ impl MainView {
                 let words = paragraph(spans, body.strong, palette.rule_strong);
                 let id = ("now-also", line);
                 line += 1;
-                self.words_that_lead(id, words, clicks(spans, *links), &mut stop, palette, cx)
+                let found = clicks(spans, *links);
+                self.words_that_lead(id, words, spans, found, &mut stop, palette, cx)
             });
             let paragraphs: Vec<_> = paragraphs.collect();
             text(body).text_color(palette.ink_2).children(paragraphs)

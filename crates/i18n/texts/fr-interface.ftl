@@ -826,6 +826,7 @@ theme-refused = Ce fichier n’est pas un thème Tasklumen.
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, nommée dans la phrase
 a11y-row-lit = { $name }, nommée dans la phrase
+a11y-show-in = { $words }, afficher dans { $page }
 a11y-others = Toutes les autres ensemble, { $value }
 a11y-free = Libre, { $value }
 a11y-reading = { $resource }, { $value }

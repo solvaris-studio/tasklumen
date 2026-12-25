@@ -28,6 +28,9 @@ All notable changes are listed here. The format follows
   words, and rows that say their level, their place among the rows beside them, whether they are open
   or selected, and that the sentence names their app. In the picture on Now the bundle is "All others
   together" and free memory "Free".
+- A screen reader hears where the words of the sentence lead, as "memory, show in Performance", finds
+  the list of pages in the landmark of the navigation, and hears the memory under the sentence as
+  "Memory, 97%, 15.5 GB of 16.0 GB".
 
 ### Fixed
 
