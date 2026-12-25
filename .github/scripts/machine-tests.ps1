@@ -16,7 +16,13 @@ cargo test @words --locked --no-fail-fast -- --ignored machine_ --test-threads=1
     Tee-Object -Variable lines | Out-Host
 $code = $LASTEXITCODE
 
-$passed = @($lines | Where-Object { $_ -match '^test (?:\S+::)?(\w+) \.\.\. ok$' } | ForEach-Object { $Matches[1] })
+# Out of the lists at the end of each program: a program that a test starts can write into the line of
+# that test.
+$list = ''
+$passed = @(foreach ($line in $lines) {
+    if ($line -match '^(successes|failures):$') { $list = $Matches[1] }
+    elseif ($list -eq 'successes' -and $line -match '^    (?:\w+::)*(machine_\w+)$') { $Matches[1] }
+})
 $missing = @($there | Where-Object { $_ -notin $passed })
 # Which way an approval went: whether somebody sits in front of this machine.
 $lines | Where-Object { $_ -match '^approval: ' } | Group-Object -NoElement | Format-Table Count, Name -AutoSize | Out-Host

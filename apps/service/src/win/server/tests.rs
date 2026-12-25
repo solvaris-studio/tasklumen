@@ -500,16 +500,21 @@ fn end_a_program(bench: &Bench) {
         assert_eq!(ask(&mut client, details), needed);
         return;
     }
-    let Ok(Reply::Details(details)) = ask(&mut client, details) else {
-        panic!("no details");
+    let details = match ask(&mut client, details) {
+        Ok(Reply::Details(details)) => details,
+        other => panic!("{other:?}"),
     };
     assert_eq!(details.id, victim.id());
     let action = msg::Action::EndProcess { proc: victim.id() };
-    let Ok(Reply::Plan(plan)) = ask(&mut client, Request::Prepare { action }) else {
-        panic!("no plan");
+    let plan = match ask(&mut client, Request::Prepare { action }) {
+        Ok(Reply::Plan(plan)) => plan,
+        other => panic!("{other:?}"),
     };
-    let Ok(Reply::Done { results }) = ask(&mut client, Request::Commit { plan: plan.id }) else {
-        panic!("not done");
+    let checks: Vec<_> = plan.targets.iter().map(|target| target.check).collect();
+    assert_eq!(checks, [msg::TargetCheck::Ok]);
+    let results = match ask(&mut client, Request::Commit { plan: plan.id }) {
+        Ok(Reply::Done { results }) => results,
+        other => panic!("{other:?}"),
     };
     let outcomes: Vec<_> = results.iter().map(|result| result.outcome).collect();
     assert_eq!(outcomes, [msg::Outcome::Done]);
