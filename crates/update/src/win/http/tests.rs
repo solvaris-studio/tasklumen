@@ -160,8 +160,13 @@ fn a_server_that_asks_for_a_password_gets_none() {
 
 #[test]
 fn only_the_file_itself_counts_as_an_answer() {
-    let server = TestServer::new(|path, stream| {
-        reply(stream, &path[1..].replace('-', " "), b"not the file");
+    let server = TestServer::new(|path, stream| match path {
+        // This answer has no body, and does not say how long it is. If it has one, Windows calls the
+        // answer invalid once in many thousand times.
+        "/204-No-Content" => {
+            let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+        }
+        _ => reply(stream, &path[1..].replace('-', " "), b"not the file"),
     });
     for (answer, status) in [
         ("404-Not-Found", 404),
