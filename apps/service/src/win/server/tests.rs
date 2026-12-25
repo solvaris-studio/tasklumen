@@ -18,6 +18,7 @@ use tasklumen_ipc::win::client::{Client, ClientError};
 use tasklumen_ipc::win::handle::{own, raw};
 use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::sd::{PIPE_CLIENT_ACCESS, instance_pipe};
+use tasklumen_ipc::win::server::Peer;
 use tasklumen_ipc::win::token::{Token, TokenFacts};
 use tasklumen_ipc::win::{random, testing};
 use windows::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, ERROR_PIPE_BUSY, HANDLE};
@@ -25,7 +26,7 @@ use windows::Win32::Storage::FileSystem::{
     SECURITY_ANONYMOUS, SECURITY_IDENTIFICATION, SECURITY_IMPERSONATION,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetProcessHandleCount, PROCESS_DUP_HANDLE,
+    GetCurrentProcess, GetProcessHandleCount, PROCESS_ACCESS_RIGHTS, PROCESS_DUP_HANDLE,
 };
 
 const SOON: Duration = Duration::from_secs(20);
@@ -35,6 +36,9 @@ const NORMAL: u32 = SECURITY_IDENTIFICATION.0;
 fn this_program() -> TokenFacts {
     Token::of_this_process().unwrap().facts().unwrap()
 }
+
+/// Nobody lives there.
+const NOWHERE: &str = r"C:\Tasklumen is not here";
 
 struct Bench {
     name: String,
@@ -47,19 +51,22 @@ struct Bench {
 
 impl Bench {
     fn start() -> Self {
-        // Nobody lives there.
-        Self::installed_in(Path::new(r"C:\Tasklumen is not here"))
+        Self::installed_in(Path::new(NOWHERE))
     }
 
     fn installed_in(folder: &Path) -> Self {
+        let probe = NoGuard::default();
+        let counted = probe.counted.clone();
+        Self::with(folder, probe, counted)
+    }
+
+    fn with(folder: &Path, probe: impl Probe, counted: Arc<Mutex<Streams>>) -> Self {
         let name = tasklumen_ipc::names::pipe::service(random::nonce().unwrap());
         let user = this_program().user;
         // Windows gives what an administrator creates to all administrators.
         let sddl = format!("O:{user}{}", instance_pipe(&user));
         let install = Install::at(folder.to_owned());
         let log = Arc::new(Log::default());
-        let probe = NoGuard::default();
-        let counted = probe.counted.clone();
         let stop = Arc::new(Event::unnamed().unwrap());
         let (started, start) = channel();
         let thread = thread::spawn({
@@ -384,8 +391,19 @@ fn only_an_installed_program_can_ask_for_an_approval() {
     fs::copy(&this, &renamed).unwrap();
 
     let bench = Bench::installed_in(folder.path());
+    let install = Install::at(folder.path().to_owned());
     for (program, is_ours) in [(&installed, true), (&renamed, false), (&this, false)] {
         let other = Other::start(program, &bench);
+        // Whoever has the rights already gets the same answer from everywhere. What the service
+        // finds out about the program does not depend on them.
+        let process = Process::open(other.process.id(), PROCESS_ACCESS_RIGHTS(0)).unwrap();
+        let peer = Peer {
+            process: process.id().unwrap(),
+            token: this_program(),
+            is_administrator: false,
+        };
+        let client = connection::client_of(&peer, &install, &Arc::new(process));
+        assert_eq!(client.is_tasklumen, is_ours, "{program:?}");
         let expected = if this_program().elevated {
             // It has the rights already.
             "Grant("
@@ -452,16 +470,31 @@ fn nothing_stays_behind() {
 
 #[test]
 #[ignore = "changes the PC"]
-fn an_administrator_acts_with_his_own_rights() {
+fn machine_an_administrator_acts_with_his_own_rights() {
     testing::only_on_a_disposable_machine();
-    let bench = Bench::start();
+    end_a_program(&Bench::start());
+}
+
+/// The same, and now the service also asks what its real guard says about the program.
+#[test]
+#[ignore = "changes the PC"]
+fn machine_an_administrator_ends_a_program_past_the_real_guard() {
+    testing::only_on_a_disposable_machine();
+    let guard = crate::win::shared::Shared::default();
+    end_a_program(&Bench::with(Path::new(NOWHERE), guard, Arc::default()));
+}
+
+fn end_a_program(bench: &Bench) {
     let mut client = bench.connect(Role::Cli).unwrap();
     let victim = Child::start();
+    let process = Process::open(victim.id().pid, PROCESS_ACCESS_RIGHTS(0)).unwrap();
     let ask = |client: &mut Client, request| client.request(&request, SOON);
     let details = Request::Details { proc: victim.id() };
     let answer = ask(&mut client, Request::RequestGrant).unwrap();
+    println!("approval: {answer:?}");
     if answer != Reply::Grant(GrantState::Active) {
         // Nobody sits in front of this machine, so nothing can be done in his name.
+        assert!(!testing::is_in_front());
         assert_eq!(answer, Reply::Grant(GrantState::PausedLocked));
         let needed = Err(ClientError::Service(Error::NeedGrant));
         assert_eq!(ask(&mut client, details), needed);
@@ -480,4 +513,5 @@ fn an_administrator_acts_with_his_own_rights() {
     };
     let outcomes: Vec<_> = results.iter().map(|result| result.outcome).collect();
     assert_eq!(outcomes, [msg::Outcome::Done]);
+    assert_eq!(process.wait(Some(SOON)), Ok(true));
 }

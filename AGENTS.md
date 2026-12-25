@@ -43,6 +43,10 @@ Needs Windows, rustup, the C++ build tools and a Windows SDK (`fxc.exe`).
 
 The first build compiles several hundred crates. With little memory, add `-j 4`.
 
+Tests whose name begins with `machine_` change the PC: services, the registry, Windows Task Manager. They run
+only on the machines of GitHub, with `.github/scripts/machine-tests.ps1`. Never set `TASKLUMEN_MACHINE_TESTS`
+on a PC.
+
 ## Map
 
 | Folder | Contents |
