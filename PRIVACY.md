@@ -43,15 +43,18 @@ These rules apply to every release:
   setup checks it again before it installs it, or in a copy for one user or a portable copy the app itself. The app
   deletes it once it is not newer than the version you have.
 - **Crash reports** are sent only after you agree, each time or always. They contain the version, the
-  version of Windows and the place in the code, and no names of processes, files or users. The version says
-  whether it is the one for x64 or ARM64, and the place is a line in the source code of the app, or a
-  distance in a program file of Tasklumen or of Windows. When Tasklumen crashes, it writes the report
-  into the file `crash.json` next to the settings, and nothing else about the crash. The next start asks you
-  and shows the report as it would be sent, sends it, or deletes it, as you chose. If it crashes before it has
-  read the settings, it writes the file in any case, and with "Never" the next start deletes it.
-  The reports go to Solvaris, the publisher of Tasklumen, on a server at Cloudflare. The server counts them for
-  each version and place, and deletes them after 90 days; the backups that Cloudflare makes of the
-  database last up to 30 days longer. It does not read, store or log your IP address. Cloudflare sees that
-  address, as with any connection.
+  version of Windows and the place in the code, and no names of your processes, your files or users. The
+  version says whether it is the one for x64 or ARM64, and that of Windows is the exact one, such as
+  26100.4652. The place is a line in a source file of Tasklumen, of Rust or of a library in it, or a distance
+  in a program file of Tasklumen or of Windows, each with the name of that file, or only the word "other" for
+  a crash anywhere else. When Tasklumen crashes, it writes the report into the file `crash.json` next to the
+  settings, and nothing else about the crash. The next start asks you and shows the report as it would be
+  sent, sends it, or deletes it, as you chose. If it crashes before it has read the settings, it writes the
+  file in any case, and with "Never" the next start deletes it.
+  The reports go to Solvaris, the publisher of Tasklumen, on a server at Cloudflare. The server keeps what is in a
+  report and the day on which it arrived, without the time. Equal reports of a day become one entry with a
+  number, so the entry of a rare crash can stand for a single PC, but it does not say which. The server deletes
+  them after 90 days; the backups that Cloudflare makes of the database last up to 30 days longer. It does not
+  read, store or log your IP address. Cloudflare sees that address, as with any connection.
 
 If a release ever needs something else, this file changes first and the changelog says so.

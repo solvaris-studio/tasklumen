@@ -174,8 +174,9 @@ fn panicked(info: &PanicHookInfo, on_ui_thread: bool) {
 }
 
 /// Windows calls it for a crash that nobody handles, on the thread that crashed. The heap can be
-/// damaged, a lock can be taken and the stack can be at its end, so it uses none of the first two
-/// and little of the third.
+/// damaged, a lock can be taken and the stack can be at its end, so our own code uses none of the
+/// first two and little of the third. Windows may use them when it opens the file. If that fails,
+/// there is no record.
 ///
 /// # Safety
 ///
@@ -227,7 +228,7 @@ fn place_at(address: *const c_void) -> Place {
     }
 }
 
-/// Without a byte from the heap.
+/// Our own code takes nothing from the heap here; Windows may, see [`crashed`].
 fn write(report: &Report) {
     let Some(Some(file)) = FILE.get() else {
         return;

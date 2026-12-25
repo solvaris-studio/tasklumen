@@ -1,15 +1,19 @@
 # Server for crash reports
 
 A Cloudflare Worker with a D1 database. Tasklumen sends it a report about a crash if the user agreed,
-and it counts how often each version crashed in each place of the code. [PRIVACY.md](../PRIVACY.md) says
-what a report holds, and `src/report.ts` checks it.
+and it counts how many equal reports arrived on each day. [PRIVACY.md](../PRIVACY.md) says what a report
+holds and what the server keeps, and `src/report.ts` checks it.
 
 It is not in use yet: `SERVER` in [`crates/update/src/report.rs`](../crates/update/src/report.rs) is `None`,
 and until that changes Tasklumen writes, asks and sends nothing.
 
 - One route: `POST /v1/crashes`, at most 512 bytes, only the exact text that the app writes.
 - The answer is 204, or 400 for anything that is not a report, 413 if it is too long, 429 if there are
-  more than 60 in a minute in one location of Cloudflare, and 503 if the database does not answer.
+  more than 10 in a minute in one location of Cloudflare, and 503 if the database does not answer.
+- The limit is this low so that one sender cannot fill the database with invented places. At 10 a minute the
+  longest rows take about 380 MB in 90 days, and a database in the free plan holds 500 MB (292 bytes a row,
+  measured in SQLite with 129,600 rows). Senders in several locations can still fill it. The app keeps a
+  report that is turned away and tries again at its next start.
 - It never reads the address of the sender. Its logs are off, because they would hold that address.
 - Once a day it deletes what is older than 90 days. Cloudflare can restore a D1 database to an earlier
   minute (7 days back in the free plan, 30 in the paid one), and that cannot be turned off.
@@ -52,8 +56,16 @@ For the owner of the Cloudflare account. All of it in this folder, after the ste
    pnpm exec wrangler d1 execute DB --remote --command "DELETE FROM crashes"
    ```
 
-8. In a pull request: set `SERVER` to `Some("<the address>/v1/crashes")`, and change the first paragraph of
-   `PRIVACY.md` and the test `without_a_server_the_control_does_nothing` with it. From the next release on,
-   Tasklumen asks and sends as the user chose. An address in a published version has to stay.
+8. In a pull request, set `SERVER` to `Some("<the address>/v1/crashes")`, and change with it what says that
+   nothing is sent:
+
+   - the first paragraph of `PRIVACY.md`, and the same in `site/text/privacy.he.md`, with the new SHA-256 of
+     `PRIVACY.md` in its first line
+   - the answer to "Does it send anything?" in `site/text/help.en.md` and `site/text/help.he.md`
+   - the tests `without_a_server_the_control_does_nothing` in `apps/tasklumen/src/crashes.rs` and
+     `a_crash_leaves_nothing_without_a_server` in `apps/tasklumen/tests/crashes.rs`
+
+   From the next release on, Tasklumen asks and sends as the user chose. An address in a published version
+   has to stay.
 
 To find the function of a place like `tasklumen.exe+4660`, use the debug symbols of that version.

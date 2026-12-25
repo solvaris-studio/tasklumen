@@ -57,8 +57,9 @@ back, another thread goes on with the rest and leaves out that one disk or card.
 Windows Task Manager opens instead. A start that still hangs after 30 s ends itself, so that the next one
 begins from scratch.
 
-**A crash leaves one small file.** It is written while the program ends, without memory from the heap if there
-was no panic, and holds only typed fields: no text of a panic, no path and no name fits into them. The next
+**A crash leaves one small file.** It is written while the program ends. If there was no panic, our own code
+takes no memory from the heap for it; Windows may, when it opens the file, and then a damaged heap can cost the
+record. It holds only typed fields: no text of a panic, no path of the PC and no name fits into them. The next
 start reads it once real data is on the screen, and then the setting decides. The app and the server check a
 report with the same examples, `worker/test/reports.json`.
 

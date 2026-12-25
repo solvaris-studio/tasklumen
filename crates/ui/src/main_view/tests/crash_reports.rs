@@ -120,6 +120,27 @@ fn asks(view: &Entity<MainView>, cx: &mut VisualTestContext) -> bool {
     view.read_with(cx, |view, _| view.crash_ask)
 }
 
+/// Opens the question about a crash.
+fn ask(fake: &Fake, view: &Entity<MainView>, cx: &mut VisualTestContext) {
+    fake.change(|now| now.question = Some(REPORT.into()));
+    cx.run_until_parked();
+    draw(cx);
+    assert!(asks(view, cx));
+}
+
+/// The first close: the question about the tray comes on top.
+fn ask_to_stay(view: &Entity<MainView>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| view.update(cx, |view, cx| view.ask_to_stay(window, cx)));
+    draw(cx);
+    assert!(cx.debug_bounds("stay-keep").is_some());
+}
+
+/// Whether Enter and Esc reach the question that is open.
+fn question_has_the_keyboard(view: &Entity<MainView>, cx: &mut VisualTestContext) -> bool {
+    let question = view.read_with(cx, |view, _| view.question_focus.clone());
+    cx.update(|window, _| question.is_focused(window))
+}
+
 #[gpui_kit::test]
 fn the_user_chooses_what_happens_after_a_crash(cx: &mut TestAppContext) {
     let fake = Fake::with(true, CrashChoice::Never);
@@ -175,12 +196,7 @@ fn only_the_button_sends_the_report(cx: &mut TestAppContext) {
     let (view, cx) = open(fake.clone(), &source, cx);
     run_until(&source, 2);
     draw(cx);
-    let ask = |cx: &mut VisualTestContext| {
-        fake.change(|now| now.question = Some(REPORT.into()));
-        cx.run_until_parked();
-        draw(cx);
-        assert!(asks(&view, cx));
-    };
+    let ask = |cx: &mut VisualTestContext| ask(&fake, &view, cx);
 
     ask(cx);
     cx.simulate_keystrokes("enter");
@@ -219,4 +235,54 @@ fn the_question_goes_when_there_is_nothing_to_ask_any_more(cx: &mut TestAppConte
     assert!(!asks(&view, cx));
     assert!(cx.debug_bounds("crash-report").is_none());
     assert!(fake.calls().is_empty());
+}
+
+#[gpui_kit::test]
+fn after_the_question_about_the_tray_the_keyboard_is_back_on_the_one_about_the_crash(
+    cx: &mut TestAppContext,
+) {
+    let fake = Fake::with(true, CrashChoice::Ask);
+    let source = sim(Story::Calm);
+    let (view, cx) = open(fake.clone(), &source, cx);
+    run_until(&source, 5);
+    draw(cx);
+    // A page with rows, which would take the keys.
+    cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(Page::Processes, window, cx)));
+    draw(cx);
+    ask(&fake, &view, cx);
+    ask_to_stay(&view, cx);
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    assert!(asks(&view, cx));
+    assert!(question_has_the_keyboard(&view, cx));
+
+    // The rows behind it cannot be reached, and no second question comes.
+    cx.simulate_keystrokes("down delete");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.table.selected, None);
+        assert!(view.question.is_none());
+    });
+    assert!(fake.calls().is_empty());
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    assert!(!asks(&view, cx));
+    assert_eq!(fake.calls(), ["answer false"]);
+}
+
+#[gpui_kit::test]
+fn a_question_that_goes_leaves_the_keyboard_to_the_one_on_top_of_it(cx: &mut TestAppContext) {
+    let fake = Fake::with(true, CrashChoice::Ask);
+    let source = sim(Story::Calm);
+    let (view, cx) = open(fake.clone(), &source, cx);
+    run_until(&source, 2);
+    draw(cx);
+    ask(&fake, &view, cx);
+    ask_to_stay(&view, cx);
+    // Another window has answered the one about the crash.
+    fake.change(|now| now.question = None);
+    cx.run_until_parked();
+    draw(cx);
+    assert!(!asks(&view, cx));
+    assert!(question_has_the_keyboard(&view, cx));
 }

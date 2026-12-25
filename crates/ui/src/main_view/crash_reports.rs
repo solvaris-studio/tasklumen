@@ -56,7 +56,10 @@ impl MainView {
         let wanted = self.crash_reports.now().question.is_some();
         if self.crash_ask && !wanted {
             self.crash_ask = false;
-            window.focus(self.rest(), cx);
+            // A question on top of it keeps the keyboard, also if that is on one of its buttons.
+            if !self.asks() {
+                window.focus(self.rest(), cx);
+            }
         } else if wanted
             && self.settled.is_none()
             && !self.asks()

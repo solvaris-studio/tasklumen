@@ -1,4 +1,5 @@
--- How often Tasklumen crashed in the same place on the same day. No row belongs to one PC.
+-- How many equal reports arrived on a day. A row with one report is about one PC, and nothing in it says
+-- which. PRIVACY.md lists these columns.
 CREATE TABLE crashes (
   day TEXT NOT NULL,
   version TEXT NOT NULL,

@@ -99,13 +99,13 @@ test('there is one route, one method and one kind of content', async () => {
 test('the limit of wrangler.jsonc turns away what is too much', async () => {
   env.LIMIT = platform.env.LIMIT;
   const answers = [];
-  // The minute can begin again in between, so there are more than two times as many as it takes.
-  for (let sent = 0; sent < 130; sent += 1) answers.push(await worker.fetch(post(accepted[0]), env));
+  for (let sent = 0; sent < 30; sent += 1) answers.push(await worker.fetch(post(accepted[0]), env));
   const refusedOnes = answers.filter(({ status }) => status === 429);
-  assert.ok(refusedOnes.length > 0);
-  assert.equal(refusedOnes[0].headers.get('Retry-After'), '60');
+  assert.equal(refusedOnes[0]?.headers.get('Retry-After'), '60');
   const [{ reports }] = await rows();
   assert.equal(reports, answers.length - refusedOnes.length);
+  // README.md says what more than 10 a minute would do. The minute can begin again in between.
+  assert.ok(reports <= 2 * 10, `${reports} reports were taken`);
 });
 
 test('the address of the sender is never read', async () => {

@@ -203,10 +203,11 @@ fn step(pc: &impl Pc, shared: &Shared, answer: Option<bool>) {
     shared.change(|now| now.sending = sending);
 }
 
-/// Whether the server will never take this report. After 408 and 429 it takes it at another time.
+/// Whether the server will never take this report. 407 comes from a proxy, so the report never got to
+/// the server. After 408 and 429 the server takes it at another time.
 fn is_refused(error: FetchError) -> bool {
     matches!(error, FetchError::Server(400..=499))
-        && !matches!(error, FetchError::Server(408 | 429))
+        && !matches!(error, FetchError::Server(407 | 408 | 429))
 }
 
 /// What the steps need of the PC. The tests have one of their own.
@@ -373,6 +374,7 @@ mod tests {
             FetchError::Server(503),
             FetchError::Server(429),
             FetchError::Server(408),
+            FetchError::Server(407),
             FetchError::Server(302),
             FetchError::Cancelled,
         ] {

@@ -14,8 +14,8 @@
       "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
-  // Reports in a minute, for each location of Cloudflare.
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  // Reports in a minute, for each location of Cloudflare. README.md says why it is this low.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
   // Deletes what is older than 90 days, shortly after midnight in UTC.
   "triggers": { "crons": ["5 0 * * *"] },
   // Off on purpose. The log of a Worker holds the headers of every request, and with them the
