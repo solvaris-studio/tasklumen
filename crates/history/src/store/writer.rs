@@ -61,6 +61,8 @@ pub(super) struct Writer {
     pub(super) retry_at: Option<Mono>,
     /// What is still to be deleted, in the order in which it was asked for.
     pub(super) waiting: Vec<Waiting>,
+    /// Damaged files that were set aside can be there. `false`: there is none.
+    pub(super) has_bad_files: bool,
 }
 
 /// The file that the app wants.
@@ -82,6 +84,9 @@ pub(super) struct OpenFile {
 impl Writer {
     /// After so long a file that did not work is tried again.
     const RETRY: Duration = Duration::from_secs(600);
+    /// A note in the file: at the end of the last run another program had a damaged file open that
+    /// the user does not want any more.
+    const DELETE_BAD_FILES: &str = "delete_bad_files";
 
     pub(super) fn new(shared: Arc<Shared>, limits: Limits) -> Self {
         Self {
@@ -94,6 +99,7 @@ impl Writer {
             file: None,
             retry_at: None,
             waiting: Vec::new(),
+            has_bad_files: true,
         }
     }
 
@@ -191,6 +197,7 @@ impl Writer {
         self.wanted = Some(wanted);
         self.is_off = false;
         self.is_closed = false;
+        self.has_bad_files = true;
         self.attach()
     }
 
@@ -254,7 +261,7 @@ impl Writer {
 
     /// From now on the file is in use.
     pub(super) fn begin(&mut self, path: &Path, db: Connection) -> Result<(), StoreError> {
-        let begin = || -> Sql<Guard> {
+        let begin = || -> Sql<(Guard, bool)> {
             let change = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
             if note::<i64>(&change, "created")?.is_none() {
                 set_note(&change, "created", self.shared.second())?;
@@ -272,10 +279,11 @@ impl Writer {
             links.verdicts.begin_after(verdict);
             links.sessions.begin_after(session);
             let guard = Guard::read(&change)?;
+            let is_bad_unwanted = note(&change, Self::DELETE_BAD_FILES)? == Some(true);
             change.commit()?;
-            Ok(guard)
+            Ok((guard, is_bad_unwanted))
         };
-        let guard = begin().map_err(|error| schema::reason(&error))?;
+        let (guard, is_bad_unwanted) = begin().map_err(|error| schema::reason(&error))?;
         self.file = Some(OpenFile {
             db,
             ids: AppIds::default(),
@@ -284,10 +292,12 @@ impl Writer {
             expire_at: None,
         });
         // The user can have changed the list while the file was closed.
-        self.leave_out_of_file()
+        let was_there = self
+            .leave_out_of_file()
             .map_err(|error| schema::reason(&error))?;
-        // At the end of the last run somebody can have read an older state.
-        self.erase_later(Erase::OldState);
+        // At the end of the last run somebody can have read an older state. And if the file held
+        // what the user does not want, so can the damaged one that it was saved from.
+        self.erase_later(Erase::OldState, was_there || is_bad_unwanted);
         let reader = schema::open_to_read(path, self.limits.steps)?;
         self.shared.gate.lock().reader = Some(reader);
         Ok(())
@@ -360,6 +370,11 @@ impl Writer {
         if let Some(mut file) = self.detach() {
             file.count(self.shared.now().map(|(now, _)| now));
             let last = file.guard.write(&file.db);
+            // The next start goes on with them. Without this note, as after a crash or if no file
+            // was open, the hourly job deletes them when they are 7 days old.
+            let is_bad_unwanted = self.waiting.iter().any(|one| self.are_bad_left(one));
+            let last =
+                last.and_then(|()| set_note(&file.db, Self::DELETE_BAD_FILES, is_bad_unwanted));
             let last = last.and_then(|()| set_note(&file.db, "clean_exit", 1));
             // SQLite also copies the rest of the log into the file, and deletes the log.
             let closed = last.and_then(|()| file.db.close().map_err(|(_, error)| error));

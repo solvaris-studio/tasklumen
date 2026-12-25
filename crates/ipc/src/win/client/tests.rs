@@ -6,8 +6,10 @@ use crate::win::random;
 use crate::win::registry::{Lasting, Value};
 use crate::win::sd::instance_pipe;
 use crate::win::server::Listener;
-use crate::win::testing::FakeRegistry;
+use crate::win::testing::{FakeRegistry, junction};
 use crate::win::token::Token;
+use std::fs;
+use std::process::Command;
 use std::thread::JoinHandle;
 
 const SOON: Duration = Duration::from_secs(10);
@@ -284,4 +286,34 @@ fn a_program_that_is_not_installed_has_no_approver() {
     let folder = tempfile::tempdir().unwrap();
     let error = approver(&Install::at(folder.path().into())).unwrap_err();
     assert!(error.is(ERROR_FILE_NOT_FOUND));
+}
+
+/// Says where the program that the next test starts is installed.
+const INSTALLED: &str = "TASKLUMEN_TEST_INSTALLED";
+
+#[test]
+fn a_program_that_was_started_through_a_junction_has_its_approver() {
+    if let Some(folder) = std::env::var_os(INSTALLED) {
+        let install = Install::at(folder.into());
+        let ours = install.folder().join("app-1.2.3").join(file::ELEVATE);
+        assert_eq!(approver(&install), Ok(ours));
+        return;
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let (ours, link) = (folder.path().join("ours"), folder.path().join("link"));
+    fs::create_dir_all(ours.join("app-1.2.3")).unwrap();
+    let program = ours.join("app-1.2.3").join(file::APP);
+    fs::copy(std::env::current_exe().unwrap(), program).unwrap();
+    junction(&link, &ours);
+    for way in [&ours, &link] {
+        let test = "a_program_that_was_started_through_a_junction_has_its_approver";
+        let end = Command::new(way.join("app-1.2.3").join(file::APP))
+            .args([&format!("win::client::tests::{test}"), "--exact"])
+            .env(INSTALLED, &ours)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&end.stdout);
+        let is_done = end.status.success() && said.contains("1 passed");
+        assert!(is_done, "{}: {said}", way.display());
+    }
 }

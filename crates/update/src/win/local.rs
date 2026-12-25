@@ -20,8 +20,9 @@ use windows::Wdk::Storage::FileSystem::{
     NTCREATEFILE_CREATE_DISPOSITION, NTCREATEFILE_CREATE_OPTIONS, SYMLINK_FLAG_RELATIVE,
 };
 use windows::Win32::Foundation::{
-    ERROR_FILENAME_EXCED_RANGE, ERROR_INVALID_NAME, HANDLE, NTSTATUS, OBJ_CASE_INSENSITIVE,
-    OBJ_DONT_REPARSE, OBJECT_ATTRIBUTE_FLAGS, RtlNtStatusToDosError, UNICODE_STRING, WIN32_ERROR,
+    ERROR_FILE_NOT_FOUND, ERROR_FILENAME_EXCED_RANGE, ERROR_INVALID_NAME, HANDLE, NTSTATUS,
+    OBJ_CASE_INSENSITIVE, OBJ_DONT_REPARSE, OBJECT_ATTRIBUTE_FLAGS, RtlNtStatusToDosError,
+    UNICODE_STRING, WIN32_ERROR,
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
@@ -43,11 +44,34 @@ const MAX_LINKS: usize = 8;
 
 /// Opens a plain file on a disk that is built into this PC. While it is open, nobody can change it.
 pub(super) fn open(path: &Path) -> result::Result<File, OpenError> {
+    let (folder, name) = folder_of(path)?;
+    let file = open_below(Some(&folder), &name, FILE_GENERIC_READ, FILE_SHARE_READ)?;
+    // No link, however harmless, and no folder.
+    if !is_plain(&file)? {
+        return Err(WinError::new(WHAT, ERROR_INVALID_NAME).into());
+    }
+    Ok(file)
+}
+
+/// Whether something has this name, in a folder on a disk that is built into this PC. Without such
+/// a folder it is an error.
+pub(super) fn exists(path: &Path) -> result::Result<bool, OpenError> {
+    let (folder, name) = folder_of(path)?;
+    // This opens everything, not only folders.
+    match open_folder(Some(&folder), &name) {
+        Ok(_) => Ok(true),
+        Err(error) if error.is(ERROR_FILE_NOT_FOUND) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Opens the folder in which a file is. The file itself is not opened, and only its name comes back.
+fn folder_of(path: &Path) -> result::Result<(File, OsString), OpenError> {
     // This only works with the text.
     let mut path = std::path::absolute(path).context(WHAT)?;
     for _ in 0..=MAX_LINKS {
         match walk(&path)? {
-            Way::File(file) => return Ok(file),
+            Way::Folder(folder, name) => return Ok((folder, name)),
             Way::Link(target) => path = std::path::absolute(target).context(WHAT)?,
         }
     }
@@ -55,7 +79,8 @@ pub(super) fn open(path: &Path) -> result::Result<File, OpenError> {
 }
 
 enum Way {
-    File(File),
+    /// The open folder, and the name of the file.
+    Folder(File, OsString),
     /// Where the file is if the first link on the way is followed.
     Link(PathBuf),
 }
@@ -87,12 +112,7 @@ fn walk(path: &Path) -> result::Result<Way, OpenError> {
         }
         way.push(name);
     }
-    let file = open_below(Some(&folder), &file, FILE_GENERIC_READ, FILE_SHARE_READ)?;
-    // No link, however harmless, and no folder.
-    if !is_plain(&file)? {
-        return Err(WinError::new(WHAT, ERROR_INVALID_NAME).into());
-    }
-    Ok(Way::File(file))
+    Ok(Way::Folder(folder, file))
 }
 
 /// `C:\a\b` is the drive `C:` with the names `a` and `b`. `None`: the path leads to another PC or

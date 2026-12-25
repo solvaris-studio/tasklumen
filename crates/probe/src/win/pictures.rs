@@ -150,11 +150,13 @@ fn pixels_of(bitmap: &GdiObject) -> Result<(u16, Vec<[u8; 4]>), Why> {
     if length == 0 || edge != about.bmHeight || !(1..=LARGEST).contains(&edge) {
         return Err(Why::SourceFailed);
     }
-    // SAFETY: no pointer is passed, and the new thing belongs to nobody yet.
-    let dc = unsafe { MemoryDc::own(CreateCompatibleDC(None)) };
-    if dc.raw().is_invalid() {
+    // SAFETY: no pointer is passed.
+    let dc = unsafe { CreateCompatibleDC(None) };
+    if dc.is_invalid() {
         return Err(super::why(&Error::from_thread()));
     }
+    // SAFETY: it is valid and belongs to nobody yet.
+    let dc = unsafe { MemoryDc::own(dc) };
     let mut wanted = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
