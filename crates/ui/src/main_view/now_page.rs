@@ -528,7 +528,8 @@ impl MainView {
                                 cx,
                             ))
                             .children(chart.map(|(chart, least)| {
-                                self.picture(chart, plot, least, room, outlined, palette, cx)
+                                let name = now::heard_picture(snapshot, &self.texts);
+                                self.picture(chart, name, plot, least, room, outlined, palette, cx)
                             })),
                     )
                     .children(hour.map(|hour| div().w_full().mt(px(space.gap)).child(hour)))
@@ -616,6 +617,7 @@ impl MainView {
     fn picture(
         &self,
         chart: Chart,
+        name: String,
         plot: f32,
         least: f32,
         room: f32,
@@ -650,16 +652,21 @@ impl MainView {
                 .children(frame.map(|frame| around.child(frame)))
                 .into_any_element()
         };
-        // For the screen reader every column is an item with one text (`system.md` 15).
-        let heard: Vec<String> = match &chart {
-            Chart::Columns(bars) => bars.iter().map(|bar| bar.heard.clone()).collect(),
-            Chart::Series { .. } => Vec::new(),
+        // For the screen reader every column is an item with one text (`system.md` 15). A reading
+        // over time is one item, and its name says all of it.
+        let (role, heard): (Role, Vec<String>) = match &chart {
+            Chart::Columns(bars) => {
+                let heard = bars.iter().map(|bar| bar.heard.clone());
+                (Role::Figure, heard.collect())
+            }
+            Chart::Series { .. } => (Role::Image, Vec::new()),
         };
         let drawn = picture(chart, plot, least, room, outlined, palette, press);
         let picture = div()
             .id("now-picture")
             .debug_selector(|| "now-picture".to_owned())
-            .role(Role::Figure)
+            .role(role)
+            .aria_label(name)
             .a11y_synthetic_children(move |tree| {
                 for (at, words) in heard.into_iter().enumerate() {
                     let mut column = gpui_kit::accesskit::Node::new(Role::ListItem);

@@ -27,7 +27,7 @@ fn run(words: &[&str]) -> Option<i32> {
 
 #[test]
 #[ignore = "changes the PC"]
-fn it_approves_nothing_that_nobody_has_asked_for() {
+fn machine_it_approves_nothing_that_nobody_has_asked_for() {
     testing::only_on_a_disposable_machine();
     assert_eq!(run(&["--selfcheck"]), Some(0));
     assert_eq!(run(&[]), Some(1));

@@ -17,6 +17,17 @@ updates:
       # The graphics library still uses 0.12. A second version would only make the app larger.
       - dependency-name: "parking_lot"
         versions: [">= 0.13"]
+  - package-ecosystem: npm
+    directory: /worker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      worker:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:

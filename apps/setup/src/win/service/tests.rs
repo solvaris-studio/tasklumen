@@ -54,7 +54,7 @@ fn without_our_service_there_is_nothing_to_do() {
 
 #[test]
 #[ignore = "changes the PC"]
-fn windows_keeps_every_setting() {
+fn machine_windows_keeps_every_setting() {
     only_on_a_disposable_machine();
     let install = Install::of_this_pc().unwrap();
     let program_of = |version: &str| {
