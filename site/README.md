@@ -1,0 +1,105 @@
+# The website
+
+Static pages in English and Hebrew for `tasklumen.pages.dev`. Plain Node.js scripts make them: no packages
+to install, no framework, no script in the finished pages while the demo is off. The pages set no cookies and
+load nothing from other servers.
+
+```
+node site/build.mjs     # makes site/dist; needs Node.js 20 or newer, and the network
+node site/check.mjs     # links, anchors, languages, nothing from elsewhere; --online asks other sites too
+node site/serve.mjs     # shows site/dist at http://127.0.0.1:4173/ with its headers
+```
+
+`node site/build.mjs --offline` works without the network and leaves out sizes and checksums. It is for
+working on the pages, never for publishing.
+
+## What is where
+
+| | |
+|---|---|
+| `config.mjs` | the address of the site, the switch for the demo, the measured numbers |
+| `text/en.mjs`, `text/he.mjs` | all short texts, with the same names in both |
+| `text/*.md` | the longer texts: help, code signing policy, privacy of the website |
+| `text/privacy.he.md` | the Hebrew version of [PRIVACY.md](../PRIVACY.md) |
+| `pages.mjs`, `style.css` | the pages and their look |
+| `images` | pictures of the app with an invented PC, and the picture for shared links |
+
+The page What is new comes from [CHANGELOG.md](../CHANGELOG.md) and the English page Privacy from
+[PRIVACY.md](../PRIVACY.md), each time the site is built.
+
+The newest version comes from `CHANGELOG.md` too: the first one whose files are on GitHub. So a link never
+has to be changed for a release, but the site has to be built again after it.
+
+## Put it online
+
+There are two ways. A project that begins with one cannot change to the other; that needs a new project.
+
+### A. Cloudflare builds it from GitHub
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/) open **Workers & Pages**, choose **Create
+   application**, and at the bottom of the page the link to Pages.
+2. **Import an existing Git repository**, then GitHub. Give Cloudflare access to this repository only.
+3. Fill in:
+
+   | | |
+   |---|---|
+   | Project name | `tasklumen` |
+   | Production branch | `main` |
+   | Framework preset | None |
+   | Build command | `node site/build.mjs && node site/check.mjs` |
+   | Build output directory | `site/dist` |
+
+4. **Save and Deploy**.
+5. In the project, **Settings** > **Build** > **Branch control**: choose **None** for preview branches. Otherwise
+   every branch gets a public address.
+6. Leave Web Analytics off. The page Privacy says that the site has no statistics.
+
+From then on every change on `main` builds the site. The files of a release appear on GitHub after that, so
+**after each release** open **Deployments** and choose **Retry deployment** for the newest one.
+
+### B. From your own PC
+
+```
+node site/build.mjs
+node site/check.mjs --online
+npx wrangler@4.177.0 login
+npx wrangler@4.177.0 pages project create tasklumen --production-branch main
+npx wrangler@4.177.0 pages deploy site/dist --project-name tasklumen --branch main
+```
+
+`login` opens the browser. It and `project create` are needed once. The last command is needed again after each
+release and each change of the site, after the first two.
+
+### Afterwards
+
+- The dashboard shows the address. If it is not `tasklumen.pages.dev` because the name was taken, or if you add a
+  domain of your own, change `SITE` in `config.mjs` and build again.
+- Look at the headers once: `curl.exe -I https://tasklumen.pages.dev/` has to show `content-security-policy`.
+
+## When something changes
+
+- **The files get signed, or the application for it is sent:** `text/signing.*.md`, the `signing` and `firstStart…`
+  texts in `text/en.mjs` and `text/he.mjs`, and the first questions in `text/help.*.md`.
+- **`PRIVACY.md` changes:** the Hebrew page says that the English one counts, until `text/privacy.he.md` is
+  up to date. Its first line holds the SHA-256 of the `PRIVACY.md` that it translates, with LF at the end of lines.
+- **New measurements:** `MEASURED` in `config.mjs`, all together and from one version.
+- **The demo is ready:** `cargo xtask web-demo`, then `DEMO = 'target/web-demo'` in `config.mjs`. A button under
+  the picture of the home page then loads the demo after a click. With way A the server of Cloudflare would have to
+  build the demo as well, so way B is simpler with it.
+- **The app looks different:** new pictures, see below.
+
+## New pictures
+
+The pictures show the invented PC, never a real one. `tools/pictures.rs` draws them without a window. It is a
+test of `crates/ui` that is not kept there:
+
+```
+copy site\tools\pictures.rs crates\ui\tests\site_pictures.rs
+$env:PICTURES = "<an empty folder>"
+cargo test -p tasklumen-ui --test site_pictures --locked -- --ignored --nocapture
+del crates\ui\tests\site_pictures.rs
+python site\tools\pictures.py $env:PICTURES site\images
+```
+
+Then look at every picture, and correct the descriptions `storyAlt`, `lookBackAlt` and `processesAlt` in both
+languages if a number changed. `python site\tools\share_picture.py site\images` draws the picture for shared links.
