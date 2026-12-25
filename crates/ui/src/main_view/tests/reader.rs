@@ -57,6 +57,7 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     let settings = tabs.iter().find(|tab| tab["label"] == "Settings");
     assert_eq!(settings.expect("Settings")["position_in_set"], 9);
     assert_eq!(with_role(&nodes, "Main").len(), 1);
+    assert_eq!(with_role(&nodes, "Navigation").len(), 1);
 
     let sentence = cx.update(|_, cx| sentence_of(view.read(cx)).plain());
     assert!(sentence.contains("memory"), "{sentence}");
@@ -64,6 +65,19 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     assert_eq!(headings.len(), 1, "{headings:?}");
     assert_eq!(headings[0]["level"], 1);
     assert_eq!(headings[0]["label"], sentence.as_str());
+    // The words of the sentence that lead somewhere say where.
+    let leads: Vec<_> = with_role(&nodes, "Link")
+        .into_iter()
+        .filter_map(|link| link["label"].as_str())
+        .filter(|label| label.contains(", show in "))
+        .collect();
+    assert!(leads.contains(&"memory, show in Performance"), "{leads:?}");
+    assert!(
+        leads
+            .iter()
+            .any(|label| label.ends_with(", show in Processes")),
+        "{leads:?}"
+    );
 
     let meters = with_role(&nodes, "Meter");
     assert_eq!(meters.len(), 5, "{meters:?}");
@@ -85,11 +99,13 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     for meter in &meters {
         if let Some(value) = meter["numeric_value"].as_f64() {
             let label = meter["label"].as_str().unwrap();
-            assert!(label.ends_with(&format!(", {value}%")), "{meter}");
+            assert!(label.contains(&format!(", {value}%")), "{meter}");
         }
     }
+    // "Memory, 97%, 15.5 GB of 16.0 GB", as `system.md` 15 writes it.
+    let label = memory["label"].as_str().unwrap();
     assert!(
-        memory["description"].as_str().unwrap().contains(" GB"),
+        label.contains(" GB of ") && label.ends_with(" GB"),
         "{memory}"
     );
 

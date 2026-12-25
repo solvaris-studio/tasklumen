@@ -881,6 +881,7 @@ theme-refused = Этот файл не является темой Tasklumen.
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, названо в предложении
 a11y-row-lit = { $name }, названо в предложении
+a11y-show-in = { $words }, показать в разделе «{ $page }»
 a11y-others = Все остальные вместе, { $value }
 a11y-free = Свободно, { $value }
 a11y-reading = { $resource }, { $value }

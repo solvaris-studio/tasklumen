@@ -8,9 +8,9 @@ use super::{
 use crate::{NextStop, PreviousStop, performance, theme::Palette};
 use gpui_kit::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, ClickEvent, Context, Div, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement as _, PaintQuad, ParentElement as _, Pixels, ScrollHandle,
-    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, TextLayout, Window,
-    canvas, div, point, px, quad, size, transparent_black,
+    InteractiveElement as _, IntoElement as _, PaintQuad, ParentElement as _, Pixels, Role,
+    ScrollHandle, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
+    TextLayout, Window, canvas, div, point, px, quad, size, transparent_black,
 };
 use std::{cell::Cell, ops::Range, rc::Rc};
 use tasklumen_core::model::Page;
@@ -129,12 +129,16 @@ pub(super) fn word(
     focus: &FocusHandle,
     layout: TextLayout,
     range: Range<usize>,
+    heard: String,
     palette: &Palette,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let (has_focus, ink) = (focus.clone(), palette.ink);
     div()
         .id(("word", at))
+        // "Northwind Browser, show in Processes" (`system.md` 15).
+        .role(Role::Link)
+        .aria_label(heard)
         .track_focus(focus)
         .absolute()
         .size_0()

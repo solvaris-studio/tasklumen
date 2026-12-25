@@ -512,7 +512,15 @@ impl Render for MainView {
                     .w_full()
                     .flex_1()
                     .min_h_0()
-                    .child(self.pages(&palette, window, cx))
+                    // The list of pages stands in the landmark of the navigation (`system.md` 15).
+                    .child(
+                        v_flex()
+                            .id("navigation")
+                            .role(Role::Navigation)
+                            .h_full()
+                            .flex_none()
+                            .child(self.pages(&palette, window, cx)),
+                    )
                     .child(
                         div()
                             .id("page")
