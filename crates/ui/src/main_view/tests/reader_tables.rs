@@ -83,7 +83,10 @@ fn followed_node(cx: &mut VisualTestContext) -> (String, Value) {
         .as_str()
         .or(tree["gpui_focus"].as_str())
         .expect("the reader follows something");
-    (id.to_owned(), tree["nodes"][id]["aria"].clone())
+    let node = &tree["nodes"][id];
+    // The names in this tree are new each time; this is the id that Windows gets.
+    let real = node["accesskit_id"].as_str().expect("an id");
+    (real.to_owned(), node["aria"].clone())
 }
 
 fn followed(cx: &mut VisualTestContext) -> Value {
@@ -237,10 +240,15 @@ fn the_reader_stays_on_the_selected_row_when_it_moves(cx: &mut TestAppContext) {
     let (source, view, cx) = reader(Page::Details, Story::MemoryPressure, cx);
     // Every row is drawn, wherever the selected one goes.
     cx.simulate_resize(size(px(1120.), px(12_000.)));
-    for page in [Page::Details, Page::Processes, Page::Users] {
+    for (page, second) in [
+        (Page::Details, 46),
+        (Page::Processes, 52),
+        (Page::Users, 58),
+    ] {
         turn(page, &view, cx);
         // Who is signed in is read only while the page is open.
-        run_until(&source, 46);
+        run_until(&source, second);
+        draw(cx);
         press("down", cx);
         let (node, row) = followed_node(cx);
         assert_eq!(row["role"], "Row", "{page:?}: {row}");
@@ -267,6 +275,7 @@ fn a_table_says_its_name_while_the_selected_row_is_out_of_sight(cx: &mut TestApp
     cx.simulate_resize(size(px(1120.), px(500.)));
     for (page, name) in [(Page::Details, "Details"), (Page::Processes, "Processes")] {
         turn(page, &view, cx);
+        press("down", cx);
         press("end", cx);
         draw(cx);
         assert_eq!(followed(cx)["role"], "Row", "{name}");
