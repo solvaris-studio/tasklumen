@@ -13,6 +13,7 @@ mod app_history;
 mod assets;
 mod assistants;
 mod copy;
+mod crash_reports;
 mod details;
 mod direction;
 mod find;
@@ -40,6 +41,7 @@ pub use admin::{
 };
 pub use assets::Assets;
 pub use assistants::{Assistants, AssistantsControl, NoAssistants};
+pub use crash_reports::{CrashChoice, CrashReports, CrashReportsControl, NoCrashReports, Sending};
 pub use main_view::{Gate, MainView, Page, Started};
 pub use main_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
 pub use main_view::{Widget, WidgetSize, WidgetStarted};

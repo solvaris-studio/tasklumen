@@ -89,13 +89,31 @@ pub(crate) fn at_least(texts: &Texts, words: String) -> String {
 
 /// What a dash says: "Memory cannot be read, Windows does not allow this".
 pub(crate) fn unread(texts: &Texts, name: &str, why: Why) -> String {
-    let title = texts
-        .text(
-            "missing-title",
-            &[("reading", Value::Text(name.to_owned()))],
-        )
-        .unwrap_or_else(|| name.to_owned());
-    both(texts, &title, &crate::performance::why(texts, why))
+    let reason = within(&crate::performance::why(texts, why));
+    match why {
+        Why::NotSupported | Why::NeedsService | Why::AccessDenied => {
+            let reading = Value::Text(name.to_owned());
+            let args = [("reading", reading), ("why", Value::Text(reason))];
+            texts.text("a11y-missing", &args).unwrap_or_default()
+        }
+        // These say by themselves that there is no value: "Temperature, measuring".
+        Why::NotSampledYet | Why::SourceFailed | Why::Paused => both(texts, name, &reason),
+    }
+}
+
+/// Words that begin a line, as they stand within one. Names keep their capital.
+fn within(words: &str) -> String {
+    let mut letters = words.chars();
+    match letters.next() {
+        Some(first)
+            if !["Windows", "Tasklumen"]
+                .iter()
+                .any(|name| words.starts_with(name)) =>
+        {
+            first.to_lowercase().chain(letters).collect()
+        }
+        _ => words.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -163,6 +181,11 @@ mod tests {
         assert_eq!(
             unread(&texts, "Memory", Why::AccessDenied),
             "Memory cannot be read, Windows does not allow this"
+        );
+        // A value that comes in a moment is not one that cannot be read.
+        assert_eq!(
+            unread(&texts, "Memory", Why::NotSampledYet),
+            "Memory, measuring"
         );
     }
 }

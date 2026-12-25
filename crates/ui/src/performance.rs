@@ -4,14 +4,15 @@
 
 use std::collections::VecDeque;
 use tasklumen_core::model::{
-    DiskId, DiskSample, GpuId, GpuKind, Media, NicId, PerfView, Section, Sig, SignalId, Snapshot,
-    Statics, Why,
+    DiskId, DiskSample, GpuId, GpuKind, Media, NicId, PerfView, Ratio, Section, Sig, SignalId,
+    Snapshot, Statics, Why,
 };
-use tasklumen_core::rules::{Arg, Args, Standing, Thresholds};
+use tasklumen_core::rules::{Arg, Args, RuleId, Standing, Thresholds};
 use tasklumen_i18n::{Sentence, Texts, Units, Value};
 
-use crate::now::MISSING;
+use crate::now::{self, MISSING, app_of};
 use crate::processes::Measure;
+use crate::spoken;
 
 /// Columns in the chart of one minute.
 pub(crate) const SECONDS: usize = 60;
@@ -156,6 +157,8 @@ pub(crate) struct Entry {
     /// The tube, from 0 to 1. `None`: no reading, only the frame.
     pub(crate) fill: Option<f32>,
     pub(crate) lit: bool,
+    /// What the screen reader says of it (`system.md` 15): "Memory, 97%, 15.5 GB of 16.0 GB".
+    pub(crate) heard: String,
 }
 
 fn text(texts: &Texts, id: &str) -> String {
@@ -175,6 +178,48 @@ pub(crate) fn why(texts: &Texts, why: Why) -> String {
             Why::Paused => "missing-paused",
         },
     )
+}
+
+/// What the screen reader says of one value (`system.md` 15): "Processor, 62%", or "Temperature
+/// cannot be read, not available on this PC" where the page draws a dash.
+fn heard(texts: &Texts, name: &str, value: Result<&str, Why>) -> String {
+    match value {
+        Ok(value) => spoken::both(texts, name, value),
+        Err(why) => spoken::unread(texts, name, why),
+    }
+}
+
+/// What the screen reader says of one reading over time (`system.md` 15): "Speed in the last minute.
+/// Now 62%, lowest 60%, highest 100%." A time without any reading says so, and is never zero.
+///
+/// `now`: the newest one, as it is drawn. `limit`: the mark, if there is one.
+pub(crate) fn heard_series(
+    texts: &Texts,
+    title: String,
+    values: &[Option<f32>],
+    now: Option<String>,
+    limit: Option<String>,
+    write: impl Fn(f32) -> String,
+) -> String {
+    let known = || values.iter().flatten().copied();
+    let title = ("title", Value::Text(title));
+    let (Some(low), Some(high)) = (known().reduce(f32::min), known().reduce(f32::max)) else {
+        return texts.text("a11y-series-none", &[title]).unwrap_or_default();
+    };
+    let now = now.unwrap_or_else(|| text(texts, "a11y-no-reading"));
+    let mut args = vec![
+        title,
+        ("now", Value::Text(now)),
+        ("low", Value::Text(write(low))),
+        ("high", Value::Text(write(high))),
+    ];
+    let id = if let Some(limit) = limit {
+        args.push(("limit", Value::Text(limit)));
+        "a11y-series-limit"
+    } else {
+        "a11y-series"
+    };
+    texts.text(id, &args).unwrap_or_default()
 }
 
 /// The drive letter of a disk, "C:", or its number if it has none.
@@ -251,47 +296,51 @@ pub(crate) fn entries(snapshot: Option<&Snapshot>, statics: &Statics, texts: &Te
         return Vec::new();
     };
     let units = texts.units();
-    let share = |value: Option<f32>| value.map_or_else(|| MISSING.to_owned(), |v| units.share(v));
-    let mut entries = Vec::new();
-    let mut add = |view: PerfView, reading: String, fill: Option<f32>| {
-        entries.push(Entry {
+    let entry = |view: PerfView, reading: Result<String, Why>, fill: Option<f32>| {
+        let name = name(view, snapshot, statics, texts);
+        Entry {
             view,
-            name: name(view, snapshot, statics, texts),
-            reading,
+            heard: heard(texts, &name, reading.as_deref().map_err(|why| *why)),
+            name,
+            reading: reading.unwrap_or_else(|_| MISSING.to_owned()),
             fill: fill.map(|fill| fill.clamp(0., 1.)),
             lit: false,
-        });
-    };
-    let cpu = snapshot
-        .cpu
-        .get()
-        .and_then(|cpu| cpu.total.value())
-        .map(|total| total.get());
-    add(PerfView::Cpu, share(cpu), cpu);
-    if let Some(mem) = snapshot.mem.get() {
-        let used = mem.total.saturating_sub(mem.available);
-        let fill = (mem.total > 0).then(|| used as f32 / mem.total as f32);
-        let reading = format!("{} / {}", units.bytes(used), units.bytes(mem.total));
-        add(PerfView::Memory, reading, fill);
-    } else {
-        add(PerfView::Memory, MISSING.to_owned(), None);
-    }
-    for disk in snapshot.disks.get().into_iter().flatten() {
-        if !lists(snapshot, disk) {
-            continue;
         }
-        let active = disk.active.value().map(|active| active.get());
-        add(PerfView::Disk(disk.id), share(active), active);
+    };
+    let share = |view: PerfView, value: Sig<Ratio>| {
+        let value = value.map(Ratio::get).into_result();
+        entry(view, value.map(|value| units.share(value)), value.ok())
+    };
+    let mut entries = vec![share(PerfView::Cpu, snapshot.cpu.read(|cpu| cpu.total))];
+    entries.push(match snapshot.mem.data.as_ref().into_result() {
+        Ok(mem) => {
+            let used = mem.total.saturating_sub(mem.available);
+            let fill = (mem.total > 0).then(|| used as f32 / mem.total as f32);
+            let (value, total) = (units.bytes(used), units.bytes(mem.total));
+            let mut memory = entry(PerfView::Memory, Ok(format!("{value} / {total}")), fill);
+            if let Some(fill) = fill {
+                let args = [
+                    ("resource", Value::Text(memory.name.clone())),
+                    ("pct", Value::Text(units.share(fill))),
+                    ("value", Value::Text(value)),
+                    ("total", Value::Text(total)),
+                ];
+                memory.heard = texts.text("a11y-reading-of", &args).unwrap_or_default();
+            }
+            memory
+        }
+        Err(why) => entry(PerfView::Memory, Err(why), None),
+    });
+    for disk in snapshot.disks.get().into_iter().flatten() {
+        if lists(snapshot, disk) {
+            entries.push(share(PerfView::Disk(disk.id), disk.active));
+        }
     }
     for nic in snapshot.nics.get().into_iter().flatten() {
         let (rx, tx) = (
             sig(&nic.rx).map(|rx| rx * 8.),
             sig(&nic.tx).map(|tx| tx * 8.),
         );
-        let reading = match (rx, tx) {
-            (Some(rx), Some(tx)) => format!("↓ {}\n↑ {}", units.bits(rx), units.bits(tx)),
-            _ => MISSING.to_owned(),
-        };
         let fill = nic.link.value().and_then(|link| {
             let part = |value: Option<f32>, of: u64| {
                 value.filter(|_| of > 0).map(|value| value / of as f32)
@@ -299,21 +348,46 @@ pub(crate) fn entries(snapshot: Option<&Snapshot>, statics: &Statics, texts: &Te
             let parts = [part(rx, link.rx), part(tx, link.tx)];
             parts.into_iter().flatten().reduce(f32::max)
         });
-        add(PerfView::Nic(nic.id), reading, fill);
+        let view = PerfView::Nic(nic.id);
+        entries.push(if let (Some(rx), Some(tx)) = (rx, tx) {
+            let (down, up) = (units.bits(rx), units.bits(tx));
+            let mut adapter = entry(view, Ok(format!("↓ {down}\n↑ {up}")), fill);
+            // The arrows in words.
+            let args = [
+                ("name", Value::Text(adapter.name.clone())),
+                ("down", Value::Text(down)),
+                ("up", Value::Text(up)),
+            ];
+            adapter.heard = texts.text("a11y-adapter", &args).unwrap_or_default();
+            adapter
+        } else {
+            let why = nic.rx.why().or(nic.tx.why()).unwrap_or(Why::NotSampledYet);
+            entry(view, Err(why), fill)
+        });
     }
     for gpu in snapshot.gpus.get().into_iter().flatten() {
-        if gpu.kind != GpuKind::Gpu {
-            continue;
+        if gpu.kind == GpuKind::Gpu {
+            entries.push(share(PerfView::Gpu(gpu.id), gpu.load));
         }
-        let load = gpu.load.value().map(|load| load.get());
-        add(PerfView::Gpu(gpu.id), share(load), load);
     }
-    // Only the device that a rule reports carries the light (`system.md` 1.1).
-    if let Some(over) = entries
-        .iter_mut()
-        .find(|entry| standing(snapshot, entry.view) == Some(Standing::Over))
-    {
+    // Only a device that a rule reports carries the light (`system.md` 1.1), and of several the one
+    // that Now is about. One that Now does not name, such as an early finding beside a surer one, has
+    // the light without the words.
+    let is_over = |entry: &Entry| standing(snapshot, entry.view) == Some(Standing::Over);
+    let on_now = now::devices(Some(snapshot)).into_iter().find_map(|view| {
+        let mut entries = entries.iter();
+        entries.position(|entry| entry.view == view && is_over(entry))
+    });
+    if let Some(at) = on_now.or_else(|| entries.iter().position(is_over)) {
+        let over = &mut entries[at];
         over.lit = true;
+        if on_now.is_some() {
+            let args = [
+                ("reading", Value::Text(over.heard.clone())),
+                ("page", Value::Text(text(texts, "nav-now"))),
+            ];
+            over.heard = texts.text("a11y-device-lit", &args).unwrap_or_default();
+        }
     }
     entries
 }
@@ -428,6 +502,8 @@ pub(crate) struct Chart {
     pub(crate) limit: Option<(f32, String)>,
     /// "Lowest 28%, average 42%, highest 76%".
     pub(crate) stat: Option<String>,
+    /// What the screen reader says of all of it (`system.md` 15).
+    pub(crate) heard: String,
 }
 
 fn ruler(scale: Scale, write: impl Fn(f32) -> String) -> Vec<(f32, String)> {
@@ -469,12 +545,22 @@ fn ruler_unit(unit: Unit, top: f32) -> (f32, &'static str) {
     }
 }
 
+/// One series as it was read.
+struct Series {
+    /// Only when two share the chart.
+    name: Option<String>,
+    /// What the screen reader calls it: "The disk in the last minute".
+    title: String,
+    values: Vec<Option<f32>>,
+}
+
 struct Plan<'a> {
     unit: Unit,
     scale: Scale,
-    series: Vec<(Option<String>, Vec<Option<f32>>)>,
+    series: Vec<Series>,
     heading: Option<String>,
     height: f32,
+    /// The value of the line from which a rule counts, with its words.
     limit: Option<(f32, String)>,
     texts: &'a Texts,
 }
@@ -493,8 +579,21 @@ impl Plan<'_> {
         let (divisor, words) = ruler_unit(unit, scale.top);
         let ticks = ruler(scale, |value| numeral(value / divisor, texts.units()));
         let write = |value: f32| unit.write(texts, value);
-        let stat = series.first().and_then(|(_, values)| {
-            let known: Vec<f32> = values.iter().flatten().copied().collect();
+        let limit = limit.filter(|(value, _)| *value <= scale.top);
+        // Both series are said, and then the mark, which belongs to both.
+        let last = series.len().saturating_sub(1);
+        let heard: Vec<String> = series
+            .iter()
+            .enumerate()
+            .map(|(at, one)| {
+                let now = one.values.last().copied().flatten().map(write);
+                let mark = limit.as_ref().filter(|_| at == last);
+                let mark = mark.map(|(value, _)| write(*value));
+                heard_series(texts, one.title.clone(), &one.values, now, mark, write)
+            })
+            .collect();
+        let stat = series.first().and_then(|one| {
+            let known: Vec<f32> = one.values.iter().flatten().copied().collect();
             let low = known.iter().copied().reduce(f32::min)?;
             let high = known.iter().copied().reduce(f32::max)?;
             let mean = known.iter().sum::<f32>() / known.len() as f32;
@@ -509,7 +608,7 @@ impl Plan<'_> {
         });
         let lines = series
             .into_iter()
-            .map(|(name, values)| {
+            .map(|Series { name, values, .. }| {
                 let newest = values.last().copied().flatten();
                 Line {
                     name,
@@ -528,26 +627,26 @@ impl Plan<'_> {
             lines,
             ticks,
             unit: words,
-            limit: limit.filter(|(at, _)| *at <= 1.),
+            limit: limit.map(|(value, words)| (value / scale.top, words)),
             stat,
+            heard: heard.join(" "),
         }
     }
 }
 
-fn highest(series: &[(Option<String>, Vec<Option<f32>>)]) -> f32 {
+fn highest(series: &[Series]) -> f32 {
     series
         .iter()
-        .flat_map(|(_, values)| values.iter().flatten())
+        .flat_map(|one| one.values.iter().flatten())
         .copied()
         .fold(0., f32::max)
 }
 
-/// The line of a rule in a chart: where it stands from 0 to 1, and its words.
+/// The line of a rule in a chart: its value in the unit of the chart, and its words.
 fn limit(
     view: PerfView,
     signal: SignalId,
     snapshot: &Snapshot,
-    scale: Scale,
     texts: &Texts,
 ) -> Option<(f32, String)> {
     let line = Thresholds::default().line(view, signal, snapshot)?;
@@ -567,8 +666,7 @@ fn limit(
         }
         _ => return None,
     };
-    let at = value / scale.top;
-    (at > 0.).then_some((at, words))
+    (value > 0.).then_some((value, words))
 }
 
 /// The charts of the open device, from top to bottom.
@@ -595,17 +693,37 @@ pub(crate) fn charts(
         }
         .chart()
     };
-    let two = |values: [Vec<Option<f32>>; 2], names: [&str; 2]| {
-        let [first, second] = values;
-        vec![
-            (Some(text(texts, names[0])), first),
-            (Some(text(texts, names[1])), second),
-        ]
+    let one = |title: String, values: Vec<Option<f32>>| {
+        let name = None;
+        vec![Series {
+            name,
+            title,
+            values,
+        }]
+    };
+    // "Processor in the last minute", "Received in the last minute".
+    let minute = |id: &str| {
+        let name = ("name", Value::Text(text(texts, id)));
+        texts
+            .text("performance-minute", &[name])
+            .unwrap_or_default()
+    };
+    let two = |values: [Vec<Option<f32>>; 2], names: [&str; 2]| -> Vec<Series> {
+        let both = names.into_iter().zip(values);
+        both.map(|(id, values)| Series {
+            name: Some(text(texts, id)),
+            title: minute(id),
+            values,
+        })
+        .collect()
     };
     match view {
         PerfView::Cpu => {
-            let series = vec![(None, recent.series(|moment| moment.cpu))];
-            let line = limit(view, SignalId::CpuTotal, snapshot, percent, texts);
+            let series = one(
+                minute("resource-processor"),
+                recent.series(|moment| moment.cpu),
+            );
+            let line = limit(view, SignalId::CpuTotal, snapshot, texts);
             vec![plan(Unit::Share, percent, series, None, 240., line)]
         }
         PerfView::Memory => {
@@ -616,8 +734,11 @@ pub(crate) fn charts(
                 top: total,
                 step: total / 4.,
             };
-            let series = vec![(None, recent.series(|moment| moment.used))];
-            let line = limit(view, SignalId::MemAvailable, snapshot, scale, texts);
+            let series = one(
+                minute("resource-memory"),
+                recent.series(|moment| moment.used),
+            );
+            let line = limit(view, SignalId::MemAvailable, snapshot, texts);
             vec![plan(Unit::Bytes, scale, series, None, 112., line)]
         }
         PerfView::Disk(id) => {
@@ -627,8 +748,8 @@ pub(crate) fn charts(
                     disk.1[part]
                 })
             };
-            let active = vec![(None, of(0))];
-            let line = limit(view, SignalId::DiskActive, snapshot, half, texts);
+            let active = one(text(texts, "chart-disk"), of(0));
+            let line = limit(view, SignalId::DiskActive, snapshot, texts);
             let moved = two([of(1), of(2)], ["fact-read", "fact-written"]);
             let scale = Scale::by_value(highest(&moved), MB as f32);
             vec![
@@ -657,7 +778,7 @@ pub(crate) fn charts(
                 Some(link) if high >= link / 2. => Scale::by_value(link / 1.05, 0.),
                 _ => Scale::by_value(high, 1e6),
             };
-            let line = limit(view, SignalId::NicRx, snapshot, scale, texts);
+            let line = limit(view, SignalId::NicRx, snapshot, texts);
             vec![plan(Unit::Bits, scale, series, None, 240., line)]
         }
         PerfView::Gpu(id) => {
@@ -667,8 +788,8 @@ pub(crate) fn charts(
                     gpu.1[part]
                 })
             };
-            let load = vec![(None, of(0))];
-            let line = limit(view, SignalId::GpuLoad, snapshot, half, texts);
+            let load = one(text(texts, "chart-graphics"), of(0));
+            let line = limit(view, SignalId::GpuLoad, snapshot, texts);
             let mut charts = vec![plan(Unit::Share, half, load, None, 120., line)];
             let total = snapshot
                 .gpus
@@ -682,10 +803,10 @@ pub(crate) fn charts(
                     top: total,
                     step: total / 4.,
                 };
-                let used = vec![(None, of(1))];
-                let line = limit(view, SignalId::GpuDedicated, snapshot, scale, texts);
-                let heading = Some(text(texts, "chart-graphics-memory"));
-                charts.push(plan(Unit::Bytes, scale, used, heading, 120., line));
+                let heading = text(texts, "chart-graphics-memory");
+                let used = one(heading.clone(), of(1));
+                let line = limit(view, SignalId::GpuDedicated, snapshot, texts);
+                charts.push(plan(Unit::Bytes, scale, used, Some(heading), 120., line));
             }
             charts
         }
@@ -699,6 +820,8 @@ pub(crate) struct Fact {
     pub(crate) value: String,
     /// Why the value is missing, for its tooltip.
     pub(crate) why: Option<String>,
+    /// What the screen reader says of it (`system.md` 15).
+    pub(crate) heard: String,
 }
 
 fn temperature(value: &Sig<tasklumen_core::model::DeciC>) -> Sig<String> {
@@ -731,14 +854,12 @@ pub(crate) fn facts(
     let units = texts.units();
     let mut facts = Vec::new();
     let mut add = |id: &str, value: Sig<String>| {
-        let (value, why) = match value {
-            Sig::Value(value) => (value, None),
-            Sig::Unavailable(reason) => (MISSING.to_owned(), Some(self::why(texts, reason))),
-        };
+        let (name, value) = (text(texts, id), value.into_result());
         facts.push(Fact {
-            name: text(texts, id),
-            value,
-            why,
+            heard: heard(texts, &name, value.as_deref().map_err(|why| *why)),
+            name,
+            why: value.as_ref().err().map(|reason| why(texts, *reason)),
+            value: value.unwrap_or_else(|_| MISSING.to_owned()),
         });
     };
     fn missing<T>(reason: Why) -> Sig<T> {
@@ -956,6 +1077,22 @@ pub(crate) struct Busy {
     pub(crate) value: String,
     /// From 0 to 1, compared with the first one.
     pub(crate) share: f32,
+    /// What the screen reader says of it (`system.md` 15).
+    pub(crate) heard: String,
+}
+
+/// What the screen reader says of an app, or of a part of the memory: "Northwind Browser, 4.1 GB".
+fn heard_app(texts: &Texts, name: &str, value: &str, lit: bool) -> String {
+    let id = if lit {
+        "a11y-column-lit"
+    } else {
+        "a11y-column"
+    };
+    let args = [
+        ("app", Value::Text(name.to_owned())),
+        ("value", Value::Text(value.to_owned())),
+    ];
+    texts.text(id, &args).unwrap_or_default()
 }
 
 /// The busiest apps now (`system.md` 11.3). `Err`: why none can be shown.
@@ -988,10 +1125,16 @@ pub(crate) fn busiest(
     Ok(found
         .into_iter()
         .take(count)
-        .map(|(value, group)| Busy {
-            name: texts.title(&group.title),
-            value: measure.text(value, texts.units()),
-            share: if top > 0. { value / top } else { 0. },
+        .map(|(value, group)| {
+            let share = if top > 0. { value / top } else { 0. };
+            let name = texts.title(&group.title);
+            let value = measure.text(value, texts.units());
+            Busy {
+                heard: heard_app(texts, &name, &value, false),
+                name,
+                value,
+                share,
+            }
         })
         .collect())
 }
@@ -1004,6 +1147,8 @@ pub(crate) struct Cores {
     pub(crate) threads: usize,
     /// For each logical processor: the load now and the highest of the last minute.
     pub(crate) loads: Vec<(f32, f32)>,
+    /// What the screen reader says of each core (`system.md` 15).
+    pub(crate) heard: Vec<String>,
 }
 
 pub(crate) fn cores(
@@ -1037,10 +1182,31 @@ pub(crate) fn cores(
     let heading = texts
         .text(id, &[("cores", Value::Number(count as f64))])
         .unwrap_or_default();
+    let share = |load: f32| Value::Text(texts.units().share(load));
+    let heard = loads
+        .chunks(threads)
+        .enumerate()
+        .map(|(at, loads)| {
+            // As it is drawn under the columns: from 0 on.
+            let mut args = vec![("core", Value::Text(at.to_string()))];
+            let names = [("now", "high"), ("other", "other-high")];
+            for ((now, high), load) in names.into_iter().zip(loads) {
+                args.extend([(now, share(load.0)), (high, share(load.1))]);
+            }
+            let id = match (loads.len(), count == logical) {
+                (2, _) => "a11y-core-two",
+                (_, true) => "a11y-core",
+                // Some cores have two threads and some have one: which is which is not known.
+                (_, false) => "a11y-thread",
+            };
+            texts.text(id, &args).unwrap_or_default()
+        })
+        .collect();
     Some(Cores {
         heading,
         threads,
         loads,
+        heard,
     })
 }
 
@@ -1153,6 +1319,9 @@ pub(crate) struct Map {
     pub(crate) free: (f32, String),
     /// Ticks of the scale: where, and the numeral of every fourth.
     pub(crate) ticks: Vec<(f32, Option<String>)>,
+    /// What the screen reader says (`system.md` 15): each group and then its parts, at the end what
+    /// is free. Also the parts whose tile is too small for words.
+    pub(crate) heard: Vec<String>,
 }
 
 /// The smallest tile that keeps its own place; smaller ones join "12 more".
@@ -1173,14 +1342,15 @@ pub(crate) fn map(
     }
     let units = texts.units();
     let per_byte = width / installed;
-    let lit_app = snapshot.verdict.as_ref().and_then(|verdict| {
-        verdict.proof.as_ref().and_then(|proof| {
-            proof.args.iter().find_map(|(_, arg)| match arg {
-                Arg::App { title, .. } => Some(title.clone()),
-                _ => None,
-            })
-        })
-    });
+    // The app of the sentence, if the sentence is about the memory. Low memory can also stand below a
+    // sentence about something else, and that names another app.
+    let headline = snapshot
+        .verdict
+        .as_ref()
+        .and_then(|it| it.headline.as_ref());
+    let lit_app = headline
+        .filter(|found| matches!(found.rule, RuleId::R01 | RuleId::R07))
+        .and_then(|found| app_of(&found.args));
     let used = mem.total.saturating_sub(mem.available) as f32;
     let sections = [
         (Section::App, "processes-group-apps"),
@@ -1195,7 +1365,7 @@ pub(crate) fn map(
             .iter()
             .filter(|group| group.section == section)
             .map(|group| {
-                let lit = lit_app.as_ref() == Some(&group.title);
+                let lit = lit_app == Some(group.id);
                 (group.sum.ws_private as f32, texts.title(&group.title), lit)
             })
             .filter(|(bytes, _, _)| *bytes > 0.)
@@ -1260,6 +1430,19 @@ pub(crate) fn map(
         });
         x += w;
     }
+    let mut heard = Vec::new();
+    for group in groups.iter().filter(|group| !group.tiles.is_empty()) {
+        let args = [
+            ("app", Value::Text(group.name.clone())),
+            ("value", Value::Text(group.value.clone())),
+            ("total", Value::Text(units.bytes(mem.total))),
+        ];
+        heard.extend(texts.text("a11y-tile", &args));
+        let tiles = group.tiles.iter();
+        heard.extend(tiles.map(|tile| heard_app(texts, &tile.name, &tile.value, tile.lit)));
+    }
+    let free = [("value", Value::Text(units.bytes(mem.available)))];
+    heard.extend(texts.text("a11y-free", &free));
     let gb = GB as f32;
     let every = match installed / gb {
         size if size >= 128. => 8.,
@@ -1279,6 +1462,7 @@ pub(crate) fn map(
         groups,
         free: (x, text(texts, "performance-map-free")),
         ticks,
+        heard,
     })
 }
 

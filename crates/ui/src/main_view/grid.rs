@@ -171,6 +171,7 @@ impl Reads for Stateful<Div> {
     }
 
     fn a11y_title(self, words: String) -> Self {
+        // The first level: AccessKit counts from 0 and adds the 1 for Windows.
         self.role(Role::Heading).aria_level(0).aria_label(words)
     }
 

@@ -1,0 +1,874 @@
+/* The look of the app (`system.md` 1 to 5 and 17): quiet grounds, one voice, and one light on a page.
+   The colours have the names and the values of the app. Everything is written from the start to the
+   end of a line, so Hebrew mirrors by itself. */
+
+:root {
+  color-scheme: light dark;
+  --accent: #005fb8;
+  --on-accent: #ffffff;
+  --mica: #e8ecea;
+  --layer: #fafbfa;
+  --well: #eef1ef;
+  --ink: #18211c;
+  --ink-2: #434f48;
+  --rule: #d9dfdb;
+  --rule-strong: #a3aea8;
+  --control-edge: #7a867f;
+  --lit: #ffc247;
+  --lit-edge: #1e2420;
+
+  --voice: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --voice-large: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --measure: Bahnschrift, 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
+
+  --size: clamp(2.125rem, 1.2rem + 3.7vw, 3.5rem);
+  --margin: 48px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #60cdff;
+    --on-accent: #0e1210;
+    --mica: #1c2220;
+    --layer: #262c29;
+    --well: #1d2320;
+    --ink: #eff3f1;
+    --ink-2: #bcc6c0;
+    --rule: #39413d;
+    --rule-strong: #66726b;
+    --control-edge: #7f8b84;
+    --lit-edge: #a17a24;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --margin: 20px;
+  }
+}
+
+:lang(he) {
+  --voice: 'Segoe UI', system-ui, sans-serif;
+  --voice-large: 'Segoe UI', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  scroll-padding-top: 24px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--layer);
+  color: var(--ink);
+  font: 400 1rem/1.6 var(--voice);
+  overflow-wrap: break-word;
+}
+
+main {
+  flex: 1;
+}
+
+.inner,
+main {
+  width: 100%;
+  max-width: calc(1120px + 2 * var(--margin));
+  margin-inline: auto;
+  padding-inline: var(--margin);
+}
+
+/* Words */
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+h1 {
+  font: 350 var(--size) / 1.18 var(--voice-large);
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font: 350 2rem/1.25 var(--voice-large);
+}
+
+h3 {
+  font: 600 1.125rem/1.4 var(--voice);
+}
+
+:lang(he) h1 {
+  letter-spacing: 0;
+}
+
+p,
+ul,
+dl,
+pre,
+table {
+  margin: 0;
+}
+
+p,
+li,
+dd {
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+ul {
+  padding-inline-start: 20px;
+}
+
+li + li {
+  margin-top: 8px;
+}
+
+li::marker {
+  color: var(--control-edge);
+}
+
+strong {
+  font-weight: 600;
+}
+
+em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+code {
+  font: 0.9em/1.5 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  unicode-bidi: isolate;
+}
+
+pre {
+  max-width: 100%;
+  padding: 12px 16px;
+  background: var(--well);
+  border-radius: 4px;
+  overflow-x: auto;
+  text-align: left;
+}
+
+a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: var(--control-edge);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  transition: color 80ms;
+}
+
+a:hover {
+  color: var(--accent);
+  text-decoration-color: currentcolor;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.lead {
+  margin-top: 20px;
+  max-width: 62ch;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+
+.quiet {
+  color: var(--ink-2);
+}
+
+/* The bar at the top and the foot stand on the ground of the window, the page on its layer. */
+
+.bar,
+footer {
+  background: var(--mica);
+}
+
+.bar {
+  border-bottom: 1px solid var(--rule);
+}
+
+.bar .inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 32px;
+  min-height: 56px;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 12px;
+  font: 400 1.125rem/1.5 var(--measure);
+  text-decoration: none;
+}
+
+.name img {
+  display: block;
+}
+
+nav {
+  flex: 1;
+}
+
+nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+nav li + li {
+  margin: 0;
+}
+
+nav .language {
+  margin-inline-start: auto;
+}
+
+nav a {
+  display: block;
+  padding: 16px 12px 13px;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+nav a[aria-current] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  nav {
+    flex-basis: 100%;
+  }
+
+  nav ul {
+    justify-content: space-between;
+    gap: 0 8px;
+    font-size: 0.9375rem;
+  }
+
+  nav a {
+    padding: 8px 0 9px;
+  }
+
+  nav .language {
+    margin: 0;
+  }
+
+  .name {
+    padding-bottom: 4px;
+  }
+}
+
+.skip {
+  position: absolute;
+  inset-inline-start: var(--margin);
+  top: -100px;
+  z-index: 1;
+  padding: 12px 16px;
+  background: var(--layer);
+}
+
+.skip:focus {
+  top: 8px;
+}
+
+footer {
+  margin-top: 96px;
+  padding-block: 40px 56px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+footer p {
+  margin-top: 16px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  padding: 0;
+  list-style: none;
+}
+
+.row li + li {
+  margin: 0;
+}
+
+/* One sentence with one light. The line under its subject runs into the margin, turns the corner
+   and stands there as a column on the ground line of the head. */
+
+.opening,
+.finding {
+  padding-top: 72px;
+}
+
+.finding {
+  --face: 6px;
+  --edge: 2px;
+  --hang: 28px;
+  margin-inline-start: calc(-1 * var(--hang));
+  margin-bottom: 40px;
+  padding-inline-start: var(--hang);
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.finding h1 span {
+  display: block;
+}
+
+.lit {
+  position: relative;
+  display: inline-block;
+}
+
+/* The line under the words, from their end to the margin. It clears the tails of the letters. */
+.lit::before {
+  content: '';
+  position: absolute;
+  inset-inline: calc(-1 * var(--hang)) 0;
+  bottom: -0.18em;
+  height: var(--face);
+  background: var(--lit);
+}
+
+.finding .lead {
+  position: relative;
+  margin-top: calc(0.18 * var(--size) + 20px);
+}
+
+/* The column, from the line down to the ground, and its edge, which begins under the line. */
+.finding .lead::before,
+.finding .lead::after {
+  content: '';
+  position: absolute;
+  bottom: -32px;
+}
+
+.finding .lead::before {
+  inset-inline-start: calc(-1 * var(--hang));
+  top: calc(-20px - var(--face));
+  width: calc(var(--face) + 2px);
+  background: var(--lit);
+}
+
+.finding .lead::after {
+  inset-inline-start: calc(-1 * var(--hang) + var(--face) + 2px);
+  top: -20px;
+  width: var(--edge);
+  background: var(--lit-edge);
+}
+
+@media (max-width: 640px) {
+  .opening,
+  .finding {
+    padding-top: 40px;
+  }
+
+  .finding {
+    --face: 4px;
+    --hang: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lit::before {
+    animation: line 160ms cubic-bezier(0.4, 0, 1, 1) 120ms backwards;
+  }
+
+  .finding .lead::before,
+  .finding .lead::after {
+    animation: column 160ms cubic-bezier(0, 0, 0, 1) 280ms backwards;
+  }
+}
+
+@keyframes line {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+[dir='rtl'] .lit::before {
+  animation-name: line-rtl;
+}
+
+@keyframes line-rtl {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes column {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* Buttons */
+
+.button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 16px;
+  border: 1px solid var(--control-edge);
+  border-radius: 4px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button:hover {
+  background: var(--well);
+  color: inherit;
+}
+
+.button.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.main:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+}
+
+.size {
+  font: 400 0.9375rem/1 var(--measure);
+}
+
+.get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  max-width: none;
+  margin-top: 28px;
+}
+
+/* Pictures of the app are windows, so they have the corner and the edge of one, and no shadow. */
+
+.window {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+}
+
+/* The choice between the four pictures: the row of times of the page Look back. */
+
+.stories {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin: 56px 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.stories legend {
+  float: inline-start;
+  padding: 0;
+  margin-inline-end: 20px;
+  line-height: 40px;
+}
+
+.stories input {
+  position: absolute;
+  opacity: 0;
+}
+
+.stories label {
+  padding: 7px 16px 4px;
+  border-block: 1px solid var(--control-edge);
+  border-inline-end: 1px solid var(--rule);
+  box-shadow: inset 0 0 0 transparent;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Keeps the width while the words are bold. */
+.stories label::after {
+  content: attr(data-words) / '';
+  display: block;
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+}
+
+.stories input:first-of-type + label {
+  border-inline-start: 1px solid var(--control-edge);
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
+}
+
+.stories label:last-of-type {
+  border-inline-end-color: var(--control-edge);
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+
+.stories label:hover {
+  background: var(--well);
+}
+
+.stories input:checked + label {
+  background: var(--well);
+  box-shadow: inset 0 -3px 0 var(--accent);
+  font-weight: 600;
+}
+
+.stories input:focus-visible + label {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.shots {
+  flex-basis: 100%;
+  margin-top: 16px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.demo > * + p {
+  margin-top: 12px;
+}
+
+.shot {
+  display: none;
+}
+
+.stories input:nth-of-type(1):checked ~ .shots .shot:nth-child(1),
+.stories input:nth-of-type(2):checked ~ .shots .shot:nth-child(2),
+.stories input:nth-of-type(3):checked ~ .shots .shot:nth-child(3),
+.stories input:nth-of-type(4):checked ~ .shots .shot:nth-child(4) {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .stories label {
+    flex: 1 1 auto;
+    padding-inline: 8px;
+  }
+
+  .stories legend {
+    float: none;
+  }
+}
+
+/* The parts of the home page */
+
+section {
+  margin-top: 96px;
+}
+
+section > h2 + * {
+  margin-top: 24px;
+}
+
+section > * + :is(p, details) {
+  margin-top: 20px;
+}
+
+section > p + :is(.notice, table) {
+  margin-top: 28px;
+}
+
+h3 + p,
+h3 + ul {
+  margin-top: 8px;
+}
+
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 20px 40px;
+  align-items: start;
+}
+
+.beside + .beside {
+  margin-top: 56px;
+}
+
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px 40px;
+  margin-top: 56px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 24px 40px;
+}
+
+.split > * {
+  margin-top: 0;
+}
+
+.split .row {
+  margin-top: 20px;
+}
+
+@media (max-width: 860px) {
+  .beside,
+  .three,
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  section {
+    margin-top: 72px;
+  }
+}
+
+/* What to know before the download */
+
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 16px 40px;
+  padding: 20px 24px 24px;
+  background: var(--well);
+  border-radius: 8px;
+}
+
+.notice * + p {
+  margin-top: 12px;
+}
+
+@media (max-width: 860px) {
+  .notice {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px 20px 20px;
+  }
+}
+
+.files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 32px 40px;
+  margin-top: 32px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: none;
+  margin-top: 16px;
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+details:not(.version) > summary {
+  text-decoration: underline;
+  text-decoration-color: var(--control-edge);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+details > :not(summary) {
+  margin-top: 12px;
+}
+
+dd {
+  margin: 0 0 12px;
+  max-width: none;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* Values have the letters of a gauge, as in the app. */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 12px 24px 12px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: start;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+
+[dir='rtl'] :is(th, td) {
+  padding: 12px 0 12px 24px;
+}
+
+thead th {
+  padding-top: 0;
+  border-bottom-color: var(--rule-strong);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.value {
+  font: 600 1.25rem/1.4 var(--measure);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+td:last-child {
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  th,
+  td,
+  [dir='rtl'] :is(th, td) {
+    padding-inline: 0 12px;
+  }
+
+  .value {
+    font-size: 1.0625rem;
+    white-space: normal;
+  }
+}
+
+/* Longer texts */
+
+.prose h2 {
+  margin-top: 56px;
+}
+
+.prose h2:first-child {
+  margin-top: 0;
+}
+
+.prose h3 {
+  margin-top: 28px;
+}
+
+.prose > * + :is(p, ul, pre) {
+  margin-top: 14px;
+}
+
+.prose > h3 + p {
+  margin-top: 6px;
+}
+
+ul.prose {
+  margin-top: 24px;
+}
+
+.version {
+  border-bottom: 1px solid var(--rule);
+}
+
+.version > summary {
+  width: auto;
+  padding-block: 14px;
+}
+
+.version h2 {
+  display: inline;
+  margin-inline-end: 12px;
+  font: 600 1.125rem/1.5 var(--voice);
+}
+
+.version > :last-child {
+  padding-bottom: 32px;
+}
+
+.version > :not(summary) {
+  margin-top: 4px;
+}
+
+/* A contrast theme of Windows: its own colours. The light is solid, everything else has edges. */
+
+@media (forced-colors: active) {
+  .lit::before,
+  .finding .lead::before,
+  .finding .lead::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  nav a[aria-current] {
+    border-bottom-color: Highlight;
+  }
+
+  nav a {
+    border-bottom-color: Canvas;
+  }
+
+  .stories input:checked + label {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+
+  .notice {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+@media print {
+  nav,
+  footer,
+  .stories legend,
+  .stories label {
+    display: none;
+  }
+}
