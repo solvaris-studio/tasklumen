@@ -23,7 +23,7 @@ use crate::model::{
     Sig, Ticks, Timed, Why,
     raw::{RawProc, RawProcs, RawTick, Reading},
 };
-use running::Changes;
+use running::{Changes, Work};
 use shares::Used;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use traffic::Traffic;
@@ -36,6 +36,9 @@ pub(super) struct Processes {
     running: Running,
     /// What the next list is compared with. `None` at the start and after sleep.
     before: Option<Sweep>,
+    /// The list with which the shares of the processors were worked out last. It can be older than
+    /// the one before.
+    shared: Option<Sweep>,
     /// The highest number that Windows has given to a process so far.
     last_number: Option<u64>,
     processors: Sig<usize>,
@@ -64,7 +67,6 @@ struct Sweep {
 #[derive(Clone, Copy, Debug)]
 struct Counters {
     time: u64,
-    cycles: u64,
     ws: u64,
     faults: u32,
     hard_faults: u32,
@@ -107,6 +109,7 @@ impl Processes {
         Self {
             running: Running::default(),
             before: None,
+            shared: None,
             last_number: None,
             processors: Sig::Unavailable(NOT_YET),
             identities: HashMap::new(),
@@ -122,6 +125,7 @@ impl Processes {
 
     pub(super) fn slept(&mut self) {
         self.before = None;
+        self.shared = None;
         self.traffic.slept();
         self.engines.slept();
     }
@@ -229,7 +233,6 @@ impl Processes {
             .map(|since| now.at.since(since));
 
         let mut rows = Vec::with_capacity(procs.len());
-        let mut used = Vec::with_capacity(procs.len());
         let mut first = Vec::with_capacity(procs.len());
         for proc in &procs {
             let Some(kept) = self.running.get_mut(proc.id) else {
@@ -246,10 +249,6 @@ impl Processes {
                     was_listed: listed.is_some(),
                 })
             });
-            used.push(past.map(|past| Used {
-                time: counters.time.checked_sub(past.counters.time),
-                cycles: counters.cycles.checked_sub(past.counters.cycles),
-            }));
             first.push(kept.first);
             let name = kept.name.clone();
             let parent = kept.parent;
@@ -258,14 +257,7 @@ impl Processes {
             rows.push(row(proc, name, parent, counters, past, thread));
         }
 
-        let busy = now.cpu.and_then(|now| {
-            let before = Sig::from_option(before, NOT_YET).and_then(|before| before.cpu);
-            before.and_then(|before| now.busy_since(&before))
-        });
-        let shares = shares::shares(&used, wall, self.processors, busy);
-        for (row, share) in rows.iter_mut().zip(shares) {
-            row.cpu = share;
-        }
+        self.share_out(&mut rows, now);
         self.totals.keep(now.at, Ok(Totals::of(&rows)));
         if self.last_start.value().is_none() {
             self.last_start = last_start(&rows, now);
@@ -287,6 +279,52 @@ impl Processes {
                 gpu: None,
             },
         }
+    }
+
+    /// Gives every row its share of the processors.
+    ///
+    /// While the PC is very busy, a list can come late and the next one right after it. Nothing can
+    /// be said about so short a time. Then the last shares stay, for less than a second, and the
+    /// next list is compared with the one that they are from. So no work is lost.
+    fn share_out(&mut self, rows: &mut [ProcRow], now: Sweep) {
+        let before = self.shared;
+        let wall = before.map_or(Duration::ZERO, |before| now.at.since(before.at));
+        let busy = now.cpu.and_then(|now| {
+            let before = Sig::from_option(before, NOT_YET).and_then(|before| before.cpu);
+            before.and_then(|before| now.busy_since(&before))
+        });
+        if before.is_some() && !shares::is_enough(wall, busy) {
+            for row in rows {
+                let last = Sig::from_option(self.running.work(row.id), NOT_YET);
+                row.cpu = last.and_then(|last| last.share);
+            }
+            return;
+        }
+        let used = rows.iter().map(|row| {
+            let before = before?;
+            // What began after that list had used nothing then.
+            let is_young = row.id.start > before.filetime;
+            let last = self.running.work(row.id);
+            let last = last.map(|last| (last.time.0, last.cycles));
+            let (time, cycles) = last.or(is_young.then_some((0, 0)))?;
+            Some(Used {
+                time: row.cpu_time.0.checked_sub(time),
+                cycles: row.cycles.checked_sub(cycles),
+            })
+        });
+        let used: Vec<_> = used.collect();
+        let shares = shares::shares(&used, wall, self.processors, busy);
+        for (row, share) in rows.iter_mut().zip(shares) {
+            row.cpu = share;
+            if let Some(kept) = self.running.get_mut(row.id) {
+                kept.work = Some(Work {
+                    time: row.cpu_time,
+                    cycles: row.cycles,
+                    share,
+                });
+            }
+        }
+        self.shared = Some(now);
     }
 
     /// Processes that started and ended since the list before. `new` are those that are still
@@ -372,7 +410,6 @@ impl Processes {
 impl Counters {
     const START: Self = Self {
         time: 0,
-        cycles: 0,
         ws: 0,
         faults: 0,
         hard_faults: 0,
@@ -383,7 +420,6 @@ impl Counters {
     fn of(proc: &RawProc) -> Self {
         Self {
             time: proc.user.0.saturating_add(proc.kernel.0),
-            cycles: proc.cycles,
             ws: proc.ws,
             faults: proc.faults,
             hard_faults: proc.hard_faults,

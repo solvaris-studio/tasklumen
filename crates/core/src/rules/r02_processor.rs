@@ -325,7 +325,7 @@ fn fitting(now: &Now<'_>, sweep: &Sweep) -> Option<f64> {
 }
 
 /// How many apps together make most of the load. `None`: nobody knows, or it is only one that
-/// cannot be named.
+/// cannot be named, or even all of them together do not make that much.
 fn crowd(now: &Now<'_>) -> Option<usize> {
     let sweep = now.fresh_apps()?;
     fitting(now, sweep)?;
@@ -339,5 +339,5 @@ fn crowd(now: &Now<'_>) -> Option<usize> {
         sum += load;
         apps += 1;
     }
-    (apps >= 2).then_some(apps)
+    (apps >= 2 && sum >= enough).then_some(apps)
 }

@@ -58,6 +58,8 @@ pub(super) struct Span {
     weak: Option<u64>,
     /// For this many milliseconds they have met all limits at which it ends.
     easing: Option<u64>,
+    /// The app that it is about has closed.
+    closed: bool,
 }
 
 /// What tells a cause from its symptoms. Shares are from 0 to 1.
@@ -110,6 +112,7 @@ impl Span {
             begins: holding.iter().all(|condition| condition.begins(clock)),
             weak: weak.flatten(),
             easing: easing.flatten(),
+            closed: false,
         })
     }
 
@@ -131,6 +134,7 @@ impl Span {
             begins: false,
             weak: None,
             easing: None,
+            closed: false,
         }
     }
 
@@ -149,13 +153,13 @@ impl Span {
 
     /// What it says is getting better, so the sentence stays as it is.
     pub(super) fn eases(&self) -> bool {
-        self.easing.is_some()
+        self.closed || self.easing.is_some()
     }
 
     /// It still counts, but what it says was true a moment ago and is not any more.
     pub(super) fn is_over(&self, limits: &States) -> bool {
         let time = seconds(limits.ended_s);
-        self.easing.is_some_and(|easing| easing >= time)
+        self.closed || self.easing.is_some_and(|easing| easing >= time)
     }
 
     /// A reading for the sentence: the mean of the last seconds. When it begins to count, the mean
@@ -273,10 +277,16 @@ impl Candidate {
 /// Then the numbers are those of the moment again, and the reason says that it is better than
 /// before. So no number stands on the wrong side of a limit.
 ///
+/// When the app that it is about closes, the sentence was true a moment ago. For some seconds the
+/// means still have what that app did, and they would blame the others for it. So nothing new is
+/// said until they are over.
+///
 /// How bad it is always comes from the newest readings, so another finding is not held up.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Steady {
     kept: Option<Candidate>,
+    /// Since when the app that it is about does not run any more.
+    closed: Option<Mono>,
     /// It is between the two limits, and has been for a moment.
     is_better: bool,
     /// Since when it has been past the first one.
@@ -289,12 +299,23 @@ impl Steady {
             *self = Self::default();
             return None;
         };
-        let span = live.span;
+        let mut span = live.span;
+        let (clock, moment) = (now.clock, seconds(now.limits.rank.moment_s));
+        if self.kept.as_ref().is_some_and(|kept| has_closed(now, kept)) {
+            let closed = *self.closed.get_or_insert(clock.now);
+            if span.eases() || clock.since(closed) < moment {
+                span.closed = true;
+            } else {
+                // It goes on without that app.
+                *self = Self::default();
+            }
+        } else {
+            self.closed = None;
+        }
         if self.kept.is_none() && span.eases() && !span.begins() {
             // Nothing was said about it while it was true. Now it is too late.
             return None;
         }
-        let (clock, moment) = (now.clock, seconds(now.limits.rank.moment_s));
         if let Some(time) = span.weak {
             self.strong = None;
             self.is_better |= time >= moment;
@@ -314,6 +335,10 @@ impl Steady {
             self.kept = Some(live.clone());
             return Some(live);
         };
+        if span.closed && kept.span.early {
+            // Nobody was sure yet, and now nobody can be.
+            return None;
+        }
         let basis = if span.early == kept.span.early {
             kept.span.basis
         } else {
@@ -328,6 +353,13 @@ impl Steady {
         };
         Some(kept.clone())
     }
+}
+
+/// The app that it is about does not run any more. Without a list of apps nobody can say that.
+fn has_closed(now: &Now<'_>, kept: &Candidate) -> bool {
+    let app = kept.subject.map(|subject| subject.group());
+    let apps = app.zip(now.frame.apps.get());
+    apps.is_some_and(|(app, apps)| apps.group(app).is_none())
 }
 
 /// Not what Windows only reports, and not what somebody does who will be ready after a while.

@@ -161,8 +161,12 @@ impl Said {
             return;
         };
         block.note = Some(text);
+        // Once the finding has ended, the link is the button already.
+        let asks =
+            |button: &Button| matches!(button.action, ActionId::AskToClose | ActionId::AskToReopen);
         if let Self::Asked { app, ids, .. } = self
-            && !is_open(snapshot, *app, ids)
+            && !is_open(snapshot, Some(*app), ids)
+            && block.button.as_ref().is_some_and(asks)
         {
             block.button = block.second.take().map(|link| Button {
                 outlined: true,
@@ -180,7 +184,7 @@ impl Said {
                 name,
                 ids,
             } if app == Some(*asked) => {
-                let id = if is_open(snapshot, *asked, ids) {
+                let id = if is_open(snapshot, app, ids) {
                     "now-asked"
                 } else {
                     "now-closed"
@@ -229,9 +233,9 @@ pub(crate) fn ask_to_close(
 
 /// Whether one of these processes still runs, or the app has started itself again with others.
 /// Without a reading nobody can say that they ended.
-fn is_open(snapshot: Option<&Snapshot>, app: GroupId, ids: &[ProcId]) -> bool {
+pub(crate) fn is_open(snapshot: Option<&Snapshot>, app: Option<GroupId>, ids: &[ProcId]) -> bool {
     let apps = snapshot.and_then(|now| now.apps.data.value());
-    let app = apps.and_then(|apps| apps.group(app));
+    let app = apps.and_then(|apps| apps.group(app?));
     if app.is_some_and(|app| app.members.iter().any(|id| !ids.contains(id))) {
         return true;
     }

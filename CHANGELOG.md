@@ -36,6 +36,13 @@ All notable changes are listed here. The format follows
 
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- While the PC is very busy, the picture on Now and the column Processor of Processes no longer go empty for a
+  moment when two readings come close together, and the sentence no longer says for that reason that it
+  cannot see which app is using the most.
+- When the app that the sentence on Now names has closed, the sentence says at once that this was a moment ago.
+  For some seconds it said that all the other apps share the work. The button under it also stays when the
+  app was asked to close from there.
+- On Processes, the line "Asked. … may be waiting for your answer." says that the app has closed once it has.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

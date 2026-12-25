@@ -32,6 +32,8 @@ pub(super) struct Pc {
     pub mode: PowerMode,
     pub power: PowerSource,
     pub apps: Vec<App>,
+    /// How many have closed. Their numbers are not used again.
+    closed: u32,
     /// The service, and the app in whose process it runs.
     pub services: Vec<(&'static str, &'static str)>,
     pub hung: Vec<Hung>,
@@ -164,6 +166,7 @@ pub(super) struct Hung {
 #[derive(Clone, Debug)]
 pub(super) struct App {
     pub name: &'static str,
+    group: GroupId,
     pub title: Title,
     pub kind: AppKind,
     pub key: AppKey,
@@ -267,6 +270,7 @@ impl Pc {
                 battery: Some(tasklumen_core::model::Sig::Value(ratio(0.8))),
             },
             apps: Vec::new(),
+            closed: 0,
             services: vec![
                 ("DcomLaunch", "DCOM"),
                 ("wuauserv", "Windows Update"),
@@ -382,8 +386,10 @@ impl Pc {
         let place = self.apps.iter().position(|app| app.name == name);
         let place = place.unwrap_or_else(|| {
             let first = self.new_proc();
+            let group = GroupId(self.apps.len() as u32 + self.closed + 1);
             self.apps.push(App {
                 name,
+                group,
                 title,
                 kind,
                 key,
@@ -450,8 +456,15 @@ impl Pc {
     }
 
     pub(super) fn group(&self, name: &str) -> GroupId {
+        let app = self.apps.iter().find(|app| app.name == name);
+        app.map_or(GroupId(u32::MAX), |app| app.group)
+    }
+
+    /// All its processes end.
+    pub(super) fn closes(&mut self, name: &str) {
         let place = self.apps.iter().position(|app| app.name == name);
-        GroupId(place.map_or(u32::MAX, |place| place as u32 + 1))
+        self.apps.remove(place.unwrap());
+        self.closed += 1;
     }
 
     /// Its window does not answer. Somebody sees it in the next reading of the windows.

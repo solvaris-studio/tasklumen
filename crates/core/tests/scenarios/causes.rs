@@ -115,6 +115,17 @@ fn many_small_apps_take_the_processor_together() {
 }
 
 #[test]
+fn a_load_that_no_app_makes_is_not_shared_by_all_of_them() {
+    let mut pc = Pc::laptop();
+    pc.cpu = Some(0.9);
+    let story = Story::of("90%, and the apps together make 5%", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 cpu-busy early, 15 cpu-busy"
+    );
+}
+
+#[test]
 fn a_device_can_keep_the_processor_busy() {
     let mut pc = Pc::laptop();
     pc.interrupts = (0.3, 0.6);
