@@ -216,6 +216,7 @@ performance-cores-fast = 高性能コア { $cores } 個
 performance-cores-efficient = 高効率コア { $cores } 個
 performance-cores-note = 列の上の線は、直近 1 分間の最大負荷です。
 performance-nothing = この期間の測定値はありません
+performance-minute = 直近 1 分間の{ $name }
 performance-network-service = どのアプリがネットワークを使っているかは、Tasklumen サービスでしか表示できません。
 performance-wifi = Wi-Fi の名前と信号を表示
 performance-map = メモリの内容
@@ -735,11 +736,22 @@ a11y-reading-of = { $resource }、{ $pct }、{ $value } / { $total }
 a11y-reading-over = { $resource }、{ $value }、{ $limit } の線より上
 a11y-series = { $title }。現在 { $now }、最小 { $low }、最大 { $high }。
 a11y-series-limit = { $title }。現在 { $now }、最小 { $low }、最大 { $high }。線は { $limit }。
+a11y-series-none = { $title }。この期間の測定値はありません。
+a11y-no-reading = 測定値なし
 a11y-hour = 直近 1 時間。{ $count ->
     [0] 線より上の分はありません。
    *[other] 線より上の分は { $count } 分です。
 }
 a11y-tile = { $app }、{ $value } / { $total }
+a11y-missing = { $reading } を読み取れません、{ $why }
+a11y-by-app = アプリごとの{ $resource }
+a11y-devices = デバイス
+a11y-device-lit = { $reading }、「{ $page }」ページで報告
+a11y-adapter = { $name }、受信 { $down }、送信 { $up }
+a11y-range = 表示する期間
+a11y-core = コア { $core }、現在 { $now }、最大 { $high }
+a11y-core-two = コア { $core }、1 つ目のスレッドは現在 { $now }、最大 { $high }、2 つ目のスレッドは現在 { $other }、最大 { $other-high }
+a11y-thread = スレッド { $core }、現在 { $now }、最大 { $high }
 a11y-sorted = { $column }で並べ替え、大きい順
 a11y-sorted-up = { $column }で並べ替え、小さい順
 

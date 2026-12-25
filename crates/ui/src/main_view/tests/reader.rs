@@ -8,25 +8,25 @@ use tasklumen_core::sim::Story;
 use tasklumen_i18n::Texts;
 
 /// What the screen reader was given with the last frame: the role, name and states of each node.
-fn nodes(cx: &mut VisualTestContext) -> Vec<Value> {
+pub(super) fn nodes(cx: &mut VisualTestContext) -> Vec<Value> {
     let json = cx.update(|window, _| window.debug_a11y_tree_json());
     let tree: Value = serde_json::from_str(&json.expect("a tree for the reader")).unwrap();
     let nodes = tree["nodes"].as_object().expect("nodes").values();
     nodes.map(|node| node["aria"].clone()).collect()
 }
 
-fn with_role<'a>(nodes: &'a [Value], role: &str) -> Vec<&'a Value> {
+pub(super) fn with_role<'a>(nodes: &'a [Value], role: &str) -> Vec<&'a Value> {
     nodes.iter().filter(|node| node["role"] == role).collect()
 }
 
 /// The window in front, with a screen reader.
-fn in_front(cx: &mut VisualTestContext) {
+pub(super) fn in_front(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.activate_window());
     cx.simulate_accessibility_activation();
 }
 
 /// The words that the reader told by itself, if any.
-fn told(nodes: &[Value]) -> Option<String> {
+pub(super) fn told(nodes: &[Value]) -> Option<String> {
     let status = with_role(nodes, "Status");
     assert_eq!(status.len(), 1, "one region that tells: {status:?}");
     status[0]["label"].as_str().map(str::to_owned)
@@ -110,7 +110,9 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     );
 
     // The picture is a figure in which every column says what it is.
-    assert_eq!(with_role(&nodes, "Figure").len(), 1);
+    let figures = with_role(&nodes, "Figure");
+    assert_eq!(figures.len(), 1);
+    assert_eq!(figures[0]["label"], "Memory by app");
     let columns = with_role(&nodes, "ListItem");
     assert!(columns.len() >= 3, "{columns:?}");
     let lit: Vec<_> = columns

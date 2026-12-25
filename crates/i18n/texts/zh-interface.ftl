@@ -217,6 +217,7 @@ performance-cores-fast = { $cores } 个性能核
 performance-cores-efficient = { $cores } 个能效核
 performance-cores-note = 柱上方的线是最近一分钟内的最高负载。
 performance-nothing = 这段时间没有测量
+performance-minute = 最近一分钟：{ $name }
 performance-network-service = 哪个应用在使用网络，只有 Tasklumen 服务能显示。
 performance-wifi = 显示 WLAN 的名称和信号
 performance-map = 内存中有什么
@@ -736,11 +737,22 @@ a11y-reading-of = { $resource }，{ $pct }，{ $value }/{ $total }
 a11y-reading-over = { $resource }，{ $value }，高于 { $limit } 的标记
 a11y-series = { $title }。现在 { $now }，最低 { $low }，最高 { $high }。
 a11y-series-limit = { $title }。现在 { $now }，最低 { $low }，最高 { $high }。标记在 { $limit }。
+a11y-series-none = { $title }。这段时间没有测量。
+a11y-no-reading = 没有测量
 a11y-hour = 最近一小时。{ $count ->
     [0] 没有任何一分钟高于这条线。
    *[other] 有 { $count } 分钟高于这条线。
 }
 a11y-tile = { $app }，{ $value }/{ $total }
+a11y-missing = 无法读取{ $reading }，{ $why }
+a11y-by-app = 各应用的{ $resource }
+a11y-devices = 设备
+a11y-device-lit = { $reading }，已在“{ $page }”页面中报告
+a11y-adapter = { $name }，接收 { $down }，发送 { $up }
+a11y-range = 显示的时间段
+a11y-core = 内核 { $core }，现在 { $now }，最高 { $high }
+a11y-core-two = 内核 { $core }，第一个线程现在 { $now }，最高 { $high }，第二个线程现在 { $other }，最高 { $other-high }
+a11y-thread = 线程 { $core }，现在 { $now }，最高 { $high }
 a11y-sorted = 按{ $column }排序，从大到小
 a11y-sorted-up = 按{ $column }排序，从小到大
 

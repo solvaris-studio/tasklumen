@@ -237,3 +237,97 @@ fn the_memory_map_is_as_wide_as_the_memory_in_use_and_ends_with_what_is_free() {
     let last = map.ticks.last().unwrap().1.clone();
     assert!(last.is_some_and(|words| words.ends_with("GB")));
 }
+
+#[test]
+fn a_chart_in_words_never_says_zero_for_a_second_without_a_reading() {
+    let texts = Texts::english();
+    let title = || "Speed in the last minute".to_owned();
+    let write = |value: f32| Unit::Share.write(&texts, value);
+    let heard = |values: &[Option<f32>], limit: Option<f32>| {
+        let now = values.last().copied().flatten().map(write);
+        heard_series(&texts, title(), values, now, limit.map(write), write)
+    };
+    let values = [None, Some(1.), Some(0.6), Some(0.62)];
+    assert_eq!(
+        heard(&values, None),
+        "Speed in the last minute. Now 62%, lowest 60%, highest 100%."
+    );
+    assert_eq!(
+        heard(&values, Some(0.85)),
+        "Speed in the last minute. Now 62%, lowest 60%, highest 100%. The mark is at 85%."
+    );
+    assert_eq!(
+        heard(&[Some(0.6), Some(0.62), None], None),
+        "Speed in the last minute. Now no reading, lowest 60%, highest 62%."
+    );
+    assert_eq!(
+        heard(&[None, None], Some(0.85)),
+        "Speed in the last minute. No reading in this time."
+    );
+}
+
+#[test]
+fn a_missing_value_says_why_in_every_language() {
+    let english = Texts::english();
+    let said = |why| super::heard(&english, "Temperature", Err(why));
+    assert_eq!(
+        said(Why::NotSupported),
+        "Temperature cannot be read, not available on this PC"
+    );
+    assert_eq!(said(Why::NotSampledYet), "Temperature, measuring");
+    for why in [
+        Why::NotSampledYet,
+        Why::NotSupported,
+        Why::NeedsService,
+        Why::AccessDenied,
+        Why::SourceFailed,
+        Why::Paused,
+    ] {
+        let words = said(why);
+        assert!(words.starts_with("Temperature"), "{words}");
+        assert!(!words.contains(MISSING) && !words.contains('{'), "{words}");
+    }
+}
+
+#[test]
+fn every_part_of_a_page_has_words_for_the_reader() {
+    let texts = Texts::english();
+    let (source, recent) = after(Story::MemoryPressure, 30);
+    let snapshot = source.latest();
+    let statics = source.statics();
+    for entry in entries(snapshot.as_deref(), &statics, &texts) {
+        assert!(entry.heard.contains(&entry.name), "{}", entry.heard);
+        for chart in charts(entry.view, snapshot.as_deref(), &recent, &texts) {
+            // One sentence for each series, and one for the mark.
+            assert_eq!(chart.heard.matches(". Now ").count(), chart.lines.len());
+            assert_eq!(
+                chart.heard.contains("The mark is at"),
+                chart.limit.is_some()
+            );
+        }
+        for fact in facts(entry.view, snapshot.as_deref(), &statics, &texts) {
+            assert!(fact.heard.starts_with(&fact.name), "{}", fact.heard);
+            assert!(!fact.heard.contains(MISSING), "{}", fact.heard);
+        }
+    }
+    let cores = cores(snapshot.as_deref(), &statics, &recent, &texts).unwrap();
+    assert_eq!(cores.heard.len(), cores.loads.len().div_ceil(cores.threads));
+    let map = map(snapshot.as_deref(), &texts, 656., 186.).unwrap();
+    let tiles: usize = map.groups.iter().map(|group| group.tiles.len()).sum();
+    assert_eq!(map.heard.len(), tiles + map.groups.len() + 1);
+}
+
+#[test]
+fn the_map_lights_the_app_of_the_sentence_only_while_it_is_about_the_memory() {
+    let texts = Texts::english();
+    let lit = |story| {
+        let (source, _) = after(story, 60);
+        let snapshot = source.latest();
+        let map = map(snapshot.as_deref(), &texts, 656., 186.).unwrap();
+        let tiles = map.groups.into_iter().flat_map(|group| group.tiles);
+        let lit = tiles.filter(|tile| tile.lit).map(|tile| tile.name);
+        lit.collect::<Vec<_>>()
+    };
+    assert_eq!(lit(Story::MemoryPressure), ["Northwind Browser"]);
+    assert!(lit(Story::CpuHog).is_empty());
+}

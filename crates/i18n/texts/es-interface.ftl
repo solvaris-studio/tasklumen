@@ -226,6 +226,7 @@ performance-cores-fast = { $cores } núcleos rápidos
 performance-cores-efficient = { $cores } núcleos eficientes
 performance-cores-note = La línea sobre una columna es la carga más alta del último minuto.
 performance-nothing = No hay mediciones en este periodo
+performance-minute = { $name } en el último minuto
 performance-network-service = Qué aplicación usa la red solo se puede ver con el servicio de Tasklumen.
 performance-wifi = Mostrar el nombre y la señal de la wifi
 performance-map = Qué hay en la memoria
@@ -831,12 +832,23 @@ a11y-reading-of = { $resource }, { $pct }, { $value } de { $total }
 a11y-reading-over = { $resource }, { $value }, por encima de su marca de { $limit }
 a11y-series = { $title }. Ahora { $now }, mínimo { $low }, máximo { $high }.
 a11y-series-limit = { $title }. Ahora { $now }, mínimo { $low }, máximo { $high }. La marca está en { $limit }.
+a11y-series-none = { $title }. No hay mediciones en este periodo.
+a11y-no-reading = sin medición
 a11y-hour = La última hora. { $count ->
     [0] Ningún minuto estuvo por encima de la línea.
     [one] { $count } minuto estuvo por encima de la línea.
    *[other] { $count } minutos estuvieron por encima de la línea.
 }
 a11y-tile = { $app }, { $value } de { $total }
+a11y-missing = { $reading }: no se puede leer, { $why }
+a11y-by-app = { $resource } por aplicación
+a11y-devices = Dispositivos
+a11y-device-lit = { $reading }, indicado en la página «{ $page }»
+a11y-adapter = { $name }, recibido { $down }, enviado { $up }
+a11y-range = Periodo mostrado
+a11y-core = Núcleo { $core }, ahora { $now }, máximo { $high }
+a11y-core-two = Núcleo { $core }, primer subproceso ahora { $now }, máximo { $high }, segundo subproceso ahora { $other }, máximo { $other-high }
+a11y-thread = Subproceso { $core }, ahora { $now }, máximo { $high }
 a11y-sorted = Ordenado por { $column }, de mayor a menor
 a11y-sorted-up = Ordenado por { $column }, de menor a mayor
 

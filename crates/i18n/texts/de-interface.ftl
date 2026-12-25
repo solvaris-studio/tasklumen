@@ -226,6 +226,7 @@ performance-cores-fast = { $cores } schnelle Kerne
 performance-cores-efficient = { $cores } effiziente Kerne
 performance-cores-note = Die Linie über einer Säule ist die höchste Auslastung der letzten Minute.
 performance-nothing = Kein Messwert in dieser Zeit
+performance-minute = { $name } in der letzten Minute
 performance-network-service = Welche App das Netzwerk nutzt, lässt sich nur mit dem Tasklumen-Dienst zeigen.
 performance-wifi = WLAN-Name und Signal zeigen
 performance-map = Was im Arbeitsspeicher ist
@@ -831,12 +832,23 @@ a11y-reading-of = { $resource }, { $pct }, { $value } von { $total }
 a11y-reading-over = { $resource }, { $value }, über seiner Marke von { $limit }
 a11y-series = { $title }. Jetzt { $now }, niedrigster Wert { $low }, höchster { $high }.
 a11y-series-limit = { $title }. Jetzt { $now }, niedrigster Wert { $low }, höchster { $high }. Die Marke liegt bei { $limit }.
+a11y-series-none = { $title }. Kein Messwert in dieser Zeit.
+a11y-no-reading = kein Messwert
 a11y-hour = Die letzte Stunde. { $count ->
     [0] Keine Minute lag über der Linie.
     [one] { $count } Minute lag über der Linie.
    *[other] { $count } Minuten lagen über der Linie.
 }
 a11y-tile = { $app }, { $value } von { $total }
+a11y-missing = { $reading } kann nicht gelesen werden, { $why }
+a11y-by-app = { $resource } nach App
+a11y-devices = Geräte
+a11y-device-lit = { $reading }, gemeldet auf der Seite „{ $page }“
+a11y-adapter = { $name }, empfangen { $down }, gesendet { $up }
+a11y-range = Gezeigter Zeitraum
+a11y-core = Kern { $core }, jetzt { $now }, höchster Wert { $high }
+a11y-core-two = Kern { $core }, erster Thread jetzt { $now }, höchster Wert { $high }, zweiter Thread jetzt { $other }, höchster Wert { $other-high }
+a11y-thread = Thread { $core }, jetzt { $now }, höchster Wert { $high }
 a11y-sorted = Sortiert nach { $column }, größte zuerst
 a11y-sorted-up = Sortiert nach { $column }, kleinste zuerst
 
