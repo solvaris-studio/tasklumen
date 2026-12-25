@@ -100,7 +100,10 @@ fn text_of(window: HWND) -> String {
     loop {
         // SAFETY: both names may be null. The function only returns a window.
         let part = unsafe { FindWindowExW(Some(window), last, PCWSTR::null(), PCWSTR::null()) };
-        let Ok(part) = part else { return text };
+        let Ok(part) = part else {
+            // Windows begins each line of a text from the right with this mark.
+            return text.replace('\u{200f}', "");
+        };
         let mut buffer = [0u16; 2000];
         let (size, place) = (WPARAM(buffer.len()), LPARAM(buffer.as_mut_ptr() as isize));
         // SAFETY: Windows writes no more letters than the buffer has, before the call returns.
