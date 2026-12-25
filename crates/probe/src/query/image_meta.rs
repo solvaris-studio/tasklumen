@@ -3,7 +3,7 @@
 use super::path_filter::LocalPath;
 use crate::late::query::VersionInfo;
 use std::sync::Arc;
-use tasklumen_core::model::Why;
+use tasklumen_core::{model::Why, shown};
 
 /// Anybody can write anything there, so it is never proof of who made the program. `None`: the file
 /// says nothing.
@@ -24,22 +24,31 @@ pub(crate) fn read(path: &LocalPath) -> Result<ImageMeta, Why> {
     let mut languages = info.languages();
     languages.truncate(8);
     languages.extend(USUAL);
-    let words = |name| {
+    let words = |name, clean: fn(&str) -> Option<Arc<str>>| {
         let all = languages.iter();
         all.filter_map(|language| clean(&info.words(*language, name)?))
             .next()
     };
     Ok(ImageMeta {
-        company: words("CompanyName"),
-        description: words("FileDescription"),
-        product: words("ProductName"),
-        version: words("FileVersion"),
+        company: words("CompanyName", clean),
+        description: words("FileDescription", title),
+        product: words("ProductName", title),
+        version: words("FileVersion", clean),
     })
 }
 
-/// One short line. Characters that nobody sees could turn the text around them.
+/// So many characters of a text are kept.
+const LONGEST: usize = 200;
+
+/// What people read as the name of the program. The joiners that some scripts need stay in it.
+fn title(words: &str) -> Option<Arc<str>> {
+    let words: String = shown::line(words).chars().take(LONGEST).collect();
+    (!words.is_empty()).then(|| words.trim_end().into())
+}
+
+/// One short line. Characters that nobody sees could turn the text around them. The history knows an
+/// app by its company too, so what this makes of a name must stay the same.
 fn clean(words: &str) -> Option<Arc<str>> {
-    const LONGEST: usize = 200;
     let is_hidden = |letter: &char| {
         letter.is_control()
             || matches!(letter, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
@@ -80,5 +89,15 @@ mod tests {
         );
         assert_eq!(clean("\u{200B} \0"), None);
         assert_eq!(clean(&"x".repeat(500)).unwrap().len(), 200);
+
+        assert_eq!(
+            title(" \u{202E}exe.\u{200F}a\r\nb ").as_deref(),
+            Some("exe.a b")
+        );
+        assert_eq!(title("\u{200B} \0"), None);
+        assert_eq!(title(&"x".repeat(500)).unwrap().len(), 200);
+        // Persian: two parts of a word that are not written together.
+        let persian = "نرم\u{200C}افزار";
+        assert_eq!(title(persian).as_deref(), Some(persian));
     }
 }

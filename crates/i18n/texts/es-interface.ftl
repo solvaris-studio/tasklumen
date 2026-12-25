@@ -186,6 +186,7 @@ menu-details = Mostrar detalles
 menu-file = Abrir ubicación del archivo
 menu-copy = Copiar nombre y PID
 end-title = ¿Finalizar { $app }?
+end-title-one = ¿Finalizar { $app } (PID { $pid })?
 end-title-many = ¿Finalizar { $count } tareas?
 end-text = No podrá pedirte que guardes. El trabajo sin guardar se pierde.
 end-text-many = No podrán pedirte que guardes. El trabajo sin guardar se pierde.
@@ -842,6 +843,7 @@ a11y-sorted-up = Ordenado por { $column }, de menor a mayor
 
 ## The names of groups that are parts of Windows
 title-shared-host = Host de servicio ({ $count } servicios)
+title-nothing-to-see = (nombre sin caracteres visibles)
 title-virtual-machines = Máquinas virtuales
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -948,6 +950,10 @@ find-folder-itself = La carpeta en sí
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } y { $count } más
 find-more = y { $count } más
+find-rows-more = { $count ->
+    [one] No se muestra { $count } conexión más.
+   *[other] No se muestran { $count } conexiones más.
+}
 find-so-far = { $count } hasta ahora
 find-entries = { $count ->
     [one] { $count } entrada

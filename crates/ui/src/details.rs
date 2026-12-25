@@ -186,7 +186,7 @@ pub(crate) fn user(texts: &Texts, row: &ProcRow) -> Cell {
         return Cell::value("SYSTEM".to_owned(), false);
     }
     match row.slow.as_ref().map(|slow| &slow.user) {
-        Some(Sig::Value(user)) => Cell::value(user.to_string(), false),
+        Some(Sig::Value(user)) => Cell::value(texts.name(user).into_owned(), false),
         Some(Sig::Unavailable(why)) => missing(texts, "details-no-user", *why),
         None => missing(texts, "details-no-user", Why::NotSampledYet),
     }
@@ -232,7 +232,7 @@ fn order(rows: &mut [&ProcRow], sort: Sort, texts: &Texts) {
 }
 
 /// Name, description and PID (`system-pages.md` 2.4).
-fn matches(row: &ProcRow, filter: &str) -> bool {
+fn matches(row: &ProcRow, filter: &str, texts: &Texts) -> bool {
     let filter = filter.trim().to_lowercase();
     if filter.is_empty() {
         return true;
@@ -241,7 +241,7 @@ fn matches(row: &ProcRow, filter: &str) -> bool {
         .slow
         .as_ref()
         .and_then(|slow| slow.description.value().map(|words| words.to_lowercase()));
-    row.name.to_lowercase().contains(&filter)
+    texts.name(&row.name).to_lowercase().contains(&filter)
         || description.is_some_and(|words| words.contains(&filter))
         || row.id.pid.to_string().starts_with(&filter)
 }
@@ -255,7 +255,7 @@ fn sorted<'a>(
     let mut rows: Vec<&ProcRow> = procs
         .rows
         .iter()
-        .filter(|row| matches(row, filter))
+        .filter(|row| matches(row, filter, texts))
         .collect();
     order(&mut rows, view.sort, texts);
     rows
@@ -297,12 +297,12 @@ pub(crate) fn table(
     let chosen = view
         .selected
         .and_then(|id| procs.get(id))
-        .filter(|row| matches(row, filter));
+        .filter(|row| matches(row, filter, texts));
     let title = match chosen {
         Some(row) => texts.text(
             "details-title",
             &[
-                ("name", Value::Text(row.name.to_string())),
+                ("name", Value::Text(texts.name(&row.name).into_owned())),
                 ("pid", Value::Text(row.id.pid.to_string())),
                 ("size", Value::Text(units.bytes(row.ws_private))),
             ],
@@ -329,7 +329,7 @@ pub(crate) fn table(
         .enumerate()
         .map(|(at, row)| Row {
             id: row.id,
-            name: row.name.to_string(),
+            name: texts.name(&row.name).into_owned(),
             cells: cells(texts, row),
             selected: view.selected == Some(row.id),
             top: at == 0 && view.sort.amount(),

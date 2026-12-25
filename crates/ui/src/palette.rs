@@ -215,7 +215,7 @@ fn find(query: &str, texts: &Texts) -> Option<Entry> {
     let (key, port, fact) = match meaning(query) {
         Meaning::Port(port) => ("palette-find-port", port.to_string(), None),
         Meaning::Path(path) => {
-            let fact = last_part(&path).to_owned();
+            let fact = texts.name(last_part(&path)).into_owned();
             ("palette-find-path", String::new(), Some(fact))
         }
         Meaning::Nothing | Meaning::Neither => return None,
@@ -432,17 +432,19 @@ fn services(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entr
         return Vec::new();
     };
     rows.iter()
-        .filter(|row| {
-            processes::find(&row.display_name, query).is_some()
-                || processes::find(&row.name, query).is_some()
+        .filter_map(|row| {
+            let name = texts.name(&row.display_name);
+            let typed = processes::find(&name, query);
+            let found = typed.is_some() || processes::find(&row.name, query).is_some();
+            found.then(|| (row, name.into_owned(), typed))
         })
         .take(SERVICES)
-        .map(|row| Entry {
+        .map(|(row, words, typed)| Entry {
             does: Does::Service(row.name.clone()),
             kind: Kind::Service,
             heading: Heading::Services,
-            words: row.display_name.to_string(),
-            typed: processes::find(&row.display_name, query),
+            words,
+            typed,
             fact: Some(crate::services::state(texts, row.state)),
             on: true,
         })
@@ -465,7 +467,7 @@ fn again(does: &Does, snapshot: Option<&Snapshot>, now: State, texts: &Texts) ->
                 does: does.clone(),
                 kind: Kind::Service,
                 heading: Heading::Last,
-                words: row.display_name.to_string(),
+                words: texts.name(&row.display_name).into_owned(),
                 typed: None,
                 fact: Some(crate::services::state(texts, row.state)),
                 on: true,

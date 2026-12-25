@@ -1,8 +1,7 @@
 //! The report for scripts. A new version may add fields. It never changes one without a new number
 //! in `format`.
 
-use super::{App, NOT_ASKED, REASONS, Report, kind_of_pc, name_of};
-use crate::output::clean;
+use super::{App, NOT_ASKED, REASONS, Report, device, kind_of_pc, name_of};
 use serde_json::{Map, Value as Json, json};
 use tasklumen_core::model::{CollectorState, GpuKind, ServiceLink, Sig};
 
@@ -10,7 +9,7 @@ const FORMAT: u32 = 1;
 
 pub(super) fn of(report: &Report) -> serde_json::Result<String> {
     let statics = &report.statics;
-    let text = |value: Option<&str>| json!(value.map(clean));
+    let text = |value: Option<&str>| json!(device(value));
     let graphics: Vec<Json> = report
         .graphics()
         .into_iter()

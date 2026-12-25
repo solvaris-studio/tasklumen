@@ -377,7 +377,7 @@ pub(crate) fn table(snapshot: Option<&Snapshot>, view: &View, texts: &Texts) -> 
                     rows.push(Row {
                         kind: Kind::Process,
                         id: Some(id),
-                        name: member.name.to_string(),
+                        name: texts.name(&member.name).into_owned(),
                         detail: Some(format!("PID {}", member.id.pid)),
                         open: None,
                         cells: (0..measures.len())
@@ -438,7 +438,7 @@ pub(crate) fn table(snapshot: Option<&Snapshot>, view: &View, texts: &Texts) -> 
         Some(RowRef::Process(id)) if let Some(row) = procs.get(id) => text(
             "processes-selected-one",
             &[
-                ("name", Value::Text(row.name.to_string())),
+                ("name", Value::Text(texts.name(&row.name).into_owned())),
                 ("pid", Value::Number(f64::from(row.id.pid))),
                 ("size", size(row.ws_private)),
             ],
@@ -509,7 +509,7 @@ fn filter(
             (digits && id.pid.to_string().starts_with(query))
                 || procs
                     .get(*id)
-                    .is_some_and(|row| find(&row.name, query).is_some())
+                    .is_some_and(|row| find(&texts.name(&row.name), query).is_some())
         });
     other.then_some(None)
 }
@@ -601,13 +601,27 @@ pub(crate) fn target(
             let row = procs.get(id)?;
             let (closable, windows) = apps.group(row.group).map_or((false, true), of);
             Some(Target {
-                name: row.name.to_string(),
+                name: texts.name(&row.name).into_owned(),
                 ids: vec![id],
                 closable,
                 windows,
             })
         }
     }
+}
+
+/// The question before a target is ended. A single process also shows its number: others can have the
+/// same name.
+pub(crate) fn end_title(target: &Target, texts: &Texts) -> String {
+    let app = ("app", Value::Text(target.name.clone()));
+    match target.ids.as_slice() {
+        [id] => {
+            let pid = ("pid", Value::Text(id.pid.to_string()));
+            texts.text("end-title-one", &[app, pid])
+        }
+        _ => texts.text("end-title", &[app]),
+    }
+    .unwrap_or_default()
 }
 
 /// What the menu of a row offers for what is selected (`system.md` 10.6).

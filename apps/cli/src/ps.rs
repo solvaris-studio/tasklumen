@@ -186,7 +186,7 @@ fn table(snapshot: &Snapshot, options: &Options, texts: &Texts) -> Option<Table>
         let members = apps.iter().flat_map(|app| &app.members);
         let rows = members.filter_map(|id| procs.get(*id));
         rows.map(|row| Line {
-            name: row.name.to_string(),
+            name: texts.name(&row.name).into_owned(),
             pids: vec![row.id.pid],
             parent: row.parent.map(|parent| parent.pid),
             depth: 0,

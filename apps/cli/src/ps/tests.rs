@@ -219,3 +219,32 @@ fn scripts_get_whole_numbers_and_null() {
     assert!(lines[1]["disk"].is_null());
     assert_eq!(lines[1]["partial"], serde_json::json!(["cpu"]));
 }
+
+#[test]
+fn a_name_can_neither_hide_nor_write_a_line_of_its_own() {
+    use tasklumen_core::model::{ProcList, ProcSnapshot, Sec};
+
+    let mut snapshot = (*snapshot(Story::CpuHog)).clone();
+    let procs = snapshot.procs.get().unwrap();
+    let mut list = ProcList::from(procs.clone());
+    for row in &mut list.rows {
+        let name = "\u{202E}gpj.\u{200B}Sync\r\nPID 4\u{E0041}\u{2066}";
+        row.name = format!("{name}{}", "W".repeat(300)).into();
+    }
+    snapshot.procs = Sec::new(snapshot.procs.at, ProcSnapshot::from(list));
+    let each = Options {
+        processes: true,
+        ..options(Use::Memory)
+    };
+    let texts = Texts::english();
+    let found = table(&snapshot, &each, &texts).unwrap();
+    let text = text::of(&found, &texts);
+    let json = json::of(&found).unwrap();
+    for words in [text, json] {
+        assert!(words.contains("gpj.Sync PID 4WWW"), "{words}");
+        assert!(!words.contains(&"W".repeat(64)), "{words}");
+        for hidden in ['\u{202E}', '\u{200B}', '\u{E0041}', '\u{2066}'] {
+            assert!(!words.contains(hidden), "{hidden:?}");
+        }
+    }
+}

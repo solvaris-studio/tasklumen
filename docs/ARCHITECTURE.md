@@ -107,6 +107,11 @@ value, such as a name in Latin letters or a number with its unit. Whatever leave
 and a saved copy, goes through `tasklumen_i18n::unmarked`. The command line, its JSON and MCP speak English,
 which has no marks, and the history keeps a rule with its values, never a text.
 
+**A name that somebody else chose is made fit to show.** A program, a service, a device or a user can be
+called anything: with characters that nobody sees, that turn the text around them or that begin a new line.
+Whatever shows, copies or answers with such a name takes it from `Texts::name` or `Texts::title`, which use
+`tasklumen_core::shown`. Calls to Windows, keys, groups and the history use the name as it is.
+
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes
 without it, and before the PC sleeps or the app ends. Measurements, demos and tests write nothing.

@@ -509,3 +509,90 @@ fn a_host_with_several_services_is_named_after_the_one_that_is_meant() {
     let two = show(vec![waits(&names[0].0, 1), waits(&names[1].0, 2)]);
     assert_eq!(two.title.plain(), format!("{host} is using port 135."));
 }
+
+/// So many connections to this port, each with its other end on this PC, all of one app, and as many
+/// that have nothing to do with it.
+fn many(owner: ProcId, connections: u16) -> Vec<PortRow> {
+    let end = |port: u16, address: u8| SocketAddr::from(([127, 0, 0, address], port));
+    let row = |local, remote| PortRow {
+        proto: Proto::Tcp,
+        local,
+        remote: Some(remote),
+        state: Some(TcpState::Established),
+        pid: owner.pid,
+        owner: Some(owner),
+        services: Vec::new(),
+    };
+    (0..connections)
+        .flat_map(|at| {
+            let (far, own) = (end(10_000 + at, 2), end(5173, 1));
+            [row(own, far), row(far, own), row(far, end(443, 3))]
+        })
+        .collect()
+}
+
+#[test]
+fn thousands_of_connections_show_a_part_and_say_how_many_more_there_are() {
+    let source = after(30);
+    let video = process(&source, "Lanternfish Video");
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    snapshot.ports = Some(tasklumen_core::model::Sec::new(
+        snapshot.at,
+        many(video, 2000),
+    ));
+    let mut asked = Asked::new(What::Port(5173));
+    let shown = page(&asked, Some(&snapshot), &Texts::english());
+    assert_eq!(shown.title.plain(), "Lanternfish Video is using port 5173.");
+    let table = shown.table.as_ref().unwrap();
+    // The head counts all of them: 2,000 connections and their other ends.
+    assert!(table.count.contains("4,000") || table.count.contains("4000"));
+    assert!(table.rows.len() <= 500, "{} rows", table.rows.len());
+    let more = 4000 - table.rows.len();
+    let said: String = notes(&shown).chars().filter(|it| *it != ',').collect();
+    assert!(said.contains(&more.to_string()), "{said}");
+
+    // The selected row is there, also if it is one of the others.
+    let last = &many(video, 2000)[1999 * 3 + 1];
+    let key = Key::Port(last.proto, last.local, last.remote, last.pid);
+    asked.selected = Some(key);
+    let shown = page(&asked, Some(&snapshot), &Texts::english());
+    assert_eq!(shown.chosen(), Some(video));
+}
+
+#[test]
+fn a_connection_belongs_to_a_port_only_if_both_ends_say_so() {
+    let source = after(30);
+    let (video, sync) = (
+        process(&source, "Lanternfish Video"),
+        process(&source, "Harbor Sync"),
+    );
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    let mut rows = many(video, 2);
+    // The same place on this PC, connected to somebody else, and a socket that is open to nobody.
+    let far = rows[1].local;
+    rows.push(PortRow {
+        remote: Some(SocketAddr::from(([10, 0, 0, 1], 5173))),
+        owner: Some(sync),
+        pid: sync.pid,
+        ..rows[1].clone()
+    });
+    rows.push(PortRow {
+        proto: Proto::Udp,
+        remote: None,
+        state: None,
+        owner: Some(sync),
+        pid: sync.pid,
+        ..rows[1].clone()
+    });
+    snapshot.ports = Some(tasklumen_core::model::Sec::new(snapshot.at, rows));
+    let asked = Asked::new(What::Port(5173));
+    let shown = page(&asked, Some(&snapshot), &Texts::english());
+    let table = shown.table.unwrap();
+    assert_eq!(table.rows.len(), 4, "two connections with two ends each");
+    assert!(table.rows.iter().all(|row| row.proc == Some(video)));
+    let of_far = table
+        .rows
+        .iter()
+        .filter(|row| matches!(row.key, Key::Port(_, local, _, _) if local == far));
+    assert_eq!(of_far.count(), 1);
+}

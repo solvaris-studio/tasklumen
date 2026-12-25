@@ -282,7 +282,7 @@ impl MainView {
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis()
-                            .child(app.name.clone()),
+                            .child(self.texts.name(&app.name).into_owned()),
                     )
                     .child(record)
                     .into_any_element()
@@ -779,7 +779,7 @@ impl MainView {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(app.name.clone()),
+                        .child(self.texts.name(&app.name).into_owned()),
                 )
                 .stop_inside(palette)
                 .on_click(cx.listener(move |this, _, window, cx| {

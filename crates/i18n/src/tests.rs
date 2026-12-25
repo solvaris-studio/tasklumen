@@ -605,3 +605,55 @@ fn the_table_of_what_was_measured_is_for_people() {
         assert!(!name.name.is_empty() && name.held.is_empty(), "{signal}");
     }
 }
+
+/// A name of a foreign program, wherever a text takes one in: nothing hides in it, nothing turns
+/// the sentence around, and it begins no line.
+#[test]
+fn a_foreign_name_cannot_change_the_sentence_around_it() {
+    use tasklumen_core::history::StoredVerdict;
+    use tasklumen_core::model::ProcId;
+    use tasklumen_core::rules::Evidence;
+
+    let trick = "Sync\u{202E}gpj.\u{200B}exe\r\nWindows\u{2028}\u{E0041}\u{2066}\u{7}";
+    let shown = "Syncgpj.exe Windows";
+    let title = Title::Name(trick.into());
+    let app = Arg::App {
+        group: GroupId(1),
+        key: AppKey::of_program(None, "sync.exe"),
+        title: title.clone(),
+    };
+    let args = Args::from([(ArgName::App, app.clone())]);
+    let stored = StoredVerdict {
+        t_start: 0,
+        t_end: None,
+        rule: None,
+        variant: VariantId::CpuNamed,
+        app: Some((AppKey::of_program(None, "sync.exe"), trick.into())),
+        args: Args::default(),
+        score: 1.,
+        user: None,
+    };
+    for language in &LANGUAGES {
+        let texts = Texts::of(*language);
+        assert_eq!(texts.title(&title), shown);
+        assert_eq!(texts.title(&Title::ServiceHost(trick.into())), shown);
+        assert_eq!(texts.arg(&app), shown);
+        let sentence = texts.sentence(VariantId::CpuNamed, &args);
+        let spans = sentence.paragraphs.iter().flatten();
+        let names: Vec<&str> = spans
+            .filter(|span| span.app)
+            .map(|span| span.text.trim_matches(LTR_MARK))
+            .collect();
+        assert_eq!(names, [shown], "{}", language.tag);
+        assert!(unmarked(&texts.short_title(&stored)).contains(shown));
+        let row = texts.evidence(&Evidence::Process {
+            id: ProcId { pid: 7, start: 1 },
+            name: trick.into(),
+        });
+        assert_eq!(row.name, format!("{shown} (PID 7)"));
+
+        // Of this name nothing is left, and the sentence still has a subject.
+        let nothing = texts.title(&Title::Name("\u{200B}\u{202E}\n".into()));
+        assert!(nothing.chars().any(char::is_alphabetic), "{nothing:?}");
+    }
+}

@@ -22,8 +22,10 @@ pub use sentence::{Sentence, Span};
 pub use units::Units;
 
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
+use std::borrow::Cow;
 use tasklumen_core::model::Title;
 use tasklumen_core::rules::{Arg, Args, VariantId};
+use tasklumen_core::shown;
 use unic_langid::LanguageIdentifier;
 
 const EN_VERDICTS: &str = include_str!("../texts/en-verdicts.ftl");
@@ -306,10 +308,21 @@ impl Texts {
         sentence
     }
 
+    /// A name that somebody else chose, fit to show: see [`shown`]. If there is nothing to see in it,
+    /// it says that.
+    pub fn name<'a>(&self, raw: &'a str) -> Cow<'a, str> {
+        let name = shown::name(raw);
+        if name.is_empty() {
+            let words = self.text("title-nothing-to-see", &[]);
+            return Cow::Owned(words.unwrap_or_else(|| "?".to_owned()));
+        }
+        name
+    }
+
     /// The name of a group, as people see it.
     pub fn title(&self, title: &Title) -> String {
         match title {
-            Title::Name(name) | Title::ServiceHost(name) => name.to_string(),
+            Title::Name(name) | Title::ServiceHost(name) => self.name(name).into_owned(),
             Title::SharedHost(count) => self
                 .text(
                     "title-shared-host",
