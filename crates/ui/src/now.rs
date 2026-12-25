@@ -4,7 +4,7 @@
 use crate::{performance, processes};
 use tasklumen_core::model::{
     Actions, GpuKind, GroupId, Page, PageRef, PerfView, ProbeSource, ProcId, Ratio, Refused,
-    RowRef, Sig, Snapshot, Why,
+    RowRef, Sig, SignalId, Snapshot, Why,
 };
 use tasklumen_core::rules::{
     ActionId, Arg, ArgName, Args, Basis, Finding, RuleId, VariantId, Verdict, VerdictState,
@@ -551,15 +551,7 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
             let limit = limit.as_ref().and_then(|limit| {
                 let at = size(limit)? / full;
                 let value = Value::Text(texts.arg(limit));
-                let signal = format!("{signal:?}").to_lowercase();
-                let id = match limit {
-                    Arg::Latency(_) => "line-slow",
-                    Arg::Bits(_) | Arg::Speed(_) => "line-full",
-                    _ if signal.contains("interrupt") => "line-interrupts",
-                    _ if signal.contains("perf") || signal.contains("speed") => "line-normal-speed",
-                    _ => "line-busy",
-                };
-                let words = texts.text(id, &[("limit", value)]).unwrap_or_default();
+                let words = texts.text(line_words(*signal)?, &[("limit", value)])?;
                 Some((at.clamp(0., 1.), words))
             });
             return Some(Chart::Series {
@@ -600,6 +592,32 @@ fn sum(a: &Arg, b: &Arg) -> Option<Arg> {
         (Arg::Speed(a), Arg::Speed(b)) => Arg::Speed(a + b),
         (Arg::Share(a), Arg::Share(b)) => Arg::Share(Ratio::try_from(a.get() + b.get()).ok()?),
         _ => return None,
+    })
+}
+
+/// The words at the line of a reading over time. `None`: no rule shows this one with a line.
+///
+/// All signals are here, so that a new one gets its words or is known to need none.
+fn line_words(signal: SignalId) -> Option<&'static str> {
+    use SignalId::*;
+    Some(match signal {
+        CpuInterrupts => "line-interrupts",
+        CpuLimit | ThermalLimit => "line-normal-speed",
+        DiskActive | GpuLoad => "line-busy",
+        DiskLatency => "line-slow",
+        NicRx | NicTx => "line-full",
+        TcpResent => "line-loss",
+        CpuTotal | CpuPerLp | CpuIdlePrio | CpuSpeed | MemTotal | MemAvailable | MemCommit
+        | MemCommitLimit | MemPageReads | MemPages | MemComposition | DiskRead | DiskWrite
+        | DiskReadOps | DiskWriteOps | DiskQueue | DiskMedia | DiskFixed | DiskRoles | DiskTemp
+        | VolMap | VolFree | VolTotal | NicLink | NicDefault | TcpSent | NetOnline | NetMetered
+        | GpuDedicated | GpuDedicatedTotal | GpuTemp | GpuFan | GpuPower | ThermalReason
+        | PowerMode | PowerSource | SessionSignin | SessionLastStart | UpdateRestartPending
+        | ProcList | ProcCpu | ProcMaxThreadCpu | ProcWsPrivate | ProcCommit | ProcHandles
+        | ProcThreads | ProcIo | ProcDisk | ProcNet | ProcGpu | ProcStarted | WinHung
+        | WinFocus | SvcPids | EvUpdate | EvDefender | EvLowCommit | EvFwLimit | EvThermal => {
+            return None;
+        }
     })
 }
 

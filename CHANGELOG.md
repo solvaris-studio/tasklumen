@@ -43,6 +43,8 @@ All notable changes are listed here. The format follows
   For some seconds it said that all the other apps share the work. The button under it also stays when the
   app was asked to close from there.
 - On Processes, the line "Asked. … may be waiting for your answer." says that the app has closed once it has.
+- In a chart on Now, the line for a processor that is held back says "Normal speed", and the one for lost network
+  packets "Unreliable from here". Both said "Very busy from here".
 
 ## [0.1.0-beta.8] - 2026-12-21
 

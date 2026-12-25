@@ -1,6 +1,7 @@
 use super::{Chart, NAMED, block, chart, readings, sentence};
-use tasklumen_core::model::{Mono, ProbeSource};
-use tasklumen_core::rules::VerdictState;
+use std::sync::Arc;
+use tasklumen_core::model::{Mono, ProbeSource, Ratio, SignalId};
+use tasklumen_core::rules::{Arg, Picture, VerdictState};
 use tasklumen_core::sim::{SimProbe, Story};
 use tasklumen_i18n::Texts;
 
@@ -109,4 +110,48 @@ fn apps_without_a_column_join_the_bundle() {
         [all[0].clone(), all[NAMED].clone(), all[NAMED + 1].clone()]
     );
     assert_eq!(one[0], "Northwind Browser");
+}
+
+#[test]
+fn the_line_of_a_reading_over_time_has_the_words_of_its_signal() {
+    use SignalId::*;
+    let texts = Texts::english();
+    let mut snapshot = (*after(Story::CpuHog, 60).latest().unwrap()).clone();
+    let mut line = |signal: SignalId, value: Arg| {
+        let verdict = Arc::make_mut(snapshot.verdict.as_mut().unwrap());
+        verdict.proof.as_mut().unwrap().picture = Picture::Series {
+            signal,
+            step_s: 1,
+            values: vec![Some(0.01); 60],
+            now: value.clone(),
+            limit: Some(value),
+        };
+        match chart(Some(&snapshot), &texts, NAMED) {
+            Some(Chart::Series { limit, .. }) => limit.map(|(_, words)| words),
+            other => panic!("{signal:?}: {other:?}"),
+        }
+    };
+    let share = |part: f32| Arg::Share(Ratio::try_from(part).unwrap());
+    // What the rules show over time with a line.
+    let shown = [
+        (CpuInterrupts, share(0.15), "Too many from here: 15%"),
+        (CpuLimit, share(1.), "Normal speed"),
+        (ThermalLimit, share(1.), "Normal speed"),
+        (DiskActive, share(0.9), "Very busy from here"),
+        (GpuLoad, share(0.95), "Very busy from here"),
+        (DiskLatency, Arg::Latency(0.025), "Slow from here: "),
+        (NicRx, Arg::Bits(8e8), "Counts as full from here: "),
+        (NicTx, Arg::Bits(8e8), "Counts as full from here: "),
+        (TcpResent, share(0.02), "Unreliable from here: 2%"),
+    ];
+    for signal in SignalId::ALL {
+        match shown.iter().find(|(of, ..)| of == signal) {
+            Some((_, limit, expected)) => {
+                let words = line(*signal, limit.clone()).unwrap();
+                assert!(words.starts_with(expected), "{signal:?}: {words}");
+                assert_eq!(words.len() > expected.len(), expected.ends_with(' '));
+            }
+            None => assert_eq!(line(*signal, share(0.5)), None, "{signal:?}"),
+        }
+    }
 }
