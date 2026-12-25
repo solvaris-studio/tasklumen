@@ -2,7 +2,7 @@
 //! Tray in `tray.rs`; the other groups join them when what they switch exists. A change works at once; there is no "Save".
 
 use tasklumen_core::{
-    history::{AppTotal, Deletion, Erasing, HistoryState, KEEP_DAYS, NotRecorded},
+    history::{AppTotal, Choices, Deletion, Erasing, HistoryState, KEEP_DAYS, NotRecorded},
     model::AppKind,
 };
 use tasklumen_i18n::{Texts, Value};
@@ -27,7 +27,8 @@ pub(crate) fn first_run(state: &HistoryState, texts: &Texts) -> FirstRun {
     let days = [("days", Value::Number(f64::from(state.keep_days)))];
     let word = |id: &str| texts.text(id, &days).unwrap_or_else(|| id.to_owned());
     FirstRun {
-        title: word("first-title"),
+        // After a damaged file the user hears of the history again, and why.
+        title: about_the_file(state, texts).unwrap_or_else(|| word("first-title")),
         history: Row {
             name: word("first-history"),
             text: word("first-history-text"),
@@ -35,6 +36,16 @@ pub(crate) fn first_run(state: &HistoryState, texts: &Texts) -> FirstRun {
         off: word("first-off"),
         more: word("first-settings"),
     }
+}
+
+/// What there is to say about the file of the settings. Nothing while all is well.
+pub(crate) fn about_the_file(state: &HistoryState, texts: &Texts) -> Option<String> {
+    let id = match state.choices {
+        Choices::Known => return None,
+        Choices::Unknown => "settings-unreadable",
+        Choices::Lost => "settings-damaged",
+    };
+    Some(texts.text(id, &[]).unwrap_or_else(|| id.to_owned()))
 }
 
 #[derive(Clone, Debug, PartialEq)]

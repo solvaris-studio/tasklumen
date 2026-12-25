@@ -23,7 +23,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use tasklumen_core::history::{Deletion, NotRecorded, TimeRange};
+use tasklumen_core::history::{Choices, Deletion, NotRecorded, TimeRange};
 
 /// The width of the column.
 pub(super) const COLUMN: f32 = 640.;
@@ -176,6 +176,25 @@ impl MainView {
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         let list = super::pages::list_width(window);
         let width = (f32::from(window.viewport_size().width) - list - M - R).clamp(240., COLUMN);
+        let about_the_file = settings::about_the_file(&state, &self.texts).map(|said| {
+            words(body)
+                .debug_selector(|| "settings-file".to_owned())
+                .w(px(width))
+                .mt(px(8.))
+                .text_color(palette.ink_2)
+                .child(said)
+        });
+        if state.choices == Choices::Unknown {
+            // The rest would show what nobody chose, and could change nothing.
+            return v_flex()
+                .size_full()
+                .items_s()
+                .ps(px(M))
+                .pt(px(24.))
+                .child(words(title).child(word("nav-settings")))
+                .children(about_the_file)
+                .into_any_element();
+        }
 
         // The name of its row says what it switches.
         let keep = switch(group.on, palette)
@@ -356,6 +375,7 @@ impl MainView {
             .pt(px(24.))
             .pb(px(40.))
             .child(words(title).child(word("nav-settings")))
+            .children(about_the_file)
             .child(
                 v_flex()
                     .w(px(width))

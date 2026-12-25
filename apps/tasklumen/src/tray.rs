@@ -92,9 +92,10 @@ pub(crate) fn stays() -> bool {
     settings::current().tray.stay == Some(true) && THERE.load(Ordering::Relaxed)
 }
 
-/// Whether the user has to be asked before the window closes.
+/// Whether the user has to be asked before the window closes. Not while the settings cannot be read:
+/// perhaps they hold an answer, and a new one could not be kept.
 pub(crate) fn has_to_ask() -> bool {
-    settings::current().tray.stay.is_none() && THERE.load(Ordering::Relaxed)
+    settings::are_read() && settings::current().tray.stay.is_none() && THERE.load(Ordering::Relaxed)
 }
 
 /// The program ends: the icon goes with it. Otherwise it would stay until the pointer moves over it.

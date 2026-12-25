@@ -1,9 +1,13 @@
 //! The settings of the user, in `settings.json` beside the history (`contracts.md` 10).
 //!
 //! The file is read once the start is settled, and written by a thread of its own after each
-//! change: first a new file, then it takes the place of the old one, so that a crash never leaves
-//! half a file. A file that cannot be read means the defaults; the next change writes a good one.
-//! Whatever a newer version wrote and this one does not know stays in the file.
+//! change: first a new file, and once that is on the disk it takes the place of the old one, so that
+//! a crash never leaves half a file. Whatever a newer version wrote and this one does not know stays
+//! in the file.
+//!
+//! Only a file that is not there means the defaults. While there is one that cannot be read, nobody
+//! knows what the user chose: nothing is recorded, asked or written. A damaged one is set aside
+//! under another name before a new one is written, see [`after_damage`].
 
 use crate::{files, tray::Place};
 use parking_lot::{Condvar, Mutex};
@@ -11,14 +15,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
     fs,
-    io::{self, Read as _},
-    path::Path,
+    io::{self, Read as _, Write as _},
+    path::{Path, PathBuf},
     sync::Arc,
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use tasklumen_core::{
-    history::{KEEP_DAYS, NotRecorded},
+    history::{Choices, KEEP_DAYS, NotRecorded},
     model::{AppKey, Speed},
 };
 use tasklumen_ipc::names::file;
@@ -26,8 +30,15 @@ use tasklumen_ui::{Assistants as Allowed, AssistantsControl, SpeedControl, Widge
 
 /// In the folder of the files of the user.
 const FILE: &str = file::SETTINGS;
-/// A larger file is not read (`contracts.md` 5.2).
+/// A larger file is not read (`contracts.md` 5.2), and none is written.
 const MOST: u64 = 64 * 1024;
+/// A damaged file gets this name, with the time in seconds since 1970 between the two parts.
+const SET_ASIDE: [&str; 2] = ["settings.bad-", ".json"];
+
+/// Another program can have the file open for a moment, for example to look for viruses. So long it
+/// is tried again, and so often.
+const PATIENCE: Duration = Duration::from_secs(5);
+const PAUSE: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -272,6 +283,10 @@ pub(crate) struct History {
     /// Whether a window has said that a history is kept.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) told: bool,
+    /// The file before this one was damaged, and perhaps the history was off in it. So nothing is
+    /// recorded until a window has said again that a history is kept.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) waits: bool,
     #[serde(flatten)]
     others: Map<String, Value>,
 }
@@ -314,13 +329,16 @@ impl Default for History {
             paused_until: None,
             not_recorded: Vec::new(),
             told: false,
+            waits: false,
             others: Map::new(),
         }
     }
 }
 
-/// `None` until the start is settled: until then the defaults count, and nothing is written.
+/// `None` until the file was read, which begins once the start is settled. Until then the defaults
+/// count, and nothing is written.
 static CURRENT: Mutex<Option<Settings>> = Mutex::new(None);
+static CHOICES: Mutex<Choices> = Mutex::new(Choices::Known);
 /// One write at a time. Each one writes the newest settings.
 static WRITING: Mutex<()> = Mutex::new(());
 /// How many changes are not in the file yet.
@@ -357,18 +375,53 @@ pub(crate) fn finish(at_most: Duration) -> bool {
 }
 
 /// The settings, from the file if nobody has read it yet. Not before the start is settled, and not on
-/// the thread of the window.
-pub(crate) fn load() -> Settings {
-    static READING: Mutex<()> = Mutex::new(());
-    let _one = READING.lock();
+/// the thread of the window: it waits for a file that cannot be read for a moment. `None`: it still
+/// cannot be read, and this start does not try again.
+pub(crate) fn load() -> Option<Settings> {
+    /// Whether the tries have ended without the settings. One thread tries, the others wait for it.
+    static GAVE_UP: Mutex<bool> = Mutex::new(false);
+    let mut gave_up = GAVE_UP.lock();
     if let Some(settings) = CURRENT.lock().clone() {
-        return settings;
+        return Some(settings);
     }
-    let settings = files::folder()
-        .map(|folder| read(&folder.join(FILE)))
-        .unwrap_or_default();
-    *CURRENT.lock() = Some(settings.clone());
-    settings
+    if *gave_up {
+        return None;
+    }
+    let folder = files::folder();
+    let folder = folder.ok_or_else(|| io::Error::other("Windows did not say where data lie"));
+    let settings = folder.and_then(|folder| {
+        patiently(PATIENCE, || {
+            read(&folder).inspect_err(|_| *CHOICES.lock() = Choices::Unknown)
+        })
+    });
+    match settings {
+        Ok(settings) => {
+            *CHOICES.lock() = if settings.history.waits {
+                Choices::Lost
+            } else {
+                Choices::Known
+            };
+            *CURRENT.lock() = Some(settings.clone());
+            Some(settings)
+        }
+        Err(error) => {
+            eprintln!("The settings cannot be read, so nothing is recorded: {error}");
+            *CHOICES.lock() = Choices::Unknown;
+            *gave_up = true;
+            None
+        }
+    }
+}
+
+/// Tries again for a while if it fails.
+fn patiently<T>(at_most: Duration, mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let start = Instant::now();
+    loop {
+        match act() {
+            Err(_) if start.elapsed() < at_most => thread::sleep(PAUSE),
+            result => return result,
+        }
+    }
 }
 
 /// Whether the file was read, or is not there.
@@ -376,20 +429,32 @@ pub(crate) fn are_read() -> bool {
     CURRENT.lock().is_some()
 }
 
+/// What is known of the choices of the user.
+pub(crate) fn choices() -> Choices {
+    *CHOICES.lock()
+}
+
 /// The settings as they are now.
 pub(crate) fn current() -> Settings {
     CURRENT.lock().clone().unwrap_or_default()
 }
 
-/// Changes the settings, and writes them on a thread of its own. Before [`load`] it changes
-/// nothing and says `false`, so that the defaults never overwrite a file that was not read.
+/// Changes the settings, and writes them on a thread of its own. Until they are read it changes
+/// nothing and says `false`, so that the defaults never overwrite a file that was not read. The
+/// same for a change that no start could read again, because the file would be too large.
 pub(crate) fn change(how: impl FnOnce(&mut Settings)) -> bool {
     {
         let mut current = CURRENT.lock();
         let Some(settings) = current.as_mut() else {
             return false;
         };
-        how(settings);
+        let mut changed = settings.clone();
+        how(&mut changed);
+        if let Err(error) = written(&changed) {
+            eprintln!("The settings were not changed: {error}");
+            return false;
+        }
+        *settings = changed;
     }
     let unsaved = Unsaved::new();
     let write = move || {
@@ -398,7 +463,7 @@ pub(crate) fn change(how: impl FnOnce(&mut Settings)) -> bool {
         let (Some(folder), Some(settings)) = (files::folder(), CURRENT.lock().clone()) else {
             return;
         };
-        if let Err(error) = write(&folder, &settings) {
+        if let Err(error) = patiently(PATIENCE, || write(&folder, &settings)) {
             eprintln!("The settings were not saved: {error}");
         }
     };
@@ -408,58 +473,301 @@ pub(crate) fn change(how: impl FnOnce(&mut Settings)) -> bool {
     true
 }
 
-fn read(file: &Path) -> Settings {
-    let mut text = String::new();
-    let read = fs::File::open(file).and_then(|file| file.take(MOST + 1).read_to_string(&mut text));
-    match read {
-        Ok(size) if size as u64 <= MOST => parse(&text),
-        Ok(_) => {
-            eprintln!("The settings file is too large; the defaults count.");
-            Settings::default()
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Settings::default(),
-        Err(error) => {
-            eprintln!("The settings file cannot be read; the defaults count: {error}");
-            Settings::default()
-        }
-    }
+/// What is in the place of the file.
+enum Found {
+    Nothing,
+    /// It is no file of settings, or too large for one.
+    Damaged,
+    Settings(Box<Settings>),
 }
 
-fn parse(text: &str) -> Settings {
-    let mut settings: Settings = serde_json::from_str(text).unwrap_or_else(|error| {
-        eprintln!("The settings file is damaged; the defaults count: {error}");
-        Settings::default()
-    });
-    if !KEEP_DAYS.contains(&settings.history.keep_days) {
-        settings.history.keep_days = History::default().keep_days;
+/// An error: there is a file, and it cannot be read now.
+fn look(file: &Path) -> io::Result<Found> {
+    let mut bytes = Vec::new();
+    let file = match fs::File::open(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Found::Nothing),
+        file => file?,
+    };
+    if file.take(MOST + 1).read_to_end(&mut bytes)? as u64 > MOST {
+        eprintln!("The settings file is too large.");
+        return Ok(Found::Damaged);
     }
+    Ok(match parsed(&bytes) {
+        Ok(settings) => Found::Settings(Box::new(settings)),
+        Err(error) => {
+            eprintln!("The settings file is damaged: {error}");
+            Found::Damaged
+        }
+    })
+}
+
+/// The settings in this folder. An error: there are some, and they cannot be read now.
+fn read(folder: &Path) -> io::Result<Settings> {
+    Ok(match look(&folder.join(FILE))? {
+        Found::Settings(settings) => *settings,
+        Found::Damaged => after_damage(),
+        // The program can end after it has set a damaged file aside and before the new one has its
+        // name.
+        Found::Nothing if new_file(folder).try_exists()? && has_set_aside(folder)? => {
+            after_damage()
+        }
+        Found::Nothing => Settings::default(),
+    })
+}
+
+/// The defaults, but nothing that the user may have turned off goes on by itself: the history waits
+/// until a window has said that it is kept, and the update check until the user turns it on.
+fn after_damage() -> Settings {
+    let mut settings = Settings::default();
+    settings.history.waits = true;
+    settings.updates.set_check(false);
     settings
 }
 
+fn parsed(text: &[u8]) -> serde_json::Result<Settings> {
+    let mut settings: Settings = serde_json::from_slice(text)?;
+    if !KEEP_DAYS.contains(&settings.history.keep_days) {
+        settings.history.keep_days = History::default().keep_days;
+    }
+    Ok(settings)
+}
+
+/// The text of the file. An error if [`look`] would not take it.
+fn written(settings: &Settings) -> io::Result<String> {
+    let fits = |text: &String| text.len() as u64 <= MOST;
+    let text = serde_json::to_string_pretty(settings)?;
+    let text = if fits(&text) {
+        text
+    } else {
+        serde_json::to_string(settings)?
+    };
+    if fits(&text) {
+        Ok(text)
+    } else {
+        Err(io::Error::other("they are too large for the file"))
+    }
+}
+
 fn write(folder: &Path, settings: &Settings) -> io::Result<()> {
+    let text = written(settings)?;
     fs::create_dir_all(folder)?;
-    let text = serde_json::to_string_pretty(settings).map_err(io::Error::other)?;
-    let new = folder.join(format!("{FILE}.new"));
-    fs::write(&new, text)?;
+    let (file, new) = (folder.join(FILE), new_file(folder));
+    write_new(&new, &text)?;
+    if matches!(look(&file)?, Found::Damaged) {
+        set_aside(&file)?;
+    }
     // Replaces the old file in one step.
-    fs::rename(&new, folder.join(FILE))
+    fs::rename(&new, file)
+}
+
+/// Where the settings are written before they take the place of the file.
+fn new_file(folder: &Path) -> PathBuf {
+    folder.join(format!("{FILE}.new"))
+}
+
+/// All of it is on the disk afterwards. Otherwise a power cut after the renaming could leave a file
+/// with the right name and nothing in it.
+fn write_new(file: &Path, text: &str) -> io::Result<()> {
+    let mut file = fs::File::create(file)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
+/// Gives the damaged file a name that nothing has yet.
+fn set_aside(file: &Path) -> io::Result<()> {
+    let [begin, end] = SET_ASIDE;
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let mut at = since.map_or(0, |since| since.as_secs());
+    loop {
+        let to = file.with_file_name(format!("{begin}{at}{end}"));
+        if !to.try_exists()? {
+            return fs::rename(file, to);
+        }
+        at += 1;
+    }
+}
+
+/// Whether a file with this name is a damaged one that was set aside.
+pub(crate) fn is_set_aside(name: &str) -> bool {
+    let [begin, end] = SET_ASIDE;
+    let at = name.strip_prefix(begin).and_then(|at| at.strip_suffix(end));
+    at.is_some_and(|at| !at.is_empty() && at.bytes().all(|digit| digit.is_ascii_digit()))
+}
+
+fn has_set_aside(folder: &Path) -> io::Result<bool> {
+    let entries = match fs::read_dir(folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        entries => entries?,
+    };
+    for entry in entries {
+        if entry?.file_name().to_str().is_some_and(is_set_aside) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::windows::fs::OpenOptionsExt as _;
+
+    fn parse(text: &str) -> Settings {
+        parsed(text.as_bytes()).unwrap()
+    }
+
+    /// The names in the folder, in their order.
+    fn names(folder: &Path) -> Vec<String> {
+        let entries = fs::read_dir(folder).unwrap();
+        let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        let mut names: Vec<_> = names.collect();
+        names.sort();
+        names
+    }
+
+    const OFF: &str = r#"{ "history": { "keep": false }, "updates": { "check": false } }"#;
 
     #[test]
-    fn a_missing_damaged_or_large_file_means_the_defaults() {
+    fn only_a_missing_file_means_the_defaults() {
+        let folder = tempfile::tempdir().unwrap();
+        assert_eq!(read(folder.path()).unwrap(), Settings::default());
+        let missing = folder.path().join("missing");
+        assert_eq!(read(&missing).unwrap(), Settings::default());
+        let history = Settings::default().history;
+        assert!(history.keep && !history.waits);
+    }
+
+    #[test]
+    fn a_file_that_is_in_use_is_read_a_moment_later_and_never_overwritten() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join(FILE);
-        assert_eq!(read(&file), Settings::default());
-        fs::write(&file, "{ \"history\": ").unwrap();
-        assert_eq!(read(&file), Settings::default());
+        fs::write(&file, OFF).unwrap();
+        let mut alone = fs::File::options();
+        alone.read(true).share_mode(0);
+        let held = alone.open(&file).unwrap();
+        let result = patiently(Duration::from_millis(250), || read(folder.path()));
+        assert!(result.is_err(), "the defaults would turn the history on");
+        assert!(write(folder.path(), &Settings::default()).is_err());
+
+        let other = thread::spawn(move || {
+            thread::sleep(PAUSE * 3);
+            drop(held);
+        });
+        let settings = patiently(Duration::from_secs(20), || read(folder.path())).unwrap();
+        other.join().unwrap();
+        assert_eq!(settings, parse(OFF));
+        assert_eq!(fs::read_to_string(&file).unwrap(), OFF);
+    }
+
+    /// Half a file, an empty one, one of zeros as after a power cut, and one that is too large.
+    fn damaged() -> [Vec<u8>; 4] {
         let large = format!("{{ \"x\": \"{}\" }}", "a".repeat(MOST as usize));
-        fs::write(&file, large).unwrap();
-        assert_eq!(read(&file), Settings::default());
-        assert!(History::default().keep);
+        [
+            OFF.as_bytes()[..30].to_vec(),
+            Vec::new(),
+            vec![0; 60],
+            large.into_bytes(),
+        ]
+    }
+
+    #[test]
+    fn after_a_damaged_or_large_file_the_history_waits_for_the_user() {
+        for damaged in damaged() {
+            let folder = tempfile::tempdir().unwrap();
+            let folder = folder.path();
+            fs::write(folder.join(FILE), &damaged).unwrap();
+            let mut settings = read(folder).unwrap();
+            assert!(settings.history.waits && !settings.history.told);
+            assert_eq!(settings.updates.check(), Some(false));
+            assert_eq!(names(folder), [FILE], "reading changes nothing");
+
+            // Another change does not end the waiting, also not for the next start.
+            settings.window.set_speed(Speed::Low);
+            write(folder, &settings).unwrap();
+            let aside = names(folder).remove(0);
+            assert!(is_set_aside(&aside), "{aside}");
+            assert_eq!(names(folder), [aside.as_str(), FILE]);
+            assert_eq!(fs::read(folder.join(&aside)).unwrap(), damaged);
+            assert_eq!(read(folder).unwrap(), settings);
+
+            settings.history.waits = false;
+            write(folder, &settings).unwrap();
+            assert!(!read(folder).unwrap().history.waits);
+            assert_eq!(names(folder).len(), 2, "a good file is not set aside");
+        }
+    }
+
+    #[test]
+    fn no_damaged_file_takes_the_place_of_another() {
+        let folder = tempfile::tempdir().unwrap();
+        for text in ["one", "two", "three"] {
+            fs::write(folder.path().join(FILE), text).unwrap();
+            write(folder.path(), &Settings::default()).unwrap();
+        }
+        assert_eq!(names(folder.path()).len(), 4);
+    }
+
+    #[test]
+    fn a_crash_between_writing_and_renaming_changes_no_choice() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let new = new_file(folder);
+        fs::write(folder.join(FILE), OFF).unwrap();
+        for left in ["{ \"history\": ", "{}"] {
+            fs::write(&new, left).unwrap();
+            assert_eq!(read(folder).unwrap(), parse(OFF));
+        }
+        write(folder, &parse(OFF)).unwrap();
+        assert_eq!(names(folder), [FILE]);
+
+        // The old file was damaged and is set aside, and the new one has not its name yet.
+        fs::write(folder.join(FILE), "{").unwrap();
+        fs::write(&new, "{}").unwrap();
+        set_aside(&folder.join(FILE)).unwrap();
+        assert!(read(folder).unwrap().history.waits);
+
+        // A user who deletes the file begins again as at the first start.
+        write(folder, &Settings::default()).unwrap();
+        fs::remove_file(folder.join(FILE)).unwrap();
+        assert_eq!(read(folder).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn nothing_is_written_that_could_not_be_read_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut settings = parse(OFF);
+        write(folder.path(), &settings).unwrap();
+        let app = |at: usize| App {
+            key: format!("exe:harbor labs/{at}.exe"),
+            name: "Harbor".into(),
+        };
+        // With a line for each value it would be too large.
+        settings.history.not_recorded = (0..900).map(app).collect();
+        let lines = serde_json::to_string_pretty(&settings).unwrap();
+        assert!(lines.len() as u64 > MOST);
+        write(folder.path(), &settings).unwrap();
+        assert_eq!(read(folder.path()).unwrap(), settings);
+
+        settings.history.not_recorded = (0..2000).map(app).collect();
+        assert!(write(folder.path(), &settings).is_err());
+        let kept = read(folder.path()).unwrap();
+        assert_eq!(kept.history.not_recorded.len(), 900);
+        assert_eq!(names(folder.path()), [FILE]);
+    }
+
+    #[test]
+    fn only_the_name_of_a_file_that_was_set_aside_is_known() {
+        assert!(is_set_aside("settings.bad-1766000000.json"));
+        for other in [
+            FILE,
+            "settings.json.new",
+            "settings.bad-.json",
+            "settings.bad-idea.json",
+            "settings.bad-1766000000.json.txt",
+            "my settings.bad-1766000000.json",
+        ] {
+            assert!(!is_set_aside(other), "{other}");
+        }
     }
 
     #[test]
@@ -653,7 +961,7 @@ mod tests {
         assert_eq!(saved["theme"], "dusk");
         assert_eq!(saved["history"]["pause"], 5);
         assert_eq!(saved["history"]["keep"], false);
-        assert_eq!(read(&folder.path().join(FILE)), settings);
+        assert_eq!(read(folder.path()).unwrap(), settings);
         // The new file took the place of the old one.
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }

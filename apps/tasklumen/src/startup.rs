@@ -3,12 +3,13 @@
 
 use parking_lot::{Condvar, Mutex};
 use std::{panic, sync::Once, thread, time::Duration};
-use tasklumen_ipc::win::{registry::Hive, replacement::Replacement, shell::open_inbox};
+use tasklumen_ipc::win::{
+    handle::Com, registry::Hive, replacement::Replacement, shell::open_inbox,
+};
 use windows::{
     Win32::{
         Foundation::MAX_PATH,
         System::{
-            Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx},
             SystemInformation::GetSystemDirectoryW,
             Threading::{GetCurrentProcess, TerminateProcess},
         },
@@ -153,12 +154,11 @@ pub(crate) fn open_windows_task_manager() {
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };
-    // SAFETY: this thread belongs to us and uses COM for nothing else. `info` and the text it
-    // points to live until the call returns.
-    let result = unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        ShellExecuteExW(&mut info)
-    };
+    // Windows asks for COM on this thread. A program opens also without it.
+    let _com = Com::new();
+    // SAFETY: `info` says how long it is, and the text it points to ends with a zero and lives until
+    // the call returns.
+    let result = unsafe { ShellExecuteExW(&mut info) };
     if let Err(error) = result {
         eprintln!("Windows Task Manager could not be opened: {error}");
     }

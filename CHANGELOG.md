@@ -36,6 +36,13 @@ All notable changes are listed here. The format follows
 
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- A settings file that another program has open at the start is read a moment later. If it still cannot be read,
+  Tasklumen leaves it alone, records nothing and says so in Settings. Until now the defaults took its place, and
+  with them a history that was turned off came back.
+- A damaged settings file is kept under another name when a new one takes its place. Tasklumen says that it uses
+  the defaults again, and records nothing before that. A new settings file is on the disk before it replaces the
+  old one.
+- The icon in the tray also comes back when Explorer starts again while the menu of the icon is open.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

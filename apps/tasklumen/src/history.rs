@@ -5,7 +5,7 @@
 //! frames of the first moments are not kept. Only the one Tasklumen of the user writes ([C34]).
 
 use crate::{app::Args, files, settings};
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use std::{
     collections::BTreeSet,
     fs,
@@ -80,7 +80,10 @@ pub(crate) fn wanted(args: &Args) -> bool {
 pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
     let work = move || {
         // Settings shows what the user chose also when no history can be kept.
-        let wishes = settings::load().history;
+        if settings::load().is_none() {
+            return;
+        }
+        let wishes = once_told();
         let Some(pc) = first_facts(&*source) else {
             eprintln!("No history is kept: the size of the memory is not known.");
             return;
@@ -136,6 +139,27 @@ pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
     {
         eprintln!("No history is kept: {error}");
     }
+}
+
+/// Rings when the user has heard of the history, or has decided about it.
+static TOLD: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
+
+/// What the user chose. After a damaged file nobody knows whether the history was off, so this
+/// waits until a window has said that one is kept, and nothing is recorded before.
+fn once_told() -> settings::History {
+    let mut told = TOLD.0.lock();
+    loop {
+        let wishes = settings::current().history;
+        if !wishes.waits {
+            return wishes;
+        }
+        TOLD.1.wait(&mut told);
+    }
+}
+
+fn is_told() {
+    let _told = TOLD.0.lock();
+    TOLD.1.notify_all();
 }
 
 /// So long a start waits for the first reading.
@@ -204,6 +228,7 @@ impl HistoryControl for Control {
             erasing = Erasing::Running;
         }
         HistoryState {
+            choices: settings::choices(),
             keep: wishes.keep,
             keep_days: wishes.keep_days,
             file_bytes: wishes.keep.then(file_size).flatten(),
@@ -215,7 +240,11 @@ impl HistoryControl for Control {
     }
 
     fn told(&self) {
-        settings::change(|settings| settings.history.told = true);
+        settings::change(|settings| {
+            settings.history.told = true;
+            settings.history.waits = false;
+        });
+        is_told();
     }
 
     /// Until the settings are read, a click changes nothing.
@@ -223,10 +252,12 @@ impl HistoryControl for Control {
         let changed = |settings: &mut settings::Settings| {
             settings.history.keep = keep;
             settings.history.paused_until = None;
+            settings.history.waits = false;
         };
         if settings::current().history.keep == keep || !settings::change(changed) {
             return;
         }
+        is_told();
         // Off ends a pause: what stays in memory goes on.
         if PAUSED_UNTIL.swap(0, Ordering::Relaxed) != 0
             && let Some(store) = STORE.get()

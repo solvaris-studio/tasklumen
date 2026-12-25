@@ -512,6 +512,11 @@ value-per-second = { $count } в секунду
 value-active = занят на { $pct }
 value-uptime = { $days } дн. { $hours } ч
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Не удаётся прочитать файл параметров, поэтому ничего не записывается и здесь ничего нельзя изменить. Tasklumen попробует снова при следующем запуске.
+settings-damaged = Файл параметров был повреждён, поэтому Tasklumen снова использует значения по умолчанию.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Журнал

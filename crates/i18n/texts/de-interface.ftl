@@ -478,6 +478,11 @@ value-per-second = { $count } pro Sekunde
 value-active = zu { $pct } ausgelastet
 value-uptime = { $days } Tage { $hours } Std.
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Die Datei der Einstellungen kann nicht gelesen werden. Deshalb wird nichts aufgezeichnet, und hier lässt sich nichts ändern. Tasklumen versucht es beim nächsten Start wieder.
+settings-damaged = Die Datei der Einstellungen war beschädigt, deshalb verwendet Tasklumen wieder die Standardwerte.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Verlauf

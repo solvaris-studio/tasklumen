@@ -13,7 +13,7 @@ use super::{
 use crate::direction::Sides as _;
 use crate::{
     settings::{self, Ask, FirstRun},
-    theme::{Palette, Tokens},
+    theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -58,12 +58,17 @@ impl MainView {
     pub(super) fn first_run_height(block: &FirstRun, width: f32, window: &Window) -> f32 {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
+        let strong = TypeRole {
+            weight: body.strong,
+            ..body
+        };
+        let title = height(window, &plain(&block.title), strong, width.min(COLUMN));
         let button = title_bar::measure(window, &block.off, body).ceil() + 26.;
         let words = width.min(COLUMN) - 24. - button;
         let name = height(window, &plain(&block.history.name), body, words);
         let why = height(window, &plain(&block.history.text), small, words);
         let row = (20. + name + 2. + why).max(48.) + 1.;
-        f32::from(body.line) + HEADING + row + LINK
+        title + HEADING + row + LINK
     }
 
     pub(super) fn first_run_block(
@@ -86,6 +91,7 @@ impl MainView {
             .items_s()
             .child(
                 text(body)
+                    .w_full()
                     .font_weight(body.strong)
                     .mb(px(HEADING))
                     .child(block.title),
