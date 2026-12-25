@@ -4,6 +4,7 @@
 
 use super::{
     MainView,
+    reach::Reach as _,
     settings::{segment_face, segments},
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, Way, has_rows},
 };
@@ -92,7 +93,7 @@ pub(super) fn one_of(
                 down(this, window, cx);
             }
         }))
-        .stop(palette)
+        .stop_around(palette)
 }
 
 /// One choice in such a control: what it is for the screen reader, and the click that chooses it.
@@ -118,6 +119,7 @@ pub(super) fn choice(
     }
     let choose = choose.clone();
     face.cursor_pointer()
+        .in_reach()
         .on_click(cx.listener(move |this, _, window, cx| {
             choose(this, at, window, cx);
             cx.notify();

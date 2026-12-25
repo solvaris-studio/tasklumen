@@ -8,6 +8,7 @@ use super::{
     heard::Heard as _,
     pages::M,
     paragraph,
+    reach::Reach as _,
     stops::{Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -720,6 +721,7 @@ impl MainView {
                             .text_color(palette.ink_2)
                             .child(length.clone()),
                     )
+                    .in_reach()
                     .on_click(cx.listener(move |this, _, _, cx| this.choose_finding(start, cx)))
                     .children(chosen.then(|| frame(&self.table_focus, palette)))
                     .into_any_element()

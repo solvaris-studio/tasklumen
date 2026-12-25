@@ -23,7 +23,7 @@ All notable changes are listed here. The format follows
   choices and why something is off, Look back with its findings as a list and its picture in words, the
   search for who uses a file or port as a table, the command palette, the menu of a row, the note at the
   first start, the small window at the tray and the widget. It says once what came of a click, how a
-  search ended, and which entry of the palette is chosen.
+  search ended, and which entry of the palette is chosen. It can also press what is scrolled out of view.
 - On Settings and Look back each choice is one stop of the Tab key, and the arrows choose in it. "Keep for"
   waits for Enter, because a shorter time deletes. The list of apps on Settings, the findings of Look back
   and every link and word in the small window at the tray work without a mouse too.

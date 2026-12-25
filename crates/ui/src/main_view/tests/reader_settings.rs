@@ -8,8 +8,12 @@ use super::{
     reader::{focused, in_front, nodes, told, with_role},
     run_until, sim,
 };
-use crate::{Page, main_view::MainView, settings::Picking};
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use crate::{
+    Page,
+    main_view::{MainView, reach::for_tests::ask},
+    settings::Picking,
+};
+use gpui_kit::{Entity, TestAppContext, VisualTestContext, px, size};
 use serde_json::Value;
 use std::sync::Arc;
 use tasklumen_core::{
@@ -49,6 +53,57 @@ fn tab_to(role: &str, name: &str, cx: &mut VisualTestContext) {
         }
     }
     panic!("Tab does not lead to {role} {name}");
+}
+
+#[gpui_kit::test]
+fn the_reader_can_press_what_is_scrolled_out_of_view(cx: &mut TestAppContext) {
+    let (view, _, cx) = open_settings(cx);
+    cx.simulate_resize(size(px(720.), px(480.)));
+    draw(cx);
+    let place = |cx: &mut VisualTestContext| cx.debug_bounds("settings-all").expect("the button");
+    assert!(place(cx).top() > px(480.), "{:?}", place(cx));
+    // To see it does not press it.
+    let at = place(cx);
+    cx.update(|window, _| ask(at, false, window));
+    for _ in 0..4 {
+        draw(cx);
+    }
+    assert!(place(cx).bottom() < px(480.), "{:?}", place(cx));
+    assert!(!view.read_with(cx, |view, _| view.asks()));
+
+    // Away from it again: the press alone leads there too, and comes once.
+    view.update(cx, |view, cx| view.scroll_page(-100., cx));
+    draw(cx);
+    let at = place(cx);
+    assert!(at.top() > px(480.), "{at:?}");
+    cx.update(|window, _| ask(at, true, window));
+    for _ in 0..4 {
+        draw(cx);
+    }
+    assert!(view.read_with(cx, |view, _| view.asks()));
+    press("escape", cx);
+    for _ in 0..4 {
+        draw(cx);
+    }
+    assert!(!view.read_with(cx, |view, _| view.asks()));
+}
+
+/// A press on a group would click its middle, and so choose what stands there.
+#[gpui_kit::test]
+fn the_reader_presses_a_choice_but_not_the_group_around_it(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_settings(cx);
+    let nodes = nodes(cx);
+    let takes_a_press = |node: &Value| {
+        let actions = node["on_action"].as_array();
+        actions.is_some_and(|actions| actions.iter().any(|action| action == "Click"))
+    };
+    let groups = with_role(&nodes, "RadioGroup");
+    assert!(groups.len() >= 2, "{groups:?}");
+    for group in groups {
+        assert!(!takes_a_press(group), "{group}");
+    }
+    let choices = with_role(&nodes, "RadioButton");
+    assert!(choices.iter().any(|one| takes_a_press(one)), "{choices:?}");
 }
 
 #[gpui_kit::test]
