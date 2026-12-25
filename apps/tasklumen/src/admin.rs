@@ -6,6 +6,7 @@
 //! until the approval ends, the connection stays open, also while no window is open
 //! (`contracts.md` 13.2). Nothing ends with the window; only "Give up" and the end of the app do.
 
+use crate::replacement;
 use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::ptr;
@@ -16,10 +17,8 @@ use std::time::{Duration, Instant};
 use tasklumen_core::model::StartupSource;
 use tasklumen_ipc::ids::{EntryId, GrantRequestId, PlanId};
 use tasklumen_ipc::msg::{self, Action, GrantState, Reply, Request, Role, TargetCheck, TargetId};
-use tasklumen_ipc::names::file;
 use tasklumen_ipc::win::client::{self, Client, ClientError};
 use tasklumen_ipc::win::event::Event;
-use tasklumen_ipc::win::install::Install;
 use tasklumen_ui::{
     Admin, AdminControl, Ask, Check, Failure, Grant, Missing, Outcome, Refusal, ServiceOp, Target,
     Warning, Work,
@@ -734,12 +733,7 @@ impl Link for Live {
 /// Whether this copy may ask the service: only the copy that setup installed gets an approval
 /// (`service.md` D7), and only if this PC has the service.
 fn this_copy() -> Option<Missing> {
-    let this = std::env::current_exe().ok();
-    let install = Install::of_this_pc().ok();
-    let ours = this
-        .zip(install)
-        .and_then(|(this, install)| install.version_of(&this, &[file::APP]));
-    if ours.is_none() {
+    if !replacement::is_installed_copy() {
         return Some(Missing::NotThisCopy);
     }
     match client::is_installed() {

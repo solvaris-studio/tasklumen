@@ -185,6 +185,21 @@ fn a_link_to_another_place_is_never_followed() {
 }
 
 #[test]
+fn a_name_is_only_looked_for_on_this_pc() {
+    let folder = folder();
+    let look = |name| exists(&folder.path().join(name));
+    assert_eq!(look(r"real\a.pkg"), Ok(true));
+    assert_eq!(look("real"), Ok(true));
+    assert_eq!(look(r"real\b.pkg"), Ok(false));
+    // Without the folder nobody can say it.
+    assert!(look(r"missing\a.pkg").is_err());
+    new_link(&folder.path().join("share"), SHARE);
+    assert_eq!(look(r"share\a.pkg"), Err(OpenError::NotLocal));
+    let share = Path::new(r"\\tasklumen.invalid\share\a.pkg");
+    assert_eq!(exists(share), Err(OpenError::NotLocal));
+}
+
+#[test]
 fn links_in_a_circle_come_to_an_end() {
     let folder = folder();
     let [one, two] = ["one", "two"].map(|name| folder.path().join(name));
