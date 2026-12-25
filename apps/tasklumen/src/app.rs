@@ -1,8 +1,8 @@
 use crate::{
-    history, instance, main_window,
+    crashes, history, instance, main_window,
     marks::{self, Mark},
     startup::{self, Ending},
-    uninstall,
+    tray, uninstall,
 };
 use std::future::Ready;
 use std::sync::Arc;
@@ -188,6 +188,12 @@ pub(crate) fn run() {
             }
         },
     };
+    if let Source::Live(live) = &probe
+        && instance.is_some()
+        && (history::wanted(&args) || tray::wanted(&args))
+    {
+        crashes::watch(&live.statics());
+    }
     // Without a graphics session at first, because a failure to create one then is an error that
     // can be handled. The default start panics.
     let app = gpui_kit::application()

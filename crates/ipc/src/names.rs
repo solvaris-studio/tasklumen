@@ -35,6 +35,8 @@ pub mod file {
     pub const HISTORY: &str = "history.db";
     /// What the user chose, beside the history.
     pub const SETTINGS: &str = "settings.json";
+    /// Where Tasklumen crashed, beside the history, until the next start.
+    pub const CRASH: &str = "crash.json";
     /// Windows' own Task Manager, in System32.
     pub const TASK_MANAGER: &str = "Taskmgr.exe";
 }

@@ -1,0 +1,18 @@
+{
+  "name": "tasklumen-crash-reports",
+  "private": true,
+  "description": "The server that counts the crash reports of Tasklumen",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "packageManager": "pnpm@11.18.0+sha512.33d83c77da82f49fba836925c6f1b841181ec3132b670639bd012f7075f5c7cf634c5f870147c19aae7478fac01df09d8892e880454896edd23ee9b33757563c",
+  "scripts": {
+    "check": "wrangler types && tsc",
+    "test": "node --test \"test/*.test.js\"",
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
+  }
+}
