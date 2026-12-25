@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     #[ignore = "changes the PC"]
-    fn a_service_stops_and_starts_again() {
+    fn machine_a_service_stops_and_starts_again() {
         testing::only_on_a_disposable_machine();
         let name = "W32Time".as_ref();
         assert_eq!(start(name), Ok(()));

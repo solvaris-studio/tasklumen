@@ -71,6 +71,8 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets --features tasklumen/fault-switches --locked -- -D warnings
+      # Alone, as it is built for a release. Above, other programs give it parts that it must not use.
+      - run: cargo clippy -p tasklumen-service --locked -- -D warnings
       - run: cargo test --workspace --features tasklumen/fault-switches --locked --no-fail-fast
 
   app:
@@ -99,6 +101,37 @@ jobs:
         run: .github/scripts/start-app.ps1 -Exe target/quick/tasklumen.exe -Runs 10
       - name: Starts that go wrong, with the real Windows Task Manager
         run: cargo test --profile quick -p tasklumen --features fault-switches --locked -- --include-ignored
+
+  # The tests that change the PC: the service as SYSTEM, its approval, and the replacement of Windows
+  # Task Manager. They refuse to run without the variable, and it is set only here, never on a PC of
+  # ours.
+  machine:
+    name: Tests that change the PC (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: ARM64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TASKLUMEN_MACHINE_TESTS: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # One of the tests replaces Windows Task Manager with these.
+      - run: cargo build -p tasklumen-launcher --bins --examples --locked
+      - name: Run all of them, one at a time
+        shell: pwsh
+        run: .github/scripts/machine-tests.ps1
 
   # Setup as people download it: install, again, replace Windows Task Manager and back, uninstall,
   # update a published beta with its window open and one that is only in the tray, then the per-user copy. It changes the PC, so it runs only here, never on
@@ -277,7 +310,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [format, portable, check, app, lifecycle, vendor, worker, dependencies, secrets, workflows, website]
+    needs: [format, portable, check, app, machine, lifecycle, vendor, worker, dependencies, secrets, workflows, website]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
