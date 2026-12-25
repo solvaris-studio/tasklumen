@@ -19,6 +19,14 @@ All notable changes are listed here. The format follows
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
   numbers that change every second, and nothing while another window is in front.
+- A screen reader finds the rest of the window and the small ones: Settings with its groups, switches and
+  choices and why something is off, Look back with its findings as a list and its picture in words, the
+  search for who uses a file or port as a table, the command palette, the menu of a row, the note at the
+  first start, the small window at the tray and the widget. It says once what came of a click, how a
+  search ended, and which entry of the palette is chosen.
+- On Settings and Look back each choice is one stop of the Tab key, and the arrows choose in it. "Keep for"
+  waits for Enter, because a shorter time deletes. The list of apps on Settings, the findings of Look back
+  and every link and word in the small window at the tray work without a mouse too.
 - In a contrast theme of Windows the window takes its colours from Windows: grounds, text, lines, links,
   disabled text, and a frame in the colour of highlight around the selected page and row.
 - A screen reader says a question as an alert, with its reason, and the name of every button in it. On

@@ -702,6 +702,16 @@ look-when = { $from } 至 { $to }，{ $length }。
 look-show-app = 在“进程”中显示 { $app }
 look-app-gone = { $app } 现在没有运行。
 look-open = 回顾
+look-range = 显示的时间
+look-range-off = 历史记录没有保留这么久。
+look-list = 拖慢电脑的原因
+look-row = { $time }，{ $title }，{ $length }
+look-row-day = { $day }，{ $time }，{ $title }，{ $length }
+look-picture = { $range }。{ $times }。{ $count ->
+    [0] 没有任何内容高于这条线。
+   *[other] { $count } 次高于这条线。
+}
+look-picture-gap = { $times }，{ $words }。
 
 ## The command line: `tl history` and `tl ps`.
 

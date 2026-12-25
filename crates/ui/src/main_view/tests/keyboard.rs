@@ -23,7 +23,7 @@ use tasklumen_core::{
 };
 
 /// Each key goes down and up again: Enter and the space bar press a button when they come up.
-fn press(keys: &'static str, cx: &mut VisualTestContext) {
+pub(super) fn press(keys: &'static str, cx: &mut VisualTestContext) {
     for key in keys.split(' ') {
         cx.simulate_keystrokes(key);
         draw(cx);
@@ -38,7 +38,7 @@ fn page(view: &Entity<MainView>, cx: &mut VisualTestContext) -> Page {
     view.read_with(cx, |view, _| view.page)
 }
 
-fn go_to(view: &Entity<MainView>, page: Page, cx: &mut VisualTestContext) {
+pub(super) fn go_to(view: &Entity<MainView>, page: Page, cx: &mut VisualTestContext) {
     cx.update(|window, cx| view.update(cx, |view, cx| view.open_page(page, window, cx)));
     draw(cx);
 }

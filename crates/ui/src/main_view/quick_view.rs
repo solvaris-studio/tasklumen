@@ -3,20 +3,24 @@
 //! as soon as the user turns to something else.
 
 use super::{
-    MainView, begin, lit_paragraph,
-    now_page::{clicks, height, lines, plain, text},
+    MainView, begin,
+    heard::Heard as _,
+    lit_paragraph,
+    now_page::{clicks, heard_link, height, lines, plain, text},
     on, paragraph,
+    stops::{self, Stop as _},
+    told_aloud,
 };
 use crate::direction::{Sides as _, h_flex};
 use crate::{
-    look_back,
+    NextStop, PreviousStop, look_back,
     now::{self, Block, Button, Said},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     App, AppContext as _, Context, FocusHandle, InteractiveElement as _, InteractiveText,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task,
-    Window,
+    IntoElement, ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Task, Window,
     component::{ActiveTheme as _, v_flex},
     div,
     prelude::FluentBuilder as _,
@@ -93,12 +97,20 @@ pub struct QuickView {
     started: QuickStarted,
     /// What came of the click on the button.
     said: Option<Said>,
-    /// What the window said when the pointer came over the button. It stays until the pointer
-    /// leaves, so that a click never meets another button.
+    /// What the window said when the pointer or the keyboard came to the button. It stays until they
+    /// leave, so that a click or a key never meets another button.
     held: Option<Arc<Snapshot>>,
+    /// The pointer is over the button.
+    over: bool,
+    /// The button was pressed. The answer comes also while the pointer or the keyboard is still there.
+    pressed: bool,
     /// The last hour, for its newest finding.
     hour: look_back::Asked,
     focus: FocusHandle,
+    /// Of the button, where the keyboard begins, and of the words that lead somewhere.
+    button_focus: FocusHandle,
+    word_focus: [FocusHandle; stops::ALSO],
+    _focus_lost: Subscription,
     /// The height and the name that the window has.
     high: f32,
     name: String,
@@ -158,7 +170,15 @@ impl QuickView {
         })
         .detach();
         let focus = cx.focus_handle();
-        window.focus(&focus, cx);
+        let stop = || cx.focus_handle().tab_index(0).tab_stop(true);
+        let button_focus = stop();
+        let word_focus = std::array::from_fn(|_| stop());
+        let has_button = now::block(source.latest().as_deref(), &texts)
+            .button
+            .is_some();
+        window.focus(if has_button { &button_focus } else { &focus }, cx);
+        // The button goes once the app was asked to close.
+        let lost = cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx));
         let mut view = Self {
             source,
             actions,
@@ -167,11 +187,16 @@ impl QuickView {
             started,
             said: None,
             held: None,
+            over: false,
+            pressed: false,
             hour: look_back::Asked {
                 range: 0,
                 ..look_back::Asked::default()
             },
             focus,
+            button_focus,
+            word_focus,
+            _focus_lost: lost,
             high: 0.,
             name: String::new(),
             _news: news,
@@ -208,6 +233,26 @@ impl QuickView {
     #[cfg(test)]
     pub(super) fn said(&self) -> Option<&Said> {
         self.said.as_ref()
+    }
+
+    /// The sentence waits while the pointer is over the button, or the keyboard is on it. Where nobody
+    /// uses the keyboard, it is on the button only because it begins there.
+    fn hold(&mut self, window: &Window) {
+        let keys = window.last_input_was_keyboard() || window.is_a11y_active();
+        if !self.over && !(keys && self.button_focus.is_focused(window)) {
+            self.held = None;
+            self.pressed = false;
+        } else if self.held.is_none() && !self.pressed {
+            self.held = self.source.latest();
+        }
+    }
+
+    /// What came of a press on the button, which the screen reader tells by itself. The sentence is
+    /// the name of the window.
+    fn aloud(&self) -> String {
+        let said = self.said.as_ref();
+        said.and_then(|said| said.text(self.source.latest().as_deref(), &self.texts))
+            .unwrap_or_default()
     }
 
     fn shown(&self, window: &Window) -> Shown {
@@ -315,7 +360,7 @@ impl QuickView {
                     self.said = Some(said);
                 }
                 // From here on it has to follow what the app does.
-                self.held = None;
+                (self.held, self.pressed) = (None, true);
             }
             ActionId::OpenPage(to) => self.leave(Goes::To(to), window, cx),
             ActionId::OpenSettings(link) => {
@@ -326,7 +371,7 @@ impl QuickView {
             // The answer is the next sentence, so the window stays.
             ActionId::StillSlow => {
                 self.actions.user_marked(UserMark::StillSlow);
-                self.held = None;
+                (self.held, self.pressed) = (None, true);
             }
             // It goes on after this small window has closed.
             ActionId::RecordMinute => self.leave(Goes::Record, window, cx),
@@ -361,6 +406,10 @@ impl QuickView {
         let pressed = button.clone();
         face.id("quick-button")
             .debug_selector(|| "quick-button".to_owned())
+            .role(Role::Button)
+            .aria_label(button.label.clone())
+            .track_focus(&self.button_focus)
+            .stop(palette)
             .mt(px(GAP))
             .h(px(BUTTON))
             .max_w_full()
@@ -373,7 +422,7 @@ impl QuickView {
             .font_weight(body.strong)
             .cursor_pointer()
             .on_hover(cx.listener(|this, over: &bool, _, cx| {
-                this.held = if *over { this.source.latest() } else { None };
+                (this.over, this.pressed) = (*over, false);
                 cx.notify();
             }))
             .on_click(cx.listener(move |this, _, window, cx| this.press(&pressed, window, cx)))
@@ -391,6 +440,9 @@ fn link(
     text(body)
         .id(id)
         .debug_selector(|| id.to_owned())
+        .role(Role::Link)
+        .aria_label(words.clone())
+        .stop(palette)
         .max_w_full()
         .truncate()
         .cursor_pointer()
@@ -410,7 +462,10 @@ impl Render for QuickView {
             tokens.role("small"),
             tokens.role("value"),
         );
+        self.hold(window);
         let shown = self.shown(window);
+        // It is not there to tell that the pointer left it.
+        self.over &= shown.block.button.is_some();
         let needed = self.needed(&shown, window);
         if needed != self.high {
             self.high = needed;
@@ -435,23 +490,45 @@ impl Render for QuickView {
         let light = (!now::outlined(&verdict) && verdict.state == VerdictState::Finding)
             .then_some((palette.lit, thick));
         let sentence = shown.sentence.paragraphs.iter().enumerate();
+        // The words that lead somewhere, counted over the paragraphs.
+        let mut leads = self.word_focus.iter().enumerate();
         let sentence = sentence.map(|(at, spans)| {
             let (ranges, actions) = clicks(spans, links);
+            let said: String = spans.iter().map(|span| span.text.as_str()).collect();
             let spans = lit_paragraph(spans, words.strong, palette.rule_strong, light);
+            let mut stops = Vec::new();
+            for (range, action) in ranges.iter().zip(&actions) {
+                let Some((place, focus)) = leads.next() else {
+                    break;
+                };
+                let heard = said.get(range.clone()).unwrap_or_default();
+                let heard = heard_link(&self.texts, heard, *action);
+                let action = *action;
+                let press = cx.listener(move |this, _: &gpui_kit::ClickEvent, window, cx| {
+                    this.carry_out(action, None, window, cx);
+                });
+                let (layout, range) = (spans.layout().clone(), range.clone());
+                stops.push(stops::word(
+                    place, focus, layout, range, heard, &palette, press,
+                ));
+            }
             let view = cx.weak_entity();
-            InteractiveText::new(("quick-sentence", at), spans).on_click(
+            let spans = InteractiveText::new(("quick-sentence", at), spans).on_click(
                 ranges,
                 move |which, window, cx| {
                     let _ = view.update(cx, |this, cx| {
                         this.carry_out(actions[which], None, window, cx);
                     });
                 },
-            )
+            );
+            div().relative().w_full().child(spans).children(stops)
         });
         let sentence: Vec<_> = sentence.collect();
         let block = &shown.block;
         let state = block.state.clone().map(|state| {
             text(small)
+                .id("quick-state")
+                .reads(state.clone())
                 .font_weight(small.strong)
                 .mb(px(4.))
                 .child(state)
@@ -460,10 +537,13 @@ impl Render for QuickView {
             let number = |count: u32| tasklumen_i18n::Value::Number(f64::from(count));
             let args = [("count", number(count)), ("needed", number(needed))];
             let label = self.texts.text("checking-progress", &args);
+            let label = label.unwrap_or_default();
             text(body)
+                .id("quick-progress")
+                .reads(label.clone())
                 .mt(px(NOTE))
                 .text_color(palette.ink_2)
-                .child(label.unwrap_or_default())
+                .child(label)
         });
         let button = block.button.as_ref();
         let button = button.map(|button| self.button(button, &palette, body, cx));
@@ -471,6 +551,7 @@ impl Render for QuickView {
             text(small)
                 .id("quick-note")
                 .debug_selector(|| "quick-note".to_owned())
+                .reads(note.clone())
                 .w_full()
                 .mt(px(NOTE))
                 .text_color(palette.ink_2)
@@ -485,7 +566,10 @@ impl Render for QuickView {
         });
         let also = (!shown.also.is_empty()).then(|| {
             let found = shown.also.iter().flat_map(|one| one.paragraphs.iter());
+            let heard: Vec<_> = shown.also.iter().map(Sentence::plain).collect();
             text(body)
+                .id("quick-also")
+                .reads(heard.join(" "))
                 .w_full()
                 .mt(px(GAP))
                 .text_color(palette.ink_2)
@@ -502,13 +586,17 @@ impl Render for QuickView {
             .border_y_1()
             .border_color(palette.rule)
             .items_center()
-            .children(readings.into_iter().zip(COLUMNS).map(|(reading, wide)| {
-                v_flex()
-                    .flex_none()
-                    .w(px(wide))
-                    .child(text(small).text_color(palette.ink_2).child(reading.name))
-                    .child(text(value).font_weight(value.strong).child(reading.value))
-            }));
+            .children(readings.into_iter().zip(COLUMNS).enumerate().map(
+                |(at, (reading, wide))| {
+                    v_flex()
+                        .id(("quick-reading", at))
+                        .measures(&reading)
+                        .flex_none()
+                        .w(px(wide))
+                        .child(text(small).text_color(palette.ink_2).child(reading.name))
+                        .child(text(value).font_weight(value.strong).child(reading.value))
+                },
+            ));
         let open = self.texts.text("tray-open", &[]).unwrap_or_default();
         let open = link("quick-open", open, body, &palette).on_click(cx.listener(
             |this, _, window, cx| {
@@ -516,16 +604,31 @@ impl Render for QuickView {
             },
         ));
         let main = shown.block.button.clone();
+        let aloud = self.aloud();
         div()
             .id("quick")
             .debug_selector(|| "quick".to_owned())
+            .role(Role::Group)
+            .aria_label(self.name.clone())
+            .a11y_synthetic_children(move |tree| told_aloud(tree, aloud.into()))
             .key_context(QUICK)
             .track_focus(&self.focus)
             .on_action(|_: &crate::Cancel, window, _| window.remove_window())
             .on_action(cx.listener(move |this, _: &crate::Confirm, window, cx| {
-                if let Some(button) = &main {
-                    this.press(button, window, cx);
+                // Enter on a link is for the link.
+                let is_main = this.focus.is_focused(window) || this.button_focus.is_focused(window);
+                match main.as_ref().filter(|_| is_main) {
+                    Some(button) => this.press(button, window, cx),
+                    None => cx.propagate(),
                 }
+            }))
+            .on_action(cx.listener(|_, _: &NextStop, window, cx| {
+                window.focus_next(cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|_, _: &PreviousStop, window, cx| {
+                window.focus_prev(cx);
+                cx.notify();
             }))
             .size_full()
             .overflow_y_scroll()
@@ -546,6 +649,7 @@ impl Render for QuickView {
                         v_flex()
                             .id("quick-words")
                             .debug_selector(|| "quick-words".to_owned())
+                            .heads(1, self.name.clone())
                             .w_full()
                             .font_family(words.family)
                             .font_weight(words.weight)

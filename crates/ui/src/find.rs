@@ -187,6 +187,12 @@ impl Cell {
             missing: true,
         }
     }
+
+    /// For the screen reader: the words, or why there are none, but never a dash.
+    pub(crate) fn heard(&self) -> String {
+        let why = self.tip.as_ref().filter(|_| self.missing);
+        why.unwrap_or(&self.text).clone()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -280,6 +286,23 @@ pub(crate) struct Row {
     pub(crate) selected: bool,
 }
 
+impl Row {
+    /// For the screen reader, after the name of the app: which process it is, and the values with
+    /// the names of their columns.
+    pub(crate) fn heard(&self, columns: &[String]) -> String {
+        let cells = columns.iter().zip(&self.cells);
+        let cells = cells.map(|(column, cell)| {
+            if cell.missing {
+                cell.heard()
+            } else {
+                format!("{column} {}", cell.text)
+            }
+        });
+        let parts: Vec<String> = self.detail.iter().cloned().chain(cells).collect();
+        parts.join(", ")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Table {
     pub(crate) count: String,
@@ -294,6 +317,15 @@ pub(crate) struct Note {
     pub(crate) text: String,
 }
 
+impl Note {
+    pub(crate) fn plain(&self) -> String {
+        match &self.head {
+            Some(head) => format!("{head} {}", self.text),
+            None => self.text.clone(),
+        }
+    }
+}
+
 /// The page, ready to draw.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Shown {
@@ -304,6 +336,8 @@ pub(crate) struct Shown {
     pub(crate) start: bool,
     /// More can come, and the search can be stopped.
     pub(crate) looking: bool,
+    /// Nothing is known yet: the title only says what is looked for.
+    pub(crate) waits: bool,
     pub(crate) table: Option<Table>,
     pub(crate) notes: Vec<Note>,
     /// The path leads to this computer, and nobody has asked it anything.
@@ -353,6 +387,7 @@ pub(crate) fn page(asked: &Asked, snapshot: Option<&Snapshot>, texts: &Texts) ->
             None => Shown {
                 title: title(texts, "find-looking"),
                 looking: search.id.is_some(),
+                waits: true,
                 ..Shown::default()
             },
             Some(Ok(lockers)) => path_page(search, lockers, asked.selected, snapshot, texts),
@@ -824,6 +859,7 @@ fn port_page(
         _ => {
             return Shown {
                 title: about("find-looking-port"),
+                waits: true,
                 ..Shown::default()
             };
         }

@@ -791,6 +791,17 @@ look-when = De { $from } a { $to }, { $length }.
 look-show-app = Mostrar { $app } em Processos
 look-app-gone = { $app } não está em execução agora.
 look-open = Olhar para trás
+look-range = Período mostrado
+look-range-off = O histórico não é mantido por tanto tempo.
+look-list = O que deixou o PC lento
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nada ficou acima da linha.
+    [one] Uma vez acima da linha.
+   *[other] { $count } vezes acima da linha.
+}
+look-picture-gap = { $times }, { $words }.
 
 ## The command line: `tl history` and `tl ps`.
 

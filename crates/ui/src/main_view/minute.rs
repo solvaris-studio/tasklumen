@@ -1,7 +1,7 @@
 //! "Record one minute" in the window: how it begins and ends, and its words in the title bar, where
 //! every page shows them. What is recorded stands in [`crate::minute`].
 
-use super::{MainView, stops::Stop as _};
+use super::{MainView, heard::Heard as _, stops::Stop as _};
 use crate::direction::Sides as _;
 use crate::{
     minute::{self, Stage},
@@ -9,7 +9,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, Window,
     component::{Icon, IconName, Sizable as _, tooltip::Tooltip},
     div, px,
 };
@@ -109,6 +109,9 @@ impl MainView {
             div()
                 .id("minute-press")
                 .debug_selector(|| "minute-press".into())
+                .role(Role::Button)
+                .aria_label(word.clone())
+                .aria_description(words.clone())
                 .cursor_pointer()
                 .rounded(px(4.))
                 .font_weight(body.strong)
@@ -129,6 +132,8 @@ impl MainView {
             div()
                 .id("minute-close")
                 .debug_selector(|| "minute-close".into())
+                .role(Role::Button)
+                .aria_label(word.clone())
                 .flex()
                 .reading()
                 .items_center()
@@ -162,7 +167,7 @@ impl MainView {
             .font_family(body.family)
             .text_size(body.size)
             .text_color(palette.ink_2)
-            .child(words)
+            .child(div().id("minute-words").reads(words.clone()).child(words))
             .children(press)
             .children(close);
         Some((chip.into_any_element(), width))

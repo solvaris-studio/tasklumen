@@ -701,6 +701,16 @@ look-when = { $from } – { $to }、{ $length }。
 look-show-app = { $app } を [プロセス] で表示
 look-app-gone = { $app } は現在実行されていません。
 look-open = 振り返り
+look-range = 表示する期間
+look-range-off = 履歴はそれほど長く保存されません。
+look-list = PC を遅くしたもの
+look-row = { $time }、{ $title }、{ $length }
+look-row-day = { $day }、{ $time }、{ $title }、{ $length }
+look-picture = { $range }。{ $times }。{ $count ->
+    [0] 線より上になったことはありません。
+   *[other] 線より上になったのは { $count } 回です。
+}
+look-picture-gap = { $times }、{ $words }。
 
 ## The command line: `tl history` and `tl ps`.
 

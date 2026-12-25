@@ -5,6 +5,7 @@
 use super::{
     MainView,
     evidence::{self, Line, Place, Table},
+    heard::Heard as _,
     lit_paragraph, on,
     pages::list_width,
     paragraph,
@@ -27,7 +28,7 @@ use gpui_kit::{
 use tasklumen_core::history::UserMark;
 use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, RowRef, Snapshot};
 use tasklumen_core::rules::{ActionId, Verdict, VerdictState};
-use tasklumen_i18n::{Sentence, Span, Value};
+use tasklumen_i18n::{Sentence, Span, Texts, Value};
 
 /// The margins of the page at both sides.
 const SIDE: f32 = 40.;
@@ -392,23 +393,10 @@ impl MainView {
                                     .h(px((34. * fill.clamp(0., 1.)).max(1.)))
                                     .bg(palette.column)
                             }));
-                        // The reader hears the reading with its detail, also where it is not shown.
                         let cell = h_flex()
                             .id(("now-reading", at))
                             .debug_selector(|| format!("now-reading-{at}"))
-                            .role(Role::Meter)
-                            .aria_label(reading.heard.clone())
-                            .aria_min_numeric_value(0.)
-                            .aria_max_numeric_value(100.);
-                        // In f64, as the words on the screen, so that the value is their number.
-                        let cell = match reading.fill {
-                            Some(fill) => cell.aria_numeric_value((f64::from(fill) * 100.).round()),
-                            None => cell,
-                        };
-                        let cell = match &reading.told {
-                            Some(told) => cell.aria_description(told.clone()),
-                            None => cell,
-                        };
+                            .measures(&reading);
                         let detail = reading.detail.filter(|_| !space.dense);
                         let cell = cell
                             .flex_1()
@@ -559,7 +547,8 @@ impl MainView {
     ) -> gpui_kit::Div {
         let said: String = spans.iter().map(|span| span.text.as_str()).collect();
         let stops = ranges.iter().zip(&actions).map(|(range, action)| {
-            let heard = self.heard_link(said.get(range.clone()).unwrap_or_default(), *action);
+            let heard = said.get(range.clone()).unwrap_or_default();
+            let heard = heard_link(&self.texts, heard, *action);
             let (action, place) = (*action, *stop);
             *stop += 1;
             let press = cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -591,23 +580,6 @@ impl MainView {
             .debug_selector(|| format!("{}-{}", id.0, id.1))
             .child(words)
             .children(stops)
-    }
-
-    /// What the screen reader says of words that lead to a page: "memory, show in Performance".
-    fn heard_link(&self, words: &str, action: ActionId) -> String {
-        let ActionId::OpenPage(to) = action else {
-            return words.to_owned();
-        };
-        let page = super::pages::word_of(to.page).and_then(|id| self.texts.text(id, &[]));
-        let Some(page) = page else {
-            return words.to_owned();
-        };
-        let args = [
-            ("words", Value::Text(words.trim().to_owned())),
-            ("page", Value::Text(page)),
-        ];
-        let heard = self.texts.text("a11y-show-in", &args);
-        heard.unwrap_or_else(|| words.to_owned())
     }
 
     /// The picture, whose columns open their app. It is one stop of the Tab key: the arrows go from
@@ -1036,6 +1008,23 @@ impl MainView {
         }
         words.children(below.map(|table| self.evidence_below(table, palette, cx)))
     }
+}
+
+/// What the screen reader says of words that lead to a page: "memory, show in Performance".
+pub(super) fn heard_link(texts: &Texts, words: &str, action: ActionId) -> String {
+    let ActionId::OpenPage(to) = action else {
+        return words.to_owned();
+    };
+    let page = super::pages::word_of(to.page).and_then(|id| texts.text(id, &[]));
+    let Some(page) = page else {
+        return words.to_owned();
+    };
+    let args = [
+        ("words", Value::Text(words.trim().to_owned())),
+        ("page", Value::Text(page)),
+    ];
+    let heard = texts.text("a11y-show-in", &args);
+    heard.unwrap_or_else(|| words.to_owned())
 }
 
 /// The words of a paragraph that lead somewhere, and where: the name of the app to the app, the word

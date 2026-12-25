@@ -14,10 +14,12 @@ use std::{path::PathBuf, sync::Arc};
 use tasklumen_core::model::{ProbeSource as _, RequestId};
 use tasklumen_core::sim::{SimProbe, Story};
 
-const FILM: &str = r"C:\Films\harvest.mp4";
+pub(super) const FILM: &str = r"C:\Films\harvest.mp4";
 
 /// A window with the page open, on a PC that runs for half a minute.
-fn open_find(cx: &mut TestAppContext) -> (Arc<SimProbe>, Entity<MainView>, &mut VisualTestContext) {
+pub(super) fn open_find(
+    cx: &mut TestAppContext,
+) -> (Arc<SimProbe>, Entity<MainView>, &mut VisualTestContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::init);
     let source = sim(Story::CpuHog);

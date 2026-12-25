@@ -1,7 +1,7 @@
 //! The command palette on the screen (`system-pages.md` 2.7): Ctrl+K, on every page. The keys stay in
 //! the field: Up and Down choose, Enter carries out, Esc closes and the focus goes back.
 
-use super::{MainView, title_bar};
+use super::{MainView, heard::Heard as _, title_bar};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
@@ -11,7 +11,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, HighlightStyle,
-    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, ScrollStrategy,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Role, ScrollStrategy,
     StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle, Window,
     component::{
         Icon, IconName, Sizable as _,
@@ -20,12 +20,17 @@ use gpui_kit::{
     },
     div, px,
 };
+use std::time::Duration;
 use tasklumen_core::model::{Page, RowRef, Speed};
+use tasklumen_i18n::Value;
 
 /// The height of an entry.
 const ENTRY: f32 = 36.;
 /// The height of a heading: 8 over its words and 4 under them.
 const HEADING: f32 = 28.;
+/// The screen reader says how many entries there are this long after the last key (`system-pages.md`
+/// 6), so that it does not speak into the typing.
+const TYPED: Duration = Duration::from_millis(500);
 
 impl MainView {
     /// Ctrl+K: opens the palette, or closes it. Not over a question.
@@ -73,6 +78,8 @@ impl MainView {
         if self.palette.take().is_none() {
             return false;
         }
+        self.news.palette = None;
+        self.news.typed = None;
         let back = self
             .palette_return
             .take()
@@ -89,10 +96,48 @@ impl MainView {
             open.typed(query, snapshot.as_deref(), &self.texts);
             self.palette_scroll.scroll_to_item(0);
             cx.notify();
+            self.news.palette = None;
+            self.news.typed = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(TYPED).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.news.palette = Some(this.palette_found());
+                    cx.notify();
+                });
+            }));
         }
     }
 
-    fn palette_entries(&self) -> Vec<Entry> {
+    /// What the screen reader says once nobody types any more: how many entries there are, and the
+    /// first of them, or that there is none.
+    fn palette_found(&self) -> String {
+        let list = self.palette_entries();
+        let query = self.palette.as_ref().map(|open| open.query.trim());
+        let Some(first) = list.first() else {
+            let typed = Value::Text(query.unwrap_or_default().to_owned());
+            return self
+                .texts
+                .text("palette-nothing", &[("text", typed)])
+                .unwrap_or_default();
+        };
+        let count = [("count", Value::Number(list.len() as f64))];
+        let count = self.texts.text("find-entries", &count).unwrap_or_default();
+        format!("{count}. {}", self.entry_heard(first))
+    }
+
+    /// An entry for the screen reader: "Northwind Browser, 8.5 GB".
+    fn entry_heard(&self, entry: &Entry) -> String {
+        let Some(fact) = &entry.fact else {
+            return entry.words.clone();
+        };
+        let args = [
+            ("app", Value::Text(entry.words.clone())),
+            ("value", Value::Text(fact.clone())),
+        ];
+        let heard = self.texts.text("a11y-column", &args);
+        heard.unwrap_or_else(|| entry.words.clone())
+    }
+
+    pub(super) fn palette_entries(&self) -> Vec<Entry> {
         let Some(open) = &self.palette else {
             return Vec::new();
         };
@@ -116,6 +161,10 @@ impl MainView {
             open.chosen = palette::step(&list, open.chosen, by);
             self.palette_scroll
                 .scroll_to_item(palette::place(&list, open.chosen));
+            // The keyboard stays in the field, so the reader does not follow by itself.
+            let chosen = list.get(open.chosen);
+            self.news.typed = None;
+            self.news.palette = chosen.map(|entry| self.entry_heard(entry));
             cx.notify();
         }
     }
@@ -235,6 +284,7 @@ impl MainView {
                 div().flex_1().min_w_0().child(
                     Input::new(field)
                         .appearance(false)
+                        .role(Role::ComboBox)
                         .aria_label(word("palette-field")),
                 ),
             )
@@ -260,9 +310,17 @@ impl MainView {
                 .gap(px(4.))
                 .font_family(body.family)
                 .text_size(body.size)
-                .child(div().text_color(palette.ink).child(nothing))
                 .child(
                     div()
+                        .id("palette-nothing")
+                        .reads(nothing.clone())
+                        .text_color(palette.ink)
+                        .child(nothing),
+                )
+                .child(
+                    div()
+                        .id("palette-what")
+                        .reads(word("palette-what"))
                         .font_family(small.family)
                         .text_size(small.size)
                         .text_color(palette.ink_2)
@@ -276,6 +334,8 @@ impl MainView {
                 if at == 0 || list[at - 1].heading != entry.heading {
                     rows.push(
                         div()
+                            .id(("palette-heading", at))
+                            .reads(word(entry.heading.key()))
                             .h(px(HEADING))
                             .flex_none()
                             .flex()
@@ -294,6 +354,9 @@ impl MainView {
             }
             v_flex()
                 .id("palette-list")
+                .role(Role::ListBox)
+                .aria_label(word("palette-field"))
+                .aria_size_of_set(list.len())
                 .max_h(px(ENTRY * palette::SHOWN as f32 + HEADING * 2.))
                 .overflow_y_scroll()
                 .track_scroll(&self.palette_scroll)
@@ -309,6 +372,8 @@ impl MainView {
         };
         let panel = v_flex()
             .id("palette")
+            .role(Role::Dialog)
+            .aria_label(word("palette-field"))
             .w(width)
             .p(px(8.))
             .gap(px(4.))
@@ -423,6 +488,11 @@ impl MainView {
             .collect();
         let row = h_flex()
             .id(("palette-entry", at))
+            .role(Role::ListBoxOption)
+            .aria_label(self.entry_heard(entry))
+            .aria_selected(chosen)
+            .aria_disabled(!entry.on)
+            .aria_position_in_set(at)
             .h(px(ENTRY))
             .flex_none()
             .pe(px(12.))

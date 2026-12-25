@@ -791,6 +791,17 @@ look-when = De { $from } à { $to }, { $length }.
 look-show-app = Afficher { $app } dans Processus
 look-app-gone = { $app } n’est pas en cours d’exécution.
 look-open = Rétrospective
+look-range = Période affichée
+look-range-off = L’historique n’est pas conservé aussi longtemps.
+look-list = Ce qui a ralenti le PC
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Rien n’était au-dessus de la ligne.
+    [one] Une fois au-dessus de la ligne.
+   *[other] { $count } fois au-dessus de la ligne.
+}
+look-picture-gap = { $times }, { $words }.
 
 ## The command line: `tl history` and `tl ps`.
 

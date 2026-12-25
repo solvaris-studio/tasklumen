@@ -11,7 +11,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Bounds, ClipboardItem, Context, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window,
+    ParentElement as _, Pixels, Point, Role, StatefulInteractiveElement as _, Styled as _, Window,
     anchored,
     component::{Icon, IconName, v_flex},
     deferred, div, point, px,
@@ -319,6 +319,7 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let entries = ENTRIES.iter().enumerate().map(|(at, entry)| {
+            let place = ENTRIES[..at].iter().flatten().count();
             let Some(entry) = *entry else {
                 return div()
                     .py(px(4.))
@@ -339,6 +340,10 @@ impl MainView {
             };
             let row = h_flex()
                 .id(("menu", at))
+                .role(Role::MenuItem)
+                .aria_label(word.clone())
+                .aria_disabled(!enabled)
+                .aria_position_in_set(place)
                 .h(px(32.))
                 .ps(px(10.))
                 .pe(px(12.))
@@ -365,9 +370,14 @@ impl MainView {
                         })
                         .child(keys)
                 }));
+            let row = match entry.keys() {
+                Some(keys) => row.aria_keyshortcuts(keys),
+                None => row,
+            };
             // The keyboard is on it: the ground of the pointer and a frame of 2 px inside.
             let row = if open.chosen == Some(at) {
-                row.bg(palette.hover_raise)
+                row.aria_active_descendant()
+                    .bg(palette.hover_raise)
                     .border_2()
                     .border_color(palette.ink)
             } else {
@@ -387,6 +397,9 @@ impl MainView {
         });
         let panel = v_flex()
             .id("menu")
+            .role(Role::Menu)
+            .aria_label(open.offer.target.name.clone())
+            .aria_size_of_set(ENTRIES.iter().flatten().count())
             .key_context(MENU)
             .track_focus(&self.menu_focus)
             .on_action(cx.listener(Self::menu_up))

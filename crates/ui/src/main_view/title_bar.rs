@@ -11,7 +11,7 @@ use crate::{
 };
 use gpui_kit::{
     Context, Focusable as _, Font, InteractiveElement as _, IntoElement, ParentElement as _,
-    Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window,
+    Pixels, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window,
     WindowControlArea,
     component::{Icon, IconName, Sizable as _, input::Input},
     div, font, px,
@@ -99,6 +99,8 @@ impl MainView {
             .map(|words| {
                 div()
                     .id("finding")
+                    .role(Role::Link)
+                    .aria_label(words.clone())
                     .flex()
                     .reading()
                     .items_center()

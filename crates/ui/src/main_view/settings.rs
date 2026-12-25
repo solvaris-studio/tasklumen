@@ -4,18 +4,21 @@
 
 use super::{
     MainView,
+    choices::{Choice, choices},
+    heard::Heard as _,
     pages::{M, button, button_face},
-    stops::Stop as _,
+    stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, Way, frame},
 };
 use crate::direction::{Sides as _, h_flex};
 use crate::{
-    Assistants, TrayControl, assistants, copy, replacement,
+    Assistants, Change, Down, First, Last, TrayControl, Up, assistants, copy, replacement,
     settings::{self, Ask, Copying, Pause, Picking, Row},
     theme::{Palette, Tokens, TypeRole},
     updates::{self, Button},
 };
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    AnyElement, AppContext as _, ClickEvent, Context, Div, ElementId, FocusHandle,
+    InteractiveElement as _, IntoElement, ParentElement as _, Role, ScrollHandle, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window,
     assets::IconName,
     component::{Icon, v_flex},
@@ -23,7 +26,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use tasklumen_core::history::{Deletion, NotRecorded, TimeRange};
+use tasklumen_core::{
+    history::{Deletion, Erasing, NotRecorded, TimeRange},
+    model::Page,
+};
 
 /// The width of the column.
 pub(super) const COLUMN: f32 = 640.;
@@ -37,12 +43,97 @@ fn words(role: TypeRole) -> gpui_kit::Div {
         .line_height(role.line)
 }
 
+/// What keeps the keyboard where a control goes and another comes in its place.
+pub(super) struct Stops {
+    /// "1 hour", and "Go on" after it.
+    pause: FocusHandle,
+    /// "Add an app", then what it opens: "Cancel" while the apps are read, and their list.
+    picking: FocusHandle,
+    /// The app in that list that the arrows chose, and how far the list is scrolled.
+    picked: usize,
+    scroll: ScrollHandle,
+    /// The switch beside "Check now", which goes while GitHub is asked.
+    check: FocusHandle,
+    /// "Install", and "Cancel" after it.
+    install: FocusHandle,
+    /// What had the keyboard before a question opened.
+    before: Option<FocusHandle>,
+}
+
+impl Stops {
+    /// `stop` makes a stop of the Tab key.
+    pub(super) fn new(stop: impl Fn() -> FocusHandle) -> Self {
+        Self {
+            pause: stop(),
+            picking: stop(),
+            picked: 0,
+            scroll: ScrollHandle::new(),
+            check: stop(),
+            install: stop(),
+            before: None,
+        }
+    }
+}
+
+/// A group: its name as a heading, and its rows. The screen reader says the name as it enters.
+pub(super) fn group(
+    id: &'static str,
+    title: String,
+    first: bool,
+    rows: impl IntoIterator<Item = AnyElement>,
+) -> AnyElement {
+    let body = Tokens::get().role("body");
+    v_flex()
+        .id(id)
+        .w_full()
+        .role(Role::Group)
+        .aria_label(title.clone())
+        .child(
+            words(body)
+                .id("title")
+                .heads(2, title.clone())
+                .font_weight(body.strong)
+                .mt(px(if first { 12. } else { 32. }))
+                .mb(px(2.))
+                .child(title),
+        )
+        .children(rows)
+        .into_any_element()
+}
+
+/// A row with buttons: the screen reader hears its name before theirs, since "Last hour" alone does
+/// not say what it does.
+pub(super) fn row(row: &Row, first: bool, control: AnyElement, palette: &Palette) -> Stateful<Div> {
+    row_of_buttons(row.name.clone(), row, first, control, palette)
+}
+
+/// The same for a row whose name changes. The place keeps its `id`.
+fn row_of_buttons(
+    id: impl Into<ElementId>,
+    row: &Row,
+    first: bool,
+    control: AnyElement,
+    palette: &Palette,
+) -> Stateful<Div> {
+    row_as(id, row, first, control, palette)
+        .role(Role::Group)
+        .aria_label(row.name.clone())
+}
+
 /// A row: its name and what explains it at the start, its control at the end. A rule above every
-/// row but the first of its group.
-pub(super) fn row(row: &Row, first: bool, control: AnyElement, palette: &Palette) -> gpui_kit::Div {
+/// row but the first of its group. For a control that says the name itself: [`switch_for`] and
+/// [`choices`].
+pub(super) fn row_as(
+    id: impl Into<ElementId>,
+    row: &Row,
+    first: bool,
+    control: AnyElement,
+    palette: &Palette,
+) -> Stateful<Div> {
     let tokens = Tokens::get();
     let (body, small) = (tokens.role("body"), tokens.role("small"));
     h_flex()
+        .id(id)
         .w_full()
         .min_h(px(48.))
         .py(px(10.))
@@ -55,6 +146,8 @@ pub(super) fn row(row: &Row, first: bool, control: AnyElement, palette: &Palette
                 .child(words(body).child(row.name.clone()))
                 .child(
                     words(small)
+                        .id("why")
+                        .reads(row.text.clone())
                         .mt(px(2.))
                         .text_color(palette.ink_2)
                         .child(row.text.clone()),
@@ -77,7 +170,7 @@ fn danger(colour: gpui_kit::Hsla) -> Icon {
 }
 
 /// The frame of a segmented control: a rule between its choices.
-pub(super) fn segments(palette: &Palette) -> gpui_kit::Div {
+pub(super) fn segments(palette: &Palette) -> Div {
     h_flex()
         .h(px(32.))
         .rounded(px(4.))
@@ -86,18 +179,46 @@ pub(super) fn segments(palette: &Palette) -> gpui_kit::Div {
         .overflow_hidden()
 }
 
-/// One choice of it. The chosen one is in `ink` and 600 on the well, with a bar of the accent colour
-/// at its foot. One that can be chosen reacts to the pointer; the caller adds the click.
+/// One choice of it that is a stop of the Tab key of its own and has to be pressed: for a choice that
+/// loses something, where an arrow is too little. All others are made by [`choices`]. The caller
+/// adds the click.
 pub(super) fn segment(
     id: (&'static str, usize),
     name: String,
     chosen: bool,
     usable: bool,
     palette: &Palette,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
+) -> Stateful<Div> {
+    let face = segment_face(id, name.clone(), chosen, usable, palette)
+        .role(Role::RadioButton)
+        .aria_label(name)
+        .aria_toggled(chosen.into())
+        .aria_disabled(!usable)
+        .aria_position_in_set(id.1);
+    // The chosen one too, so that the keyboard stays where it is after a choice.
+    if !usable {
+        face
+    } else if chosen {
+        face.stop_inside(palette)
+    } else {
+        face.cursor_pointer().stop_inside(palette)
+    }
+}
+
+/// How a choice looks. The chosen one is in `ink` and 600 on the well, with a bar of the accent
+/// colour at its foot. One that can be chosen reacts to the pointer.
+pub(super) fn segment_face(
+    id: (&'static str, usize),
+    name: String,
+    chosen: bool,
+    usable: bool,
+    palette: &Palette,
+) -> Stateful<Div> {
     let body = Tokens::get().role("body");
     let face = div()
         .id(id)
+        // For the tests. A release build leaves it out.
+        .debug_selector(|| format!("{}-{}", id.0, id.1))
         .relative()
         .h_full()
         .px(px(12.))
@@ -129,21 +250,40 @@ pub(super) fn segment(
             )
         })
         .child(name);
-    // The chosen one too, so that the keyboard stays where it is after a choice.
-    let face = if usable {
-        face.stop_inside(palette)
-    } else {
-        face
-    };
     if usable && !chosen {
-        face.cursor_pointer().hover(|style| style.bg(palette.well))
+        face.hover(|style| style.bg(palette.well))
     } else {
         face
     }
 }
 
+/// The switch of a row in Settings. The row beside it says what it switches, so the screen reader
+/// hears its name, what explains it, and on or off. One that cannot be used is grey, and what
+/// explains it says why. The caller adds the click.
+pub(super) fn switch_for(
+    id: &'static str,
+    about: &Row,
+    on: bool,
+    usable: bool,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let face = switch(on, palette)
+        .id(id)
+        .debug_selector(|| id.to_owned())
+        .role(Role::Switch)
+        .aria_label(about.name.clone())
+        .aria_description(about.text.clone())
+        .aria_toggled(on.into())
+        .aria_disabled(!usable);
+    if usable {
+        face.cursor_pointer().stop(palette)
+    } else {
+        face.bg(palette.rule)
+    }
+}
+
 /// The switch itself (`system-surfaces.md` 1.4), without a word beside it.
-pub(super) fn switch(on: bool, palette: &Palette) -> gpui_kit::Div {
+pub(super) fn switch(on: bool, palette: &Palette) -> Div {
     h_flex()
         .w(px(40.))
         .h(px(20.))
@@ -167,184 +307,10 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let tokens = Tokens::get();
-        let (title, body) = (tokens.role("title"), tokens.role("body"));
-        let state = self.history.state();
-        let now = self.source.latest().map(|snapshot| snapshot.unix_s);
-        let offset = (self.utc_offset)();
-        let group = settings::history(&state, now, offset, &self.copying, &self.texts);
+        let title = Tokens::get().role("title");
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         let list = super::pages::list_width(window);
         let width = (f32::from(window.viewport_size().width) - list - M - R).clamp(240., COLUMN);
-
-        // The name of its row says what it switches.
-        let keep = switch(group.on, palette)
-            .id("settings-keep")
-            .cursor_pointer()
-            .stop(palette);
-        let keep = keep.on_click(cx.listener(move |this, _, window, cx| {
-            if this.history.state().keep {
-                this.ask_about_history(Ask::TurnOff, window, cx);
-            } else {
-                this.history.set_keep(true);
-                cx.notify();
-            }
-        }));
-        let lengths = segments(palette).children(group.lengths.iter().enumerate().map(
-            |(at, (days, name, chosen))| {
-                let (days, chosen, usable) = (*days, *chosen, group.can_change);
-                let face = segment(("settings-days", at), name.clone(), chosen, usable, palette);
-                if usable && !chosen {
-                    face.on_click(cx.listener(move |this, _, _, cx| {
-                        this.history.keep_for(days);
-                        cx.notify();
-                    }))
-                } else {
-                    face
-                }
-            },
-        ));
-        let pause =
-            |how: Pause| cx.listener(move |this: &mut Self, _, _, cx| this.pause_history(how, cx));
-        let pausing = if group.paused {
-            let go_on = button(
-                "settings-go-on",
-                word("settings-go-on"),
-                true,
-                false,
-                palette,
-            );
-            vec![go_on.on_click(pause(Pause::GoOn)).into_any_element()]
-        } else {
-            let usable = group.can_pause;
-            let hour = button(
-                "settings-pause-hour",
-                word("settings-pause-hour"),
-                usable,
-                false,
-                palette,
-            );
-            let tomorrow = button(
-                "settings-pause-tomorrow",
-                word("settings-pause-tomorrow"),
-                usable,
-                false,
-                palette,
-            );
-            if usable {
-                vec![
-                    hour.on_click(pause(Pause::Hour)).into_any_element(),
-                    tomorrow.on_click(pause(Pause::Tomorrow)).into_any_element(),
-                ]
-            } else {
-                vec![hour.into_any_element(), tomorrow.into_any_element()]
-            }
-        };
-        let add = button(
-            "settings-not-recorded-add",
-            word("settings-not-recorded-add"),
-            group.can_add && self.picking == Picking::Closed,
-            false,
-            palette,
-        );
-        let add = if group.can_add && self.picking == Picking::Closed {
-            add.on_click(cx.listener(|this, _, _, cx| this.pick_not_recorded(cx)))
-                .into_any_element()
-        } else {
-            add.into_any_element()
-        };
-        let mut below: Vec<AnyElement> = group
-            .left_out
-            .iter()
-            .enumerate()
-            .map(|(at, app)| {
-                let again = app.clone();
-                let record = button(
-                    "settings-record-again",
-                    word("settings-not-recorded-again"),
-                    true,
-                    false,
-                    palette,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.record_again(&again, cx);
-                }));
-                h_flex()
-                    .id(("settings-left-out", at))
-                    .w_full()
-                    .h(px(40.))
-                    .ps(px(16.))
-                    .gap(px(12.))
-                    .child(
-                        words(body)
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(app.name.clone()),
-                    )
-                    .child(record)
-                    .into_any_element()
-            })
-            .collect();
-        below.extend(self.picker(palette, cx));
-        let save = button(
-            "settings-copy",
-            word("settings-copy-button"),
-            group.can_copy,
-            false,
-            palette,
-        );
-        let save = if group.can_copy {
-            save.on_click(cx.listener(|this, _, _, cx| this.save_copy(cx)))
-                .into_any_element()
-        } else {
-            save.into_any_element()
-        };
-        let usable = group.can_delete;
-        let ask = |deletion: Deletion| {
-            cx.listener(move |this: &mut Self, _, window, cx| {
-                this.ask_about_history(Ask::Delete(deletion), window, cx);
-            })
-        };
-        let hour = button(
-            "settings-hour",
-            word("settings-last-hour"),
-            usable,
-            false,
-            palette,
-        );
-        let day = button(
-            "settings-day",
-            word("settings-last-day"),
-            usable,
-            false,
-            palette,
-        );
-        let all = button_face("settings-all", usable, false, palette)
-            .aria_label(word("settings-delete-all"))
-            .gap(px(8.))
-            .child(danger(if usable {
-                palette.critical
-            } else {
-                palette.ink_off
-            }))
-            .child(word("settings-delete-all"));
-        let deletes = if usable {
-            vec![
-                hour.on_click(ask(Deletion::LastHour)).into_any_element(),
-                day.on_click(ask(Deletion::LastDay)).into_any_element(),
-                all.on_click(ask(Deletion::All)).into_any_element(),
-            ]
-        } else {
-            vec![
-                hour.into_any_element(),
-                day.into_any_element(),
-                all.into_any_element(),
-            ]
-        };
-
         let column = v_flex()
             .id("settings")
             .size_full()
@@ -355,56 +321,22 @@ impl MainView {
             .pe(px(R))
             .pt(px(24.))
             .pb(px(40.))
-            .child(words(title).child(word("nav-settings")))
+            .child(
+                words(title)
+                    .id("settings-title")
+                    .heads(1, word("nav-settings"))
+                    .child(word("nav-settings")),
+            )
             .child(
                 v_flex()
                     .w(px(width))
                     .mt(px(20.))
-                    .children(self.window_group(palette, cx))
-                    .children(self.tray_group(palette, cx))
-                    .child(
-                        words(body)
-                            .font_weight(body.strong)
-                            .mt(px(32.))
-                            .mb(px(2.))
-                            .child(group.title.clone()),
-                    )
-                    .child(row(&group.keep, true, keep.into_any_element(), palette))
-                    .child(row(
-                        &group.keep_for,
-                        false,
-                        lengths.into_any_element(),
-                        palette,
-                    ))
-                    .child(row(
-                        &group.pause,
-                        false,
-                        h_flex().gap(px(8.)).children(pausing).into_any_element(),
-                        palette,
-                    ))
-                    .child(
-                        v_flex()
-                            .w_full()
-                            .border_t_1()
-                            .border_color(palette.rule)
-                            .child(row(&group.not_recorded, true, add, palette))
-                            .children(below)
-                            .when(
-                                group.left_out.len() + usize::from(self.picking != Picking::Closed)
-                                    > 0,
-                                |block| block.pb(px(10.)),
-                            ),
-                    )
-                    .child(row(&group.copy, false, save, palette))
-                    .child(row(
-                        &group.delete,
-                        false,
-                        h_flex().gap(px(8.)).children(deletes).into_any_element(),
-                        palette,
-                    ))
-                    .children(self.assistants_group(palette, cx))
-                    .children(self.task_manager_group(palette, window, cx))
-                    .children(self.updates_group(palette, cx)),
+                    .child(self.window_group(palette, cx))
+                    .child(self.tray_group(palette, cx))
+                    .child(self.history_group(palette, cx))
+                    .child(self.assistants_group(palette, cx))
+                    .child(self.task_manager_group(palette, window, cx))
+                    .child(self.updates_group(palette, cx)),
             );
         div()
             .relative()
@@ -415,89 +347,318 @@ impl MainView {
             .into_any_element()
     }
 
-    /// The group Window: its name and the update speed.
-    fn window_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 2] {
+    /// The group History: whether it is kept and how long, pauses, apps that are left out, a copy,
+    /// and what deletes.
+    fn history_group(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let body = Tokens::get().role("body");
-        let group = crate::speed::group(self.speed(), &self.texts);
-        let faces = group.speeds.into_iter().enumerate();
-        let speeds = segments(palette).children(faces.map(|(at, (speed, name, chosen))| {
-            let face = segment(("settings-speed", at), name, chosen, true, palette)
-                .debug_selector(move || format!("settings-speed-{at}"));
-            if chosen {
-                face
+        let state = self.history.state();
+        let now = self.source.latest().map(|snapshot| snapshot.unix_s);
+        let offset = (self.utc_offset)();
+        let shown = settings::history(&state, now, offset, &self.copying, &self.texts);
+        let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
+        // Without a history the buttons say why they are off.
+        let off = (!state.keep).then(|| word("settings-delete-off"));
+        let push = |id: &'static str, label: &str, usable: bool| {
+            let button = button(id, word(label), usable, false, palette);
+            match &off {
+                Some(off) => button.aria_description(off.clone()),
+                None => button,
+            }
+        };
+
+        let keep = switch_for("settings-keep", &shown.keep, shown.on, true, palette);
+        let keep = keep.on_click(cx.listener(move |this, _, window, cx| {
+            if this.history.state().keep {
+                this.ask_about_history(Ask::TurnOff, window, cx);
             } else {
-                face.on_click(cx.listener(move |this, _, _, cx| this.choose_speed(speed, cx)))
+                this.history.set_keep(true);
+                cx.notify();
             }
         }));
-        [
-            words(body)
-                .font_weight(body.strong)
-                .mt(px(12.))
-                .mb(px(2.))
-                .child(group.title)
+        // A shorter time deletes what is older, so the arrows do not choose here.
+        let lengths = segments(palette)
+            .id("settings-days")
+            .role(Role::RadioGroup)
+            .aria_label(shown.keep_for.name.clone())
+            .aria_description(shown.keep_for.text.clone())
+            .aria_size_of_set(shown.lengths.len())
+            .children(
+                shown
+                    .lengths
+                    .iter()
+                    .enumerate()
+                    .map(|(at, (days, name, chosen))| {
+                        let (days, chosen, usable) = (*days, *chosen, shown.can_change);
+                        let id = ("settings-days", at);
+                        let face = segment(id, name.clone(), chosen, usable, palette);
+                        let face = match &off {
+                            Some(off) => face.aria_description(off.clone()),
+                            None => face,
+                        };
+                        if usable && !chosen {
+                            face.on_click(cx.listener(move |this, _, _, cx| {
+                                this.history.keep_for(days);
+                                cx.notify();
+                            }))
+                        } else {
+                            face
+                        }
+                    }),
+            );
+        let pause = |how: Pause| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, window, cx| {
+                // "Go on" comes in the place of "1 hour", and the other way round.
+                window.focus(&this.stops.pause, cx);
+                this.pause_history(how, cx);
+            })
+        };
+        let pausing = if shown.paused {
+            let go_on = push("settings-go-on", "settings-go-on", true);
+            let go_on = go_on.track_focus(&self.stops.pause);
+            vec![go_on.on_click(pause(Pause::GoOn))]
+        } else {
+            let usable = shown.can_pause;
+            let hour = push("settings-pause-hour", "settings-pause-hour", usable);
+            let tomorrow = push("settings-pause-tomorrow", "settings-pause-tomorrow", usable);
+            if usable {
+                vec![
+                    hour.track_focus(&self.stops.pause)
+                        .on_click(pause(Pause::Hour)),
+                    tomorrow.on_click(pause(Pause::Tomorrow)),
+                ]
+            } else {
+                vec![hour, tomorrow]
+            }
+        };
+
+        let closed = self.picking == Picking::Closed;
+        let add = push(
+            "settings-not-recorded-add",
+            "settings-not-recorded-add",
+            shown.can_add && closed,
+        );
+        let add = if shown.can_add && closed {
+            add.track_focus(&self.stops.picking)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    window.focus(&this.stops.picking, cx);
+                    this.pick_not_recorded(cx);
+                }))
+        } else {
+            add
+        };
+        let left_out = shown.left_out.iter().enumerate().map(|(at, app)| {
+            let again = app.clone();
+            let label = word("settings-not-recorded-again");
+            let record = button("settings-record-again", label, true, false, palette).on_click(
+                cx.listener(move |this, _, window, cx| {
+                    // This row goes.
+                    window.focus(&this.stops.picking, cx);
+                    this.record_again(&again, cx);
+                }),
+            );
+            h_flex()
+                .id(("settings-left-out", at))
+                .role(Role::Group)
+                .aria_label(app.name.clone())
+                .w_full()
+                .h(px(40.))
+                .ps(px(16.))
+                .gap(px(12.))
+                .child(
+                    words(body)
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(app.name.clone()),
+                )
+                .child(record)
+        });
+        let apps = v_flex()
+            .w_full()
+            .border_t_1()
+            .border_color(palette.rule)
+            .child(row(
+                &shown.not_recorded,
+                true,
+                add.into_any_element(),
+                palette,
+            ))
+            .children(left_out)
+            .children(self.picker(palette, cx))
+            .when(!shown.left_out.is_empty() || !closed, |block| {
+                block.pb(px(10.))
+            });
+
+        // While the copy is made, its button is off but keeps the keyboard.
+        let copying = state.keep && matches!(self.copying, Copying::Choosing | Copying::Saving);
+        let save = push("settings-copy", "settings-copy-button", shown.can_copy);
+        let save = if shown.can_copy {
+            save.on_click(cx.listener(|this, _, _, cx| this.save_copy(cx)))
+        } else {
+            save.when(copying, |save| save.stop(palette))
+        };
+
+        let usable = shown.can_delete;
+        let deleting = state.keep && state.erasing == Erasing::Running;
+        let ask = |button: Stateful<Div>, deletion: Deletion| {
+            if usable {
+                button.on_click(cx.listener(move |this: &mut Self, _, window, cx| {
+                    this.ask_about_history(Ask::Delete(deletion), window, cx);
+                }))
+            } else {
+                button.when(deleting, |button| button.stop(palette))
+            }
+        };
+        let hour = push("settings-hour", "settings-last-hour", usable);
+        let day = push("settings-day", "settings-last-day", usable);
+        let all = button_face("settings-all", usable, false, palette)
+            .aria_label(word("settings-delete-all"))
+            .gap(px(8.))
+            .child(danger(if usable {
+                palette.critical
+            } else {
+                palette.ink_off
+            }))
+            .child(word("settings-delete-all"));
+        let all = match &off {
+            Some(off) => all.aria_description(off.clone()),
+            None => all,
+        };
+        let deletes = h_flex()
+            .gap(px(8.))
+            .child(ask(hour, Deletion::LastHour))
+            .child(ask(day, Deletion::LastDay))
+            .child(ask(all, Deletion::All));
+
+        let pausing = h_flex().gap(px(8.)).children(pausing).into_any_element();
+        let (keep_id, days_id) = ("settings-keep-row", "settings-days-row");
+        group(
+            "settings-history",
+            shown.title.clone(),
+            false,
+            [
+                row_as(keep_id, &shown.keep, true, keep.into_any_element(), palette)
+                    .into_any_element(),
+                row_as(
+                    days_id,
+                    &shown.keep_for,
+                    false,
+                    lengths.into_any_element(),
+                    palette,
+                )
                 .into_any_element(),
-            row(&group.row, true, speeds.into_any_element(), palette).into_any_element(),
-        ]
+                row_of_buttons("settings-pause", &shown.pause, false, pausing, palette)
+                    .into_any_element(),
+                apps.into_any_element(),
+                row(&shown.copy, false, save.into_any_element(), palette).into_any_element(),
+                row(&shown.delete, false, deletes.into_any_element(), palette).into_any_element(),
+            ],
+        )
     }
 
-    /// The group Tray: its name and its rows.
-    fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> [AnyElement; 4] {
-        let body = Tokens::get().role("body");
-        let group = crate::tray::group(self.tray.state(), &self.texts);
-        let choice = |id: &'static str, on: bool, set: fn(&dyn TrayControl, bool)| {
-            switch(on, palette)
-                .id(id)
-                .debug_selector(move || id.into())
-                .cursor_pointer()
-                .stop(palette)
+    /// The group Window: the update speed.
+    fn window_group(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let shown = crate::speed::group(self.speed(), &self.texts);
+        let (speeds, names): (Vec<_>, Vec<_>) = shown
+            .speeds
+            .into_iter()
+            .map(|(speed, name, chosen)| {
+                let usable = true;
+                (
+                    speed,
+                    Choice {
+                        name,
+                        chosen,
+                        usable,
+                    },
+                )
+            })
+            .unzip();
+        let control = choices(
+            "settings-speed",
+            shown.row.name.clone(),
+            &names,
+            None,
+            move |this, at, _, cx| this.choose_speed(speeds[at], cx),
+            palette,
+            cx,
+        )
+        .aria_description(shown.row.text.clone());
+        let control = control.into_any_element();
+        let row = row_as("settings-speed-row", &shown.row, true, control, palette);
+        group(
+            "settings-window",
+            shown.title,
+            true,
+            [row.into_any_element()],
+        )
+    }
+
+    /// The group Tray: the start with Windows, the icon, and the widget.
+    fn tray_group(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let shown = crate::tray::group(self.tray.state(), &self.texts);
+        let choice = |id: &'static str, about: &Row, on: bool, set: fn(&dyn TrayControl, bool)| {
+            switch_for(id, about, on, true, palette)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     set(&*this.tray, !on);
                     cx.notify();
                 }))
                 .into_any_element()
         };
-        let start = choice("settings-start", group.starts, |tray, on| {
+        let start = choice("settings-start", &shown.start, shown.starts, |tray, on| {
             tray.set_start(on)
         });
-        let stay = choice("settings-stay", group.stays, |tray, on| tray.set_stay(on));
-        let faces = group.widgets.into_iter().enumerate();
-        let widgets = segments(palette).children(faces.map(|(at, (size, name, chosen))| {
-            let face = segment(("settings-widget", at), name, chosen, true, palette)
-                .debug_selector(move || format!("settings-widget-{at}"));
-            if chosen {
-                face
-            } else {
-                face.on_click(cx.listener(move |this, _, _, cx| {
-                    this.tray.set_widget(size);
-                    cx.notify();
-                }))
-            }
-        }));
-        [
-            words(body)
-                .font_weight(body.strong)
-                .mt(px(32.))
-                .mb(px(2.))
-                .child(group.title)
-                .into_any_element(),
-            row(&group.start, true, start, palette).into_any_element(),
-            row(&group.stay, false, stay, palette).into_any_element(),
-            row(&group.widget, false, widgets.into_any_element(), palette).into_any_element(),
-        ]
+        let stay = choice("settings-stay", &shown.stay, shown.stays, |tray, on| {
+            tray.set_stay(on)
+        });
+        let (sizes, names): (Vec<_>, Vec<_>) = shown
+            .widgets
+            .into_iter()
+            .map(|(size, name, chosen)| {
+                let usable = true;
+                (
+                    size,
+                    Choice {
+                        name,
+                        chosen,
+                        usable,
+                    },
+                )
+            })
+            .unzip();
+        let widget = choices(
+            "settings-widget",
+            shown.widget.name.clone(),
+            &names,
+            None,
+            move |this, at, _, _| this.tray.set_widget(sizes[at]),
+            palette,
+            cx,
+        )
+        .aria_description(shown.widget.text.clone())
+        .into_any_element();
+        group(
+            "settings-tray",
+            shown.title,
+            false,
+            [
+                row_as("settings-start-row", &shown.start, true, start, palette).into_any_element(),
+                row_as("settings-stay-row", &shown.stay, false, stay, palette).into_any_element(),
+                row_as("settings-widget-row", &shown.widget, false, widget, palette)
+                    .into_any_element(),
+            ],
+        )
     }
 
-    /// The group AI assistants: its name, the switch for what is there now, and where that one is on,
-    /// the switch for the history.
-    fn assistants_group(&self, palette: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let body = Tokens::get().role("body");
+    /// The group AI assistants: the switch for what is there now, and where that one is on, the
+    /// switch for the history.
+    fn assistants_group(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let allowed = self.assistants.allowed();
-        let group = assistants::group(allowed, &self.texts);
-        let choice = |id: &'static str, on: bool, after: Assistants| {
-            switch(on, palette)
-                .id(id)
-                .debug_selector(move || id.into())
-                .cursor_pointer()
-                .stop(palette)
+        let shown = assistants::group(allowed, &self.texts);
+        let choice = |id: &'static str, about: &Row, on: bool, after: Assistants| {
+            switch_for(id, about, on, true, palette)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.assistants.allow(after);
                     cx.notify();
@@ -505,54 +666,54 @@ impl MainView {
                 .into_any_element()
         };
         let (now, history) = (allowed.now, allowed.history);
-        let first = choice("settings-assistants", now, allowed.with_now(!now));
-        let second = group.history.map(|about| {
+        let first = choice(
+            "settings-assistants",
+            &shown.now,
+            now,
+            allowed.with_now(!now),
+        );
+        let first = row_as("settings-assistants-row", &shown.now, true, first, palette);
+        let second = shown.history.map(|about| {
             let after = allowed.with_history(!history);
-            let control = choice("settings-assistants-history", history, after);
-            row(&about, false, control, palette).into_any_element()
+            let control = choice("settings-assistants-history", &about, history, after);
+            row_as("assistants-history-row", &about, false, control, palette).into_any_element()
         });
-        let title = words(body)
-            .font_weight(body.strong)
-            .mt(px(32.))
-            .mb(px(2.))
-            .child(group.title);
-        let first = row(&group.now, true, first, palette);
-        [title.into_any_element(), first.into_any_element()]
-            .into_iter()
-            .chain(second)
-            .collect()
+        let rows = std::iter::once(first.into_any_element()).chain(second);
+        group("settings-ai", shown.title, false, rows)
     }
 
     /// The group Updates: whether Tasklumen asks GitHub once a day for a new version, what it found,
     /// the newer version if this copy installs it, and the page of the releases, where setup is.
-    fn updates_group(&self, palette: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let body = Tokens::get().role("body");
-        let group = updates::group(&self.updates.now(), &self.texts);
-        const SWITCH: &str = "settings-updates-check";
-        let on = group.on;
-        let switch = switch(on, palette)
-            .id(SWITCH)
-            .debug_selector(|| SWITCH.into())
-            .cursor_pointer()
-            .stop(palette)
+    fn updates_group(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let shown = updates::group(&self.updates.now(), &self.texts);
+        let on = shown.on;
+        let switch = switch_for("settings-updates-check", &shown.check, on, true, palette)
+            .track_focus(&self.stops.check)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.updates.allow(!on);
                 cx.notify();
             }));
         let check = h_flex()
             .gap(px(12.))
-            .children(group.now.map(|label| {
-                button("settings-updates-now", label, true, false, palette)
-                    .on_click(cx.listener(|this, _, _, _| this.updates.check()))
+            .children(shown.now.map(|label| {
+                button("settings-updates-now", label, true, false, palette).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        // The button goes while GitHub is asked.
+                        window.focus(&this.stops.check, cx);
+                        this.updates.check();
+                    },
+                ))
             }))
             .child(switch);
-        let open = button("settings-releases-open", group.open, true, false, palette)
+        let open = button("settings-releases-open", shown.open, true, false, palette)
             .on_click(cx.listener(|this, _, _, _| this.updates.open_releases()));
-        let update = group.update.map(|update| {
+        let update = shown.update.map(|update| {
             let control = match update.button {
                 Some(Button::Install(label)) => {
                     button("settings-update-install", label, true, true, palette)
-                        .on_click(cx.listener(|this, _, _, cx| {
+                        .track_focus(&self.stops.install)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            window.focus(&this.stops.install, cx);
                             this.updates.install();
                             cx.notify();
                         }))
@@ -560,25 +721,25 @@ impl MainView {
                 }
                 Some(Button::Cancel(label)) => {
                     button("settings-update-cancel", label, true, false, palette)
-                        .on_click(cx.listener(|this, _, _, _| this.updates.cancel()))
+                        .track_focus(&self.stops.install)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            window.focus(&this.stops.install, cx);
+                            this.updates.cancel();
+                        }))
                         .into_any_element()
                 }
                 None => div().into_any_element(),
             };
-            row(&update.row, false, control, palette).into_any_element()
+            row_of_buttons("settings-update", &update.row, false, control, palette)
+                .into_any_element()
         });
-        let title = words(body)
-            .font_weight(body.strong)
-            .mt(px(32.))
-            .mb(px(2.))
-            .child(group.title);
-        let check = row(&group.check, true, check.into_any_element(), palette);
-        let releases = row(&group.releases, false, open.into_any_element(), palette);
-        [title.into_any_element(), check.into_any_element()]
-            .into_iter()
+        let check = check.into_any_element();
+        let check = row_as("settings-updates-row", &shown.check, true, check, palette);
+        let releases = row(&shown.releases, false, open.into_any_element(), palette);
+        let rows = std::iter::once(check.into_any_element())
             .chain(update)
-            .chain([releases.into_any_element()])
-            .collect()
+            .chain([releases.into_any_element()]);
+        group("settings-updates", shown.title, false, rows)
     }
 
     /// The group Task Manager: the switch that lets Windows open Tasklumen in place of its Task
@@ -588,55 +749,69 @@ impl MainView {
         palette: &Palette,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> [AnyElement; 3] {
+    ) -> AnyElement {
         if !self.replacement_looked.replace(true) {
             let control = self.replacement.clone();
             window.on_next_frame(move |_, _| control.look());
         }
-        let body = Tokens::get().role("body");
-        let group = replacement::group(&self.replacement.now(), &self.texts);
-        const SWITCH: &str = "settings-instead";
-        let instead = if group.usable {
-            let on = group.on;
-            switch(on, palette)
-                .id(SWITCH)
-                .debug_selector(|| SWITCH.into())
-                .cursor_pointer()
-                .stop(palette)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    // Turning it off needs no question: Windows asks for an administrator anyway.
-                    if on {
-                        this.replacement.set(false);
-                        cx.notify();
-                    } else {
-                        this.ask_replacement(window, cx);
-                    }
-                }))
-                .into_any_element()
+        let now = self.replacement.now();
+        let shown = replacement::group(&now, &self.texts);
+        let (on, usable) = (shown.on, shown.usable);
+        let instead = switch_for("settings-instead", &shown.instead, on, usable, palette);
+        let instead = if usable {
+            instead.on_click(cx.listener(move |this, _, window, cx| {
+                // Turning it off needs no question: Windows asks for an administrator anyway.
+                if on {
+                    this.replacement.set(false);
+                    cx.notify();
+                } else {
+                    this.ask_replacement(window, cx);
+                }
+            }))
         } else {
-            // Grey, like a button that cannot be pressed.
-            switch(group.on, palette)
-                .bg(palette.rule)
-                .id(SWITCH)
-                .debug_selector(|| SWITCH.into())
-                .into_any_element()
+            // While setup is at work the switch is off, but keeps the keyboard.
+            instead.when(now.change == Some(Change::Running), |switch| {
+                switch.stop(palette)
+            })
         };
-        let open = button("settings-own-open", group.open, true, false, palette)
+        let instead = instead.into_any_element();
+        let open = button("settings-own-open", shown.open, true, false, palette)
             .on_click(cx.listener(|this, _, _, _| this.replacement.open_task_manager()));
-        [
-            words(body)
-                .font_weight(body.strong)
-                .mt(px(32.))
-                .mb(px(2.))
-                .child(group.title)
+        group(
+            "settings-task-manager",
+            shown.title,
+            false,
+            [
+                row_as(
+                    "settings-instead-row",
+                    &shown.instead,
+                    true,
+                    instead,
+                    palette,
+                )
                 .into_any_element(),
-            row(&group.instead, true, instead, palette).into_any_element(),
-            row(&group.own, false, open.into_any_element(), palette).into_any_element(),
-        ]
+                row(&shown.own, false, open.into_any_element(), palette).into_any_element(),
+            ],
+        )
+    }
+
+    /// Before a question opens: what has the keyboard gets it back after the answer.
+    pub(super) fn keep_the_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.asks() {
+            self.stops.before = window.focused(cx);
+        }
+    }
+
+    /// After the answer. What went meanwhile is lost, and the page takes over.
+    fn back_to_the_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let place = self.stops.before.take();
+        let place = place.unwrap_or_else(|| self.rest().clone());
+        window.focus(&place, cx);
     }
 
     /// Opens the question before Tasklumen takes the place of Windows Task Manager.
     pub(super) fn ask_replacement(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.keep_the_place(window, cx);
         self.replacement_ask = true;
         window.focus(&self.question_focus, cx);
         cx.notify();
@@ -655,7 +830,7 @@ impl MainView {
         if go {
             self.replacement.set(true);
         }
-        window.focus(self.rest(), cx);
+        self.back_to_the_place(window, cx);
         cx.notify();
     }
 
@@ -709,6 +884,7 @@ impl MainView {
             return;
         }
         self.picking = Picking::Reading;
+        self.stops.picked = 0;
         cx.notify();
         let history = self.history.clone();
         let month = TimeRange {
@@ -737,13 +913,37 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.picking = Picking::Closed;
+        window.focus(&self.stops.picking, cx);
         self.ask_about_history(Ask::LeaveOut(app), window, cx);
+        self.picking = Picking::Closed;
     }
 
     /// From now on the app is recorded again. Nothing comes back from the others.
     pub(super) fn record_again(&mut self, app: &NotRecorded, cx: &mut Context<Self>) {
         self.history.record(&app.key, &app.name, true);
+        cx.notify();
+    }
+
+    /// Closes the list of apps without a choice, for "Cancel" and Esc.
+    pub(super) fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let open = self.page == Page::Settings && self.picking != Picking::Closed;
+        if open {
+            self.picking = Picking::Closed;
+            window.focus(&self.stops.picking, cx);
+            cx.notify();
+        }
+        open
+    }
+
+    /// The arrows in the list of apps.
+    fn pick_by(&mut self, way: Way, cx: &mut Context<Self>) {
+        let Picking::Open(apps) = &self.picking else {
+            return;
+        };
+        let last = apps.len().saturating_sub(1);
+        self.stops.picked = way(self.stops.picked.min(last), last);
+        self.stops.scroll.scroll_to_item(self.stops.picked);
+        self.show_the_stop();
         cx.notify();
     }
 
@@ -761,10 +961,22 @@ impl MainView {
             Picking::Open(apps) => (word("settings-not-recorded-choose"), &apps[..]),
         };
         let (hover, press) = (palette.hover_raise, palette.press_raise);
+        let picked = self.stops.picked.min(apps.len().saturating_sub(1));
         let lines = apps.iter().enumerate().map(|(at, app)| {
             let chosen = app.clone();
-            h_flex()
+            let line = h_flex()
                 .id(("settings-choice", at))
+                .debug_selector(move || format!("settings-choice-{at}"))
+                .role(Role::ListBoxOption)
+                .aria_label(app.name.clone())
+                .aria_selected(at == picked)
+                .aria_position_in_set(at);
+            let line = if at == picked {
+                line.aria_active_descendant()
+            } else {
+                line
+            };
+            line.relative()
                 .w_full()
                 .h(px(32.))
                 .flex_none()
@@ -781,11 +993,41 @@ impl MainView {
                         .text_ellipsis()
                         .child(app.name.clone()),
                 )
-                .stop_inside(palette)
+                .children((at == picked).then(|| frame(&self.stops.picking, palette)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.choose_not_recorded(chosen.clone(), window, cx);
                 }))
         });
+        // One stop: the arrows choose an app, and Enter takes it.
+        let list = v_flex()
+            .id("settings-choices")
+            .w_full()
+            .max_h(px(240.))
+            .overflow_y_scroll()
+            .track_scroll(&self.stops.scroll)
+            .children(lines);
+        let list = if apps.is_empty() {
+            list
+        } else {
+            list.role(Role::ListBox)
+                .aria_label(head.clone())
+                .aria_size_of_set(apps.len())
+                .key_context(super::COLUMNS)
+                .track_focus(&self.stops.picking)
+                .on_action(cx.listener(|this, _: &Up, _, cx| this.pick_by(PREVIOUS, cx)))
+                .on_action(cx.listener(|this, _: &Down, _, cx| this.pick_by(NEXT, cx)))
+                .on_action(cx.listener(|this, _: &First, _, cx| this.pick_by(FIRST, cx)))
+                .on_action(cx.listener(|this, _: &Last, _, cx| this.pick_by(LAST, cx)))
+                .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                    let Picking::Open(apps) = &this.picking else {
+                        return;
+                    };
+                    let app = apps.get(this.stops.picked).cloned();
+                    if let Some(app) = app.filter(|_| event.is_keyboard()) {
+                        this.choose_not_recorded(app, window, cx);
+                    }
+                }))
+        };
         let cancel = button(
             "settings-not-recorded-cancel",
             word("settings-cancel"),
@@ -793,10 +1035,15 @@ impl MainView {
             false,
             palette,
         )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.picking = Picking::Closed;
-            cx.notify();
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.close_picker(window, cx);
         }));
+        // Until there is a list, "Cancel" has the keyboard.
+        let cancel = if apps.is_empty() {
+            cancel.track_focus(&self.stops.picking)
+        } else {
+            cancel
+        };
         Some(
             v_flex()
                 .w_full()
@@ -807,19 +1054,14 @@ impl MainView {
                 .bg(palette.raise)
                 .child(
                     words(small)
+                        .id("settings-choices-head")
+                        .reads(head.clone())
                         .px(px(8.))
                         .py(px(6.))
                         .text_color(palette.ink_2)
                         .child(head),
                 )
-                .child(
-                    v_flex()
-                        .id("settings-choices")
-                        .w_full()
-                        .max_h(px(240.))
-                        .overflow_y_scroll()
-                        .children(lines),
-                )
+                .child(list)
                 .child(
                     h_flex()
                         .w_full()
@@ -905,6 +1147,7 @@ impl MainView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.keep_the_place(window, cx);
         self.history_ask = Some(ask);
         window.focus(&self.question_focus, cx);
         cx.notify();
@@ -931,7 +1174,7 @@ impl MainView {
             self.app_history.wanted = true;
             self.ask_app_history(cx);
         }
-        window.focus(self.rest(), cx);
+        self.back_to_the_place(window, cx);
         cx.notify();
     }
 

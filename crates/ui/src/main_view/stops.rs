@@ -353,6 +353,11 @@ impl MainView {
         }
     }
 
+    /// The next frame brings what the arrows chose into view.
+    pub(super) fn show_the_stop(&self) {
+        self.reveal.asked.set(true);
+    }
+
     /// Page up and Page down, by this part of what is in view. A table moves its row instead.
     pub(super) fn scroll_page(&mut self, part: f32, cx: &mut Context<Self>) {
         if self.asks() || self.palette.is_some() {

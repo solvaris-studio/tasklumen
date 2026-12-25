@@ -9,7 +9,7 @@ use crate::{
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window, component::tooltip::Tooltip, div, px,
 };
 
@@ -203,6 +203,9 @@ impl MainView {
         let chip = div()
             .id("admin-give-up")
             .debug_selector(|| "admin-give-up".into())
+            .role(Role::Button)
+            .aria_label(give_up.clone())
+            .aria_description(tip.clone())
             .flex()
             .reading()
             .items_center()
