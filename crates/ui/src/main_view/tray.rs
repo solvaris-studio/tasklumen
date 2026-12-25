@@ -31,7 +31,8 @@ impl MainView {
             self.tray.set_stay(stay);
             window.remove_window();
         } else {
-            window.focus(self.rest(), cx);
+            // The question about a crash can still be open under this one.
+            window.focus(self.after_question(), cx);
             cx.notify();
         }
     }

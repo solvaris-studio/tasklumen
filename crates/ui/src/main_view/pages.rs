@@ -863,6 +863,7 @@ impl MainView {
             || self.history_ask.is_some()
             || self.stay_ask
             || self.replacement_ask
+            || self.crash_ask
             || self.admin_asks()
     }
 

@@ -1,6 +1,6 @@
 //! The page Settings (`system-surfaces.md` 2.3): one column, groups with a name, and rows with
 //! their control on the end side. So far the groups Theme, Window, Tray, History, AI assistants,
-//! Task Manager and Updates.
+//! Task Manager, Updates and Crash reports.
 
 use super::{
     MainView,
@@ -131,6 +131,10 @@ pub(super) fn segment(
                     .h(px(3.))
                     .bg(palette.accent),
             )
+        })
+        // In a contrast theme it keeps a shape when nobody can change it.
+        .when(chosen && !usable && palette.contrast.is_some(), |face| {
+            face.child(shapes::framed(1., palette.ink_off))
         })
         .child(name);
     // The chosen one too, so that the keyboard stays where it is after a choice.
@@ -420,7 +424,8 @@ impl MainView {
                     ))
                     .children(self.assistants_group(palette, cx))
                     .children(self.task_manager_group(palette, window, cx))
-                    .children(self.updates_group(palette, cx)),
+                    .children(self.updates_group(palette, cx))
+                    .children(self.crash_reports_group(palette, cx)),
             );
         div()
             .relative()

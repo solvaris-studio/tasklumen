@@ -69,7 +69,7 @@ fn a_click_on_a_theme_shows_it_at_once_and_windows_can_have_it_back(cx: &mut Tes
 fn the_arrows_choose_the_way_the_tiles_go(cx: &mut TestAppContext) {
     let (_, view, cx) = settings(cx);
     tab_to("settings-theme-0", &view, cx);
-    let mut after = |key: &'static str, cx: &mut VisualTestContext| {
+    let after = |key: &'static str, cx: &mut VisualTestContext| {
         press(key, cx);
         chosen(&view, cx)
     };

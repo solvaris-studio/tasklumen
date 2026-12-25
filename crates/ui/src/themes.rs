@@ -212,7 +212,7 @@ fn notes(theme: &SharedTheme, texts: &Texts) -> Vec<String> {
     .filter(|(_, names)| !names.is_empty())
     .filter_map(|(id, names)| {
         let args = [
-            ("count", Value::Count(names.len() as u64)),
+            ("count", Value::Number(names.len() as f64)),
             ("names", Value::Text(names.join(", "))),
         ];
         texts.text(id, &args)

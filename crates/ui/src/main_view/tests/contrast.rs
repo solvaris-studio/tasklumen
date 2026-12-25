@@ -15,13 +15,13 @@ use gpui_kit::{
 use tasklumen_core::{model::PerfView, sim::Story};
 
 /// The colours of the two contrast themes that the tokens show as examples.
-fn examples() -> impl Iterator<Item = SystemColors> {
+pub(super) fn examples() -> impl Iterator<Item = SystemColors> {
     let contrasts = &Tokens::get().contrasts;
     contrasts.iter().filter_map(|palette| palette.contrast)
 }
 
 /// Turns the contrast theme on or off, as Windows does while the window is open.
-fn show(colors: Option<SystemColors>, cx: &mut VisualTestContext) {
+pub(super) fn show(colors: Option<SystemColors>, cx: &mut VisualTestContext) {
     SHOWN.set(colors);
     // The first frame changes the colours of the library, the second one has them.
     for _ in 0..2 {
@@ -48,7 +48,7 @@ fn choose_an_app(view: &Entity<MainView>, cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-fn quads(cx: &mut VisualTestContext) -> Vec<Quad> {
+pub(super) fn quads(cx: &mut VisualTestContext) -> Vec<Quad> {
     cx.update(|window, _| window.painted_quads())
 }
 
@@ -58,7 +58,7 @@ fn ground(quad: &Quad) -> Option<Hsla> {
 }
 
 /// The line around a quad, if it has one.
-fn line(quad: &Quad) -> Option<Hsla> {
+pub(super) fn line(quad: &Quad) -> Option<Hsla> {
     let widths = &quad.border_widths;
     let is_wide = [widths.top, widths.right, widths.bottom, widths.left]
         .iter()
@@ -67,7 +67,11 @@ fn line(quad: &Quad) -> Option<Hsla> {
 }
 
 /// No ground, line or letter of the last frame has a colour that is not one of Windows.
-fn has_only_colours_of_windows(colors: &SystemColors, what: &str, cx: &mut VisualTestContext) {
+pub(super) fn has_only_colours_of_windows(
+    colors: &SystemColors,
+    what: &str,
+    cx: &mut VisualTestContext,
+) {
     let known = [
         colors.window,
         colors.window_text,

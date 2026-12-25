@@ -219,7 +219,7 @@ pub(super) fn bar(top: f32, colour: Hsla) -> Div {
 }
 
 /// A frame inside the edge of what contains it, that takes no room.
-fn framed(thick: f32, colour: Hsla) -> Div {
+pub(super) fn framed(thick: f32, colour: Hsla) -> Div {
     div()
         .absolute()
         .inset_0()

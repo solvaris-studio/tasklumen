@@ -10,6 +10,8 @@ mod app;
 mod autostart;
 #[cfg(windows)]
 mod contrast;
+#[cfg(windows)]
+mod crashes;
 #[cfg(all(windows, feature = "fault-switches"))]
 mod faults;
 #[cfg(windows)]
