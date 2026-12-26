@@ -374,9 +374,7 @@ pub(crate) fn block(snapshot: Option<&Snapshot>, texts: &Texts) -> Block {
         VerdictState::NotSure(_) => block.sure = texts.sure(verdict.basis, None),
         VerdictState::Calm => {}
     }
-    if let Some(proof) = &verdict.proof {
-        block.reason = Some(texts.marked(proof.reason.name(), &proof.args));
-    }
+    block.reason = texts.reason(&verdict);
     let outlined = matches!(verdict.state, VerdictState::Calm) || verdict.early || verdict.ended;
     let button = |action| Button::new(action, outlined, &headline_args, texts);
     let second = verdict.proof.as_ref().and_then(|proof| proof.second);
@@ -775,7 +773,11 @@ pub(crate) fn readings(snapshot: Option<&Snapshot>, texts: &Texts) -> [Reading; 
     });
     let gpu = snapshot
         .and_then(|snapshot| snapshot.gpus.data.value())
-        .and_then(|gpus| busiest(gpus.iter().map(|gpu| gpu.load.value().copied())));
+        .and_then(|gpus| {
+            // A processor for AI is in the same list.
+            let cards = gpus.iter().filter(|gpu| gpu.kind == GpuKind::Gpu);
+            busiest(cards.map(|gpu| gpu.load.value().copied()))
+        });
     let network = snapshot
         .and_then(|snapshot| snapshot.nics.data.value())
         .and_then(|nics| {

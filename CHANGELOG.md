@@ -60,6 +60,16 @@ All notable changes are listed here. The format follows
 - On Processes, the line "Asked. … may be waiting for your answer." says that the app has closed once it has.
 - In a chart on Now, the line for a processor that is held back says "Normal speed", and the one for lost network
   packets "Unreliable from here". Both said "Very busy from here".
+- When the processor, the memory or the disk cannot be read, the line under the sentence names it, on Now, in
+  the quick view, for a screen reader and in `tl why`. It said "Missing: {$names}."
+- "Graphics" under the sentence shows the graphics card alone. It also counted a processor for AI (NPU), and
+  showed a dash when only that one could not be read.
+- An app that copies on another disk is no longer named as the one that keeps the disk of Windows busy. The name
+  stays with a copy from one of the two to the other.
+- The note that an app uses the full graphics card, which is normal for games and video work, stays while you look
+  at Tasklumen.
+- After a reading that came late, the next one no longer follows within milliseconds. A disk could look fully busy
+  over so short a time.
 - A program that gives its windows the name of another app for the taskbar is no longer counted as a part of
   that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
 - A program is an app in the list also if its window is called like the ones that Windows shows around a Store

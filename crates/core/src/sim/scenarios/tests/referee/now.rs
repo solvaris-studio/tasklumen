@@ -139,6 +139,7 @@ impl Now<'_> {
         let on_all: f64 = self.measured.disks.iter().map(|disk| disk.bytes).sum();
         match physical {
             true if disk.bytes >= 0.8 * on_all => V::DiskBusyNamed,
+            true if bytes[unit] > 3.0 * disk.bytes => V::DiskBusy,
             true => V::DiskBusyLikely,
             false if (0.5..1.5).contains(&(bytes[unit] / disk.bytes)) => V::DiskBusyLikely,
             false => V::DiskBusy,

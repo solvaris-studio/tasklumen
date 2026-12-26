@@ -554,6 +554,54 @@ fn every_reason_note_and_button_of_the_rules_has_a_text() {
     }
 }
 
+/// The engine gives the values, but not the names of missing readings.
+#[test]
+fn no_reason_shows_the_name_of_a_value_in_any_language() {
+    use tasklumen_core::rules::{Picture, Proof, ReasonId};
+    let reason = |texts: &Texts, reason: ReasonId, missing: &[SignalId]| {
+        let mut verdict = Verdict::checking();
+        verdict.missing = missing.to_vec();
+        verdict.proof = Some(Proof {
+            reason,
+            args: reason.args().iter().map(|it| (*it, arg(*it))).collect(),
+            second: None,
+            picture: Picture::None,
+        });
+        texts.reason(&verdict).map(|reason| reason.plain())
+    };
+    let [processor, memory, disk] = Verdict::CENTRAL;
+    let missing: [&[SignalId]; 4] = [
+        &[processor],
+        &[disk, memory],
+        &[SignalId::NetOnline, disk],
+        &[disk, memory, processor],
+    ];
+    for language in LANGUAGES {
+        let texts = Texts::of(language);
+        for id in ReasonId::ALL {
+            for missing in missing {
+                let text = reason(&texts, *id, missing).unwrap();
+                let is_whole = !text.is_empty() && !text.contains(['{', '}', '$']);
+                assert!(is_whole, "{}: {id}: {text}", language.code);
+            }
+        }
+        assert_eq!(reason(&texts, ReasonId::UnsureMissing, &[]), None);
+    }
+    let said = missing.map(|missing| {
+        let english = Texts::english();
+        reason(&english, ReasonId::UnsureMissing, missing).unwrap()
+    });
+    assert_eq!(
+        said,
+        [
+            "Missing: processor.",
+            "Missing: memory, disk.",
+            "Missing: disk.",
+            "Missing: processor, memory, disk.",
+        ]
+    );
+}
+
 #[test]
 fn the_texts_say_their_language() {
     assert_eq!(super::Texts::english().language(), "en-US");

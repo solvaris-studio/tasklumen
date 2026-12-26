@@ -43,12 +43,21 @@ fn a_full_screen_game_may_use_the_whole_graphics_card() {
     let mut pc = Pc::desktop();
     pc.gpus[0].load = 1.;
     pc.app(IN_FRONT).gpu = 0.97;
-    let story = Story::of("A game in front", pc, 60);
-    assert_eq!(
-        story.told(),
-        "0 verdict-checking, 10 verdict-calm, 21 verdict-calm-with-note"
-    );
+    let mut story = Story::of("A game in front", pc, 60);
+    const TOLD: &str = "0 verdict-checking, 10 verdict-calm, 21 verdict-calm-with-note";
+    assert_eq!(story.told(), TOLD);
     assert_eq!(story.also(), "gpu-own");
+
+    // The user looks at Tasklumen, and still means the game.
+    story.pc.behind_since = Some(story.pc.now());
+    story.until(200);
+    assert_eq!(story.told(), TOLD);
+    assert_eq!(story.also(), "gpu-own");
+
+    // The user works with another app.
+    (story.pc.front, story.pc.behind_since) = (Some(BROWSER), None);
+    story.until(260);
+    assert!(story.told().ends_with(" gpu-busy"), "{}", story.told());
 }
 
 #[test]

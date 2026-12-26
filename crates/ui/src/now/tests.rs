@@ -1,13 +1,16 @@
-use super::{Chart, NAMED, block, chart, readings, sentence};
+use super::{Chart, NAMED, aloud, block, chart, readings, sentence};
 use std::sync::Arc;
-use tasklumen_core::model::{Mono, ProbeSource, Ratio, SignalId};
-use tasklumen_core::rules::{Arg, Picture, VerdictState};
-use tasklumen_core::sim::{SimProbe, Story};
+use tasklumen_core::model::{GpuKind, Mono, ProbeSource, Ratio, Sec, Sig, SignalId, Why};
+use tasklumen_core::rules::{Arg, Picture, Unsure, VerdictState};
+use tasklumen_core::sim::{Pc, Scenario, SimProbe, Story, app, pc};
 use tasklumen_i18n::Texts;
 
 /// The simulated PC after this many seconds.
 fn after(story: Story, seconds: u64) -> SimProbe {
-    let source = SimProbe::new(story, 7, 1_766_000_000);
+    run(SimProbe::new(story, 7, 1_766_000_000), seconds)
+}
+
+fn run(source: SimProbe, seconds: u64) -> SimProbe {
     let begins = source.begins().0;
     for second in 0..=seconds {
         source.pump(Mono(begins + second * 1000));
@@ -154,4 +157,52 @@ fn the_line_of_a_reading_over_time_has_the_words_of_its_signal() {
             None => assert_eq!(line(*signal, share(0.5)), None, "{signal:?}"),
         }
     }
+}
+
+#[test]
+fn a_reading_that_is_missing_is_named_in_every_language() {
+    for (signal, name) in [
+        (SignalId::CpuTotal, "reading-processor"),
+        (SignalId::MemAvailable, "reading-memory"),
+        (SignalId::DiskActive, "reading-disk"),
+    ] {
+        let scenario = Scenario::on(Pc::laptop(), "a reading fails").always(pc().hides(signal));
+        let source = run(SimProbe::play(scenario, 7, 1_766_000_000), 40);
+        let snapshot = source.latest();
+        let state = super::verdict(snapshot.as_deref()).state;
+        assert_eq!(state, VerdictState::NotSure(Unsure::Blind), "{signal}");
+        for tag in ["en", "he", "de", "es", "fr", "pt", "ru", "zh", "ja"] {
+            let texts = Texts::for_languages(&[tag]);
+            assert!(texts.language().starts_with(tag));
+            let reason = block(snapshot.as_deref(), &texts).reason.unwrap().plain();
+            let name = tasklumen_i18n::unmarked(&texts.text(name, &[]).unwrap());
+            assert!(reason.contains(&name), "{tag}: {reason}");
+            let aloud = aloud(snapshot.as_deref(), &texts);
+            assert!(!aloud.contains(['{', '$']), "{tag}: {aloud}");
+        }
+    }
+}
+
+#[test]
+fn a_processor_for_ai_is_not_the_graphics() {
+    let texts = Texts::english();
+    let scenario = Scenario::on(Pc::laptop(), "the AI processor works")
+        .always(app("Orchardline Photos").takes_ai_processor(1.0));
+    let source = run(SimProbe::play(scenario, 7, 1_766_000_000), 10);
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    let mut gpus = snapshot.gpus.data.value().unwrap().to_vec();
+    let load = |kind| {
+        let one = gpus.iter().find(|gpu| gpu.kind == kind).unwrap();
+        one.load.value().unwrap().get()
+    };
+    let (card, other) = (load(GpuKind::Gpu), load(GpuKind::Npu));
+    assert!(card < 0.5 && other > 0.9, "{card} and {other}");
+    let shown = texts.units().share(card);
+    assert_eq!(readings(Some(&snapshot), &texts)[4].value, shown);
+
+    for gpu in gpus.iter_mut().filter(|gpu| gpu.kind == GpuKind::Npu) {
+        gpu.load = Sig::Unavailable(Why::SourceFailed);
+    }
+    snapshot.gpus = Sec::new(snapshot.gpus.at, gpus);
+    assert_eq!(readings(Some(&snapshot), &texts)[4].value, shown);
 }

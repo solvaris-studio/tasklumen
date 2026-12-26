@@ -204,6 +204,34 @@ fn without_the_service_the_app_only_appears_to_be_the_one() {
 }
 
 #[test]
+fn an_app_is_not_blamed_for_a_disk_that_it_hardly_uses() {
+    // The whole of it, and the parts on the disk of Windows and on the other one.
+    let two_disks = |whole: f64, here: f64, there: f64| {
+        let mut pc = Pc::desktop();
+        pc.disks[0].is_busy(40.);
+        (pc.disks[0].bytes, pc.disks[1].bytes) = (Some(here), Some(there));
+        let app = pc.app(WORKER);
+        (app.io, app.disk) = (whole, whole);
+        pc
+    };
+    let pc = two_disks(200e6, 100e6, 100e6);
+    let story = Story::of("A copy from one disk to the other", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 disk-busy-likely early, 15 disk-busy-likely"
+    );
+
+    let mut pc = two_disks(500e6, 1e6, 500e6);
+    let other = pc.app(BROWSER);
+    (other.io, other.disk) = (1e6, 1e6);
+    let story = Story::of("1 MB/s here, and 500 MB/s on the other disk", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 disk-busy early, 15 disk-busy"
+    );
+}
+
+#[test]
 fn a_disk_that_hardly_answers_is_slow() {
     let mut pc = Pc::laptop();
     pc.disks[0].is_busy(5000.);

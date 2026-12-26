@@ -229,7 +229,8 @@ impl Card {
     }
 
     /// Who makes the load decides what is said. A game should use all of the card, so that is only
-    /// worth a note, and nothing at all once the user works with something else.
+    /// worth a note, also while the user looks at Tasklumen. Once the user works with another app, it
+    /// is a finding.
     fn busy(&mut self, now: &Now<'_>, several: bool) -> Option<Candidate> {
         let limits = &now.limits.r08;
         let Some(span) = Span::of(now.clock, &limits.hold, [&self.busy]) else {
@@ -244,7 +245,6 @@ impl Card {
         let is_own = group.is_some() && group == focus.map(|app| app.group);
         let (variant, args) = match &who {
             Some((app, _)) if is_own => {
-                focus.filter(|app| app.in_front)?;
                 (VariantId::GpuOwn, Args::from([(ArgName::App, app.arg())]))
             }
             Some((app, _)) => {

@@ -461,6 +461,11 @@ fn leader(now: &Now<'_>, sweep: &Sweep, disk: &Disk) -> Option<Leader> {
     let all: Option<f64> = now.disks.iter().map(|disk| disk.between.bytes).sum();
     let here = disk.between.bytes.zip(all);
     let is_here = here.is_some_and(|(here, all)| here >= names.one_disk * all);
+    // A copy to another disk moves twice what this one moves. Much more than that was elsewhere.
+    let most = |(here, _): (f64, f64)| 2. * names.fit_high * here;
+    if !is_here && here.is_some_and(|here| amount > most(here)) {
+        return None;
+    }
     Some(Leader {
         group,
         level: if is_here { Level::Named } else { Level::Likely },
