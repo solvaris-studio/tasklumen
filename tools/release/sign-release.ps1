@@ -253,9 +253,10 @@ foreach ($of in $now.Keys) {
         throw "$of has another release.json with the number $number. $again"
     }
 }
-if ($channel -eq 'stable' -and $now['beta']) {
+if ($now['beta']) {
     $newest = $now['beta'].Release.version
     if ([semver] $newest -gt [semver] $Version) {
+        if ($channel -eq 'beta') { throw "beta has $newest already, which is newer than $Version" }
         $channels = @('stable')
         Write-Host "beta keeps $newest, which is newer than $Version. It needs a new signature of its own:" -ForegroundColor Yellow
         Write-Host 'see "Every 60 days" in README.md' -ForegroundColor Yellow
