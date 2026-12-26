@@ -135,6 +135,8 @@ last 8 hours ended after a little over 4, and its memory was flat until then (10
   at Tasklumen. After ten minutes there it goes away, and you are not asked to close the app.
 - After a reading that came late, the next one no longer follows within milliseconds. A disk could look fully busy
   over so short a time.
+- With the service connected, Tasklumen no longer keeps the traffic of short processes that have ended, so its
+  memory does not grow with them.
 - In Hebrew every column in the picture on Now stands over its own words. Before, it stood over those of its
   neighbour and seemed to belong to another app. On Performance the number of a core stands under its columns.
 - The figures under the memory map stand in one column when the window is narrow, so they no longer cover each other.
