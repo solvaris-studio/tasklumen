@@ -92,8 +92,9 @@ All notable changes are listed here. The format follows
   Windows or an antivirus program objects. The README and each release now say before the download that
   Tasklumen will probably not start if Smart App Control is on, and that nobody has tested it on Windows 10
   yet. `tl` without a command lists its commands and ends with 0.
-- If Tasklumen crashes after its start and Windows does not end it, as when a message about the crash waits for
-  a click, it ends after 15 seconds. Before, no new Tasklumen opened as long as the message stood there.
+- If Tasklumen crashes after its start and Windows asks what to do, for example whether to open a debugger, it
+  ends after 15 seconds. Before, no new Tasklumen opened until somebody had answered. If you do open a
+  debugger in that time, Tasklumen stays until the debugger lets it go.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

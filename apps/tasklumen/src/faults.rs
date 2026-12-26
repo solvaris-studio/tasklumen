@@ -100,8 +100,8 @@ pub(crate) fn crash_after_start() {
 /// The last step of a crash before Windows goes on: whether the app ends now. `hangs`: as if
 /// something held it.
 ///
-/// The error mode that [`is_to_crash`] sets is not enough. With several apps at once Windows showed
-/// its message now and then all the same, and that one waits for a click.
+/// The error mode that [`is_to_crash`] sets is not enough. With several apps at once Windows asked
+/// now and then all the same what to do about the crash, and waited for a click.
 pub(crate) fn ends_the_crash() -> bool {
     while is_to_crash("hangs") {
         std::thread::sleep(std::time::Duration::from_secs(60));

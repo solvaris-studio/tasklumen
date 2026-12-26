@@ -38,8 +38,8 @@ use windows::{
         },
         System::{
             Diagnostics::Debug::{
-                EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, LPTOP_LEVEL_EXCEPTION_FILTER,
-                SetUnhandledExceptionFilter,
+                EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, IsDebuggerPresent,
+                LPTOP_LEVEL_EXCEPTION_FILTER, SetUnhandledExceptionFilter,
             },
             LibraryLoader::GetModuleHandleW,
             Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery},
@@ -115,8 +115,9 @@ pub(super) fn prepare() {
 /// From now on a crash ends the program after [`ENDS_WITHIN`], whatever holds it. A program that hangs
 /// is worse than one that has ended: it stays the one Tasklumen, so no new one opens.
 ///
-/// Windows can show a message about the crash, as seen on a PC with error reporting switched off, and
-/// the program stays until somebody closes it.
+/// Windows can ask first what to do about the crash. Seen on a PC where a debugger is installed for
+/// this: the program stays until somebody answers. Whoever does take a debugger can use it: the
+/// program ends only once the debugger has let it go.
 ///
 /// The thread is there before the crash, because Windows cannot start one while another thread loads
 /// a library, and that one may be the one that crashes.
@@ -132,6 +133,10 @@ pub(super) fn end_in_time() {
             && wait_any(&[crashed.as_handle()], None).is_ok()
         {
             thread::sleep(ENDS_WITHIN);
+            // SAFETY: the call has no conditions.
+            while unsafe { IsDebuggerPresent() }.as_bool() {
+                thread::sleep(Duration::from_secs(1));
+            }
             startup::end_process(exit::CRASH_HELD);
         }
     };

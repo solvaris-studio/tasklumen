@@ -63,10 +63,10 @@ record. It holds only typed fields: no text of a panic, no path of the PC and no
 start reads it once real data is on the screen, and then the setting decides. The app and the server check a
 report with the same examples, `worker/test/reports.json`.
 
-**A crash ends the app.** Windows can show a message about a crash, as seen on a PC with error reporting
-switched off, and the app stays until somebody closes it. It would still be the one app of the user, and no new
-one would open. So once the start is settled a thread waits for a crash, also without a server for reports, and
-ends the app 15 s after one.
+**A crash ends the app.** Windows can ask first what to do about a crash, as seen on a PC where a debugger is
+installed for this, and the app stays until somebody answers. It would still be the one app of the user, and no
+new one would open. So once the start is settled a thread waits for a crash, also without a server for reports,
+and ends the app 15 s after one. If a debugger has the app by then, it ends once the debugger lets it go.
 
 **One app per user.** A second start hands its request to the running app over a pipe and ends: the
 window comes to the front with the page that was asked for. If the running app does not answer in 2 s,
