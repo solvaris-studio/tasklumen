@@ -2,7 +2,15 @@
 //! Manager opens instead, and no process stays behind without a window.
 
 use parking_lot::{Condvar, Mutex};
-use std::{panic, sync::Once, thread, time::Duration};
+use std::{
+    panic,
+    sync::{
+        Once,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 use tasklumen_ipc::win::{registry::Hive, replacement::Replacement, shell::open_inbox};
 use windows::{
     Win32::{
@@ -10,7 +18,10 @@ use windows::{
         System::{
             Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx},
             SystemInformation::GetSystemDirectoryW,
-            Threading::{GetCurrentProcess, TerminateProcess},
+            Threading::{
+                GetCurrentProcess, GetPriorityClass, HIGH_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+                SetPriorityClass, TerminateProcess,
+            },
         },
         UI::{
             Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
@@ -86,10 +97,38 @@ pub(crate) fn watch(open_other: fn()) {
     });
 }
 
+/// The high priority of this process comes from the launcher and ends with the start.
+static HURRIES: AtomicBool = AtomicBool::new(false);
+
+/// The launcher starts this program at high priority, because a PC that needs a task manager is busy
+/// (`contracts.md` C30), and it always waits for the window (`--ready`). Any other high priority is
+/// the choice of the user and stays. Once, at the beginning.
+pub(crate) fn look_at_priority(launcher_waits: bool) {
+    // SAFETY: the handle of the current process is always valid.
+    let class = unsafe { GetPriorityClass(GetCurrentProcess()) };
+    HURRIES.store(
+        launcher_waits && class == HIGH_PRIORITY_CLASS.0,
+        Ordering::Relaxed,
+    );
+}
+
+/// With its window open this program must not take time from others. A start that fails needs no
+/// such step, because the process ends.
+fn back_to_normal_priority() {
+    if !HURRIES.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    // SAFETY: as above.
+    if let Err(error) = unsafe { SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS) } {
+        eprintln!("Tasklumen stays at high priority: {error}");
+    }
+}
+
 /// The window shows something. What goes wrong from now on is not a failed start.
 pub(crate) fn settled() {
     *STAGE.lock() = Stage::Settled;
     CHANGED.notify_all();
+    back_to_normal_priority();
 }
 
 /// Gives the user Windows Task Manager and ends this process.
@@ -180,4 +219,38 @@ fn wait_while(limit: Duration, condition: impl Fn(Stage) -> bool) -> bool {
         .wait_while_for(&mut stage, |stage| condition(*stage), limit)
         .timed_out()
         || !condition(*stage)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, PROCESS_CREATION_FLAGS};
+
+    #[test]
+    fn only_the_high_priority_of_the_launcher_goes_back_to_normal() {
+        let set = |class: PROCESS_CREATION_FLAGS| {
+            // SAFETY: the handle of the current process is always valid.
+            unsafe { SetPriorityClass(GetCurrentProcess(), class) }.unwrap();
+        };
+        let after_the_start = || {
+            back_to_normal_priority();
+            // SAFETY: as above.
+            PROCESS_CREATION_FLAGS(unsafe { GetPriorityClass(GetCurrentProcess()) })
+        };
+        let (low, high) = (BELOW_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS);
+        for (class, launcher_waits, then) in [
+            (low, true, low),
+            // `start /high`
+            (high, false, high),
+            (high, true, NORMAL_PRIORITY_CLASS),
+        ] {
+            set(class);
+            look_at_priority(launcher_waits);
+            assert_eq!(after_the_start(), then);
+        }
+        // A window that opens later changes nothing that the user has chosen since.
+        set(high);
+        assert_eq!(after_the_start(), high);
+        set(NORMAL_PRIORITY_CLASS);
+    }
 }

@@ -86,6 +86,15 @@ All notable changes are listed here. The format follows
   that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
 - A program is an app in the list also if its window is called like the ones that Windows shows around a Store
   app or in place of a window that hangs. If it is called like the taskbar, it can be the app in front.
+- Started with "Run as administrator", Tasklumen starts itself again with the rights of the user who is signed
+  in, so neither the window nor the icon in the tray keeps administrator rights. Before, a portable copy and one
+  for a single user kept them until they ended. If there are no lower rights, as with UAC off, or the second
+  start fails, the window opens as before. So does a portable copy if only an administrator can write to its
+  folder or change the settings and history there. With the rights of the user, a portable copy cannot end
+  programs of other users, or programs that run as administrator.
+- Opened with Ctrl+Shift+Esc or from the Start menu, Tasklumen has high priority only until its window is there.
+  Before, it kept it until it ended. A high priority that you chose yourself stays.
+- `tl why` no longer says that Tasklumen is not running when another version runs or it does not answer.
 - A download can be checked without an account on GitHub: each release has the statement of where its files
   come from as a file, `tasklumen-attestation.json`. [Install, check and
   remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) says how, and what to do if
