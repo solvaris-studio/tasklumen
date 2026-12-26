@@ -15,7 +15,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    Role, StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
     prelude::FluentBuilder as _, px,
 };
 use tasklumen_core::{history::Deletion, model::Page};

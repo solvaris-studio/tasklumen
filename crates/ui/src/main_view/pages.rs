@@ -2,6 +2,7 @@
 
 use super::{
     MainView,
+    heard::Heard as _,
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};

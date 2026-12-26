@@ -3,6 +3,7 @@
 
 use super::{
     MainView,
+    heard::Heard as _,
     pages::{M, button},
     stops::{Stop as _, frame},
 };
