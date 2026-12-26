@@ -92,6 +92,9 @@ last 8 hours ended after a little over 4, and its memory was flat until then (10
 
 ### Fixed
 
+- Setup for everybody works on a PC where it could not stop the service that it had just tried, because Windows
+  refused ("open a process: error 5"). All betas have this fault. If one of them stopped there, start this setup:
+  it goes on where that one stopped.
 - "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
   history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
   start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
