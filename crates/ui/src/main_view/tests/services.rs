@@ -127,7 +127,7 @@ fn press(key: &'static str, cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-fn plan(name: &str, others: &[&str]) -> Work {
+pub(super) fn plan(name: &str, others: &[&str]) -> Work {
     let mut targets: Vec<Target> = others
         .iter()
         .map(|other| Target {

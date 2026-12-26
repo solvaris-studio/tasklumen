@@ -183,6 +183,7 @@ end-title-one = { $app } (PID { $pid }) を終了しますか?
 end-title-many = { $count } 個のタスクを終了しますか?
 end-text = 保存するかどうかを確認できません。保存していない作業は失われます。
 end-text-many = 保存するかどうかを確認できません。保存していない作業は失われます。
+end-text-started = 起動したものもすべて終了します。プロセスは合計 { $count } 個です。保存するかどうかを確認できません。保存していない作業は失われます。
 end-text-windows = これは Windows の一部です。Windows が動作を停止するか、再起動する可能性があります。
 end-cancel = キャンセル
 end-failed = { $app } を終了できませんでした。Windows が許可していません。

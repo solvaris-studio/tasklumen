@@ -184,6 +184,7 @@ end-title-one = 结束 { $app }（PID { $pid }）？
 end-title-many = 结束 { $count } 个任务？
 end-text = 它将无法提示你保存。未保存的工作会丢失。
 end-text-many = 它们将无法提示你保存。未保存的工作会丢失。
+end-text-started = 它启动的所有内容也会结束，共 { $count } 个进程。它们将无法提示你保存。其中未保存的工作会丢失。
 end-text-windows = 这是 Windows 的一部分。Windows 可能会停止工作或重启。
 end-cancel = 取消
 end-failed = 无法结束 { $app }。Windows 不允许。

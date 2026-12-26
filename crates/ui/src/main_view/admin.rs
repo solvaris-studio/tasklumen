@@ -32,6 +32,7 @@ impl MainView {
             self.admin.ask(ask);
             self.admin_now = self.admin.now();
         } else {
+            self.drop_questions();
             self.admin_explain = Some(ask);
             window.focus(&self.question_focus, cx);
         }
@@ -46,7 +47,7 @@ impl MainView {
             self.admin.ask(ask);
             self.admin_now = self.admin.now();
         }
-        window.focus(&self.table_focus, cx);
+        window.focus(self.after_question(), cx);
         cx.notify();
     }
 
@@ -58,7 +59,7 @@ impl MainView {
             self.admin.cancel();
         }
         self.admin_now = self.admin.now();
-        window.focus(&self.table_focus, cx);
+        window.focus(self.after_question(), cx);
         cx.notify();
     }
 
@@ -85,10 +86,11 @@ impl MainView {
         self.startup.admin = now.missing;
         self.admin_now = now;
         if came && !went {
-            // Enter and Esc answer it.
+            // Enter and Esc answer it, and nothing that waits under it.
+            self.drop_questions();
             window.focus(&self.question_focus, cx);
         } else if went && !came && self.question_focus.is_focused(window) {
-            window.focus(&self.table_focus, cx);
+            window.focus(self.after_question(), cx);
         }
         cx.notify();
     }

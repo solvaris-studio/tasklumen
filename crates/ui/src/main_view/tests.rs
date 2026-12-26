@@ -1316,6 +1316,7 @@ mod reader_settings;
 mod reader_small;
 mod reader_tables;
 mod replacement;
+mod right_target;
 mod services;
 mod startup;
 mod updates;

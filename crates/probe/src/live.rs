@@ -9,7 +9,7 @@ use crate::{
     options::{ProbeOptions, Screen, StartInfo, Streams},
     sampler::{self, Judge},
     shared::Shared,
-    win::{Clock, architecture, logical_processors, os_build, os_revision},
+    win::{Clock, architecture, logical_processors, os_build, os_revision, own_process},
 };
 use std::{io, sync::Arc};
 use tasklumen_core::{
@@ -45,6 +45,10 @@ impl Actions for LiveProbe {
 
     fn user_marked(&self, what: UserMark) {
         self.shared.mark(self.shared.clock.now(), what);
+    }
+
+    fn own(&self) -> Option<ProcId> {
+        own_process().ok()
     }
 }
 

@@ -120,6 +120,7 @@ const QUESTIONS: [(Open, &str); 7] = [
                 ids: Vec::new(),
                 closable: true,
                 windows: false,
+                with_started: false,
             };
             // It lies over the page, not over the window.
             view.show(Page::Ports);

@@ -168,6 +168,17 @@ All notable changes are listed here. The format follows
 - If Tasklumen crashes after its start and Windows asks what to do, for example whether to open a debugger, it
   ends after 15 seconds. Before, no new Tasklumen opened until somebody had answered. If you do open a
   debugger in that time, Tasklumen stays until the debugger lets it go.
+- A question that was left open on a page, such as the one before a task is ended, is taken back when you open
+  another page or when a question for an administrator comes over it. Before, the next Enter could answer it
+  although nobody saw it, and ask that app to close.
+- "End task and everything it started" says how many processes end and that unsaved work in them is lost, and
+  its main button is "Cancel". Tasklumen itself is never among them, and no longer makes it look as if the end
+  had failed.
+- If the finding on Now or the list of Ctrl+K changes while you press, the press does not go to another app than
+  the one you pressed.
+- After a right click on a row of Processes, the arrow keys move in its menu. They moved the row under it, and
+  the menu then acted on another app.
+- On Details, "End task", Delete and Ctrl+C do nothing for a selected process that the search field hides.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

@@ -12,7 +12,6 @@ use super::{
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
-    processes,
     settings::Pause,
     theme::{Palette, Tokens},
 };
@@ -58,11 +57,19 @@ impl MainView {
         let _ = self.close_menu(window, cx);
         self.palette_return = window.focused(cx);
         self.palette = Some(Open::default());
+        self.choose_first_entry();
         self.palette_field(window, cx).update(cx, |field, cx| {
             field.set_value("", window, cx);
             field.focus(window, cx);
         });
         cx.notify();
+    }
+
+    fn choose_first_entry(&mut self) {
+        let list = self.palette_entries();
+        if let Some(open) = &mut self.palette {
+            open.choose_first(&list);
+        }
     }
 
     /// The field of the palette, made the first time it opens.
@@ -104,6 +111,7 @@ impl MainView {
         let snapshot = self.latest();
         if let Some(open) = &mut self.palette {
             open.typed(query, snapshot.as_deref(), &self.texts);
+            self.choose_first_entry();
             self.palette_scroll.scroll_to_item(0);
             cx.notify();
             self.news.palette = None;
@@ -168,7 +176,7 @@ impl MainView {
     fn palette_step(&mut self, by: isize, cx: &mut Context<Self>) {
         let list = self.palette_entries();
         if let Some(open) = &mut self.palette {
-            open.chosen = palette::step(&list, open.chosen, by);
+            open.choose_next(&list, by);
             self.palette_scroll
                 .scroll_to_item(palette::place(&list, open.chosen));
             // The keyboard stays in the field, so the reader does not follow by itself.
@@ -179,11 +187,12 @@ impl MainView {
         }
     }
 
-    /// Carries out the entry at this place. The palette closes first. An app is shown on Processes,
-    /// selected, before one of its commands, so that its note and its question are seen there.
-    pub(super) fn carry_out(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let list = self.palette_entries();
-        let Some(entry) = list.get(at).filter(|entry| entry.on).cloned() else {
+    /// Carries out this entry, if it is still offered: another one can stand in its place by now. The
+    /// palette closes first. An app is shown on Processes, selected, before one of its commands, so
+    /// that its note and its question are seen there.
+    pub(super) fn carry_out(&mut self, does: &Does, window: &mut Window, cx: &mut Context<Self>) {
+        let mut list = self.palette_entries().into_iter();
+        let Some(entry) = list.find(|entry| entry.on && entry.does == *does) else {
             return;
         };
         self.close_palette(window, cx);
@@ -193,7 +202,7 @@ impl MainView {
             self.palette_last.truncate(palette::LAST);
         }
         let snapshot = self.latest();
-        let offer = |id| processes::offer(snapshot.as_deref(), RowRef::App(id), &self.texts);
+        let offer = |id| self.offer(snapshot.as_deref(), RowRef::App(id));
         match entry.does {
             Does::Show(id) => self.show_app(id, window, cx),
             Does::AskToClose(id) => {
@@ -278,7 +287,7 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_default();
-        let chosen = palette::step(&list, open.chosen, 0);
+        let chosen = open.place(&list);
         let field = h_flex()
             .h(px(40.))
             .ps(px(10.))
@@ -358,7 +367,7 @@ impl MainView {
                             .into_any_element(),
                     );
                 }
-                rows.push(self.palette_row(at, entry, at == chosen, palette, cx));
+                rows.push(self.palette_row(at, entry, Some(at) == chosen, palette, cx));
             }
             v_flex()
                 .id("palette-list")
@@ -409,10 +418,9 @@ impl MainView {
                 cx.stop_propagation();
             }))
             .capture_action(cx.listener(|this, _: &Enter, window, cx| {
-                let list = this.palette_entries();
-                let chosen = this.palette.as_ref().map(|open| open.chosen);
-                if let Some(chosen) = chosen {
-                    this.carry_out(palette::step(&list, chosen, 0), window, cx);
+                let chosen = this.palette.as_ref().and_then(|open| open.does.clone());
+                if let Some(does) = chosen {
+                    this.carry_out(&does, window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -500,8 +508,13 @@ impl MainView {
                 )
             })
             .collect();
+        // An entry that does something else is another one, also in the same place: a press that
+        // began on the one that was there does not carry it out.
+        let does = entry.does.clone();
         let row = h_flex()
-            .id(("palette-entry", at))
+            .id(gpui_kit::ElementId::Name(
+                format!("palette-entry {does:?}").into(),
+            ))
             .debug_selector(move || format!("palette-entry-{at}"))
             .role(Role::ListBoxOption)
             .aria_label(self.entry_heard(entry))
@@ -551,7 +564,7 @@ impl MainView {
                 .cursor_pointer()
                 .pointed_face(Some(palette.hover_raise), around)
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.carry_out(at, window, cx);
+                    this.carry_out(&does, window, cx);
                 }))
                 .into_any_element()
         } else {

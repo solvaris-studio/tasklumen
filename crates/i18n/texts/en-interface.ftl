@@ -192,6 +192,7 @@ end-title-one = End { $app } (PID { $pid })?
 end-title-many = End { $count } tasks?
 end-text = It cannot ask you to save. Unsaved work is lost.
 end-text-many = They cannot ask you to save. Unsaved work is lost.
+end-text-started = This also ends everything it started, { $count } processes in all. They cannot ask you to save. Unsaved work in them is lost.
 end-text-windows = This is part of Windows. Windows may stop working or restart.
 end-cancel = Cancel
 end-failed = { $app } could not be ended. Windows does not allow this.

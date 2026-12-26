@@ -21,7 +21,7 @@ use gpui_kit::{
     deferred, div, point, px,
 };
 use std::{cell::Cell, rc::Rc};
-use tasklumen_core::model::{Page, Refused};
+use tasklumen_core::model::{Page, Refused, RowRef, Snapshot};
 
 /// The name under which the keys of the menu are bound.
 pub(crate) const MENU: &str = "Menu";
@@ -66,7 +66,7 @@ pub(super) fn entry_at(at: usize) -> Option<Entry> {
 pub(super) type RowBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
 impl Entry {
-    fn enabled(self, offer: &Offer) -> bool {
+    pub(super) fn enabled(self, offer: &Offer) -> bool {
         match self {
             Self::Ask => offer.target.closable,
             Self::End | Self::Copy => true,
@@ -108,6 +108,10 @@ impl Entry {
 }
 
 impl MainView {
+    pub(super) fn offer(&self, snapshot: Option<&Snapshot>, selected: RowRef) -> Option<Offer> {
+        processes::offer(snapshot, selected, self.actions.own(), &self.texts)
+    }
+
     /// Opens the menu for what is selected, at this point of the window.
     pub(super) fn open_menu(
         &mut self,
@@ -119,7 +123,7 @@ impl MainView {
         let offer = self
             .table
             .selected
-            .and_then(|selected| processes::offer(snapshot.as_deref(), selected, &self.texts));
+            .and_then(|selected| self.offer(snapshot.as_deref(), selected));
         if let Some(offer) = offer {
             self.menu = Some(Open {
                 at,
@@ -166,7 +170,7 @@ impl MainView {
             .table
             .selected
             .filter(|_| self.page == Page::Processes)
-            .and_then(|selected| processes::offer(snapshot.as_deref(), selected, &self.texts));
+            .and_then(|selected| self.offer(snapshot.as_deref(), selected));
         match (offer, &mut self.menu) {
             (Some(offer), Some(open)) => open.offer = offer,
             _ => {
@@ -348,6 +352,7 @@ impl MainView {
             };
             let row = h_flex()
                 .id(("menu", at))
+                .debug_selector(move || format!("menu-{at}"))
                 .role(Role::MenuItem)
                 .aria_label(word.clone())
                 .aria_disabled(!enabled)

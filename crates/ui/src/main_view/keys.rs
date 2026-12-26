@@ -149,7 +149,7 @@ impl MainView {
         let offer = self
             .table
             .selected
-            .and_then(|selected| processes::offer(snapshot.as_deref(), selected, &self.texts));
+            .and_then(|selected| self.offer(snapshot.as_deref(), selected));
         if let Some(offer) = offer {
             let copy = tasklumen_i18n::unmarked(&offer.copy);
             cx.write_to_clipboard(ClipboardItem::new_string(copy));
@@ -157,49 +157,46 @@ impl MainView {
     }
 
     /// Enter in the question: its main button, the one that loses nothing. Before a deletion that
-    /// is "Cancel".
+    /// is "Cancel". Of two questions the one that lies on top has the answer, here and for Esc: the
+    /// other one cannot be seen.
     pub(super) fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
         if !self.question_focus.is_focused(window) {
             // The Tab key went to one of the buttons: Enter is for that one.
             cx.propagate();
+        } else if self.confirm_admin(window, cx) {
         } else if self.stay_ask {
             self.answer_stay(Some(true), window, cx);
+        } else if self.crash_ask {
+            self.answer_crash(false, window, cx);
         } else if self.history_ask.is_some() {
             self.answer_about_history(false, window, cx);
         } else if self.replacement_ask {
             self.answer_replacement(false, window, cx);
-        } else if self.crash_ask {
-            self.answer_crash(false, window, cx);
         } else if let Some(target) = self.question.take() {
             if target.closable {
                 self.ask_to_close(&target);
             }
             window.focus(&self.table_focus, cx);
             cx.notify();
-        } else {
-            self.confirm_admin(window, cx);
         }
     }
 
     /// Esc closes the menu or the question, then goes back on Find, then clears the filter, then goes
     /// back from Look back. It never closes the window.
     pub(super) fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
-        if self.close_menu(window, cx) || self.close_evidence(cx) {
+        if self.close_menu(window, cx) || self.cancel_admin(window, cx) || self.close_evidence(cx) {
         } else if self.stay_ask {
             self.answer_stay(None, window, cx);
+        } else if self.crash_ask {
+            self.answer_crash(false, window, cx);
         } else if self.history_ask.is_some() {
             self.answer_about_history(false, window, cx);
         } else if self.replacement_ask {
             self.answer_replacement(false, window, cx);
-        } else if self.crash_ask {
-            self.answer_crash(false, window, cx);
         } else if self.question.take().is_some() {
             window.focus(&self.table_focus, cx);
             cx.notify();
-        } else if self.cancel_admin(window, cx)
-            || self.close_picker(window, cx)
-            || self.cancel_find(window, cx)
-        {
+        } else if self.close_picker(window, cx) || self.cancel_find(window, cx) {
         } else if !self.table.filter.is_empty() {
             self.search
                 .update(cx, |search, cx| search.clean(window, cx));

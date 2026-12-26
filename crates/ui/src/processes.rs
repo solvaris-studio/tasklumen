@@ -651,6 +651,8 @@ pub(crate) struct Target {
     pub(crate) closable: bool,
     /// A part of Windows: it is not offered to end it.
     pub(crate) windows: bool,
+    /// Also what it started, so programs with other names: the question says how many end.
+    pub(crate) with_started: bool,
 }
 
 pub(crate) fn target(
@@ -684,6 +686,7 @@ pub(crate) fn target(
                 ids,
                 closable,
                 windows,
+                with_started: false,
             })
         }
         RowRef::Process(id) => {
@@ -694,6 +697,7 @@ pub(crate) fn target(
                 ids: vec![id],
                 closable,
                 windows,
+                with_started: false,
             })
         }
     }
@@ -713,12 +717,33 @@ pub(crate) fn end_title(target: &Target, texts: &Texts) -> String {
     .unwrap_or_default()
 }
 
+/// What is lost when the target is ended. With all that it started, how many processes that are.
+pub(crate) fn end_reason(target: &Target, texts: &Texts) -> String {
+    let word = |id: &str| texts.text(id, &[]).unwrap_or_default();
+    if !target.with_started {
+        return word(if target.windows {
+            "end-text-windows"
+        } else {
+            "end-text"
+        });
+    }
+    let count = [("count", Value::Number(target.ids.len() as f64))];
+    let all = texts.text("end-text-started", &count).unwrap_or_default();
+    if target.windows {
+        format!("{} {all}", word("end-text-windows"))
+    } else {
+        all
+    }
+}
+
 /// What the menu of a row offers for what is selected (`system.md` 10.6).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Offer {
     pub(crate) target: Target,
     /// What "End task and everything it started" ends: the processes that it started, and those
     /// that these started, the last started first; then the target. `None` if it started nothing.
+    /// Tasklumen and what it started stay: whoever ends Windows Explorer with all of it wants to see
+    /// what came of it.
     pub(crate) tree: Option<Target>,
     /// The processes whose efficiency mode can be changed from here.
     pub(crate) eco: Vec<ProcId>,
@@ -730,7 +755,13 @@ pub(crate) struct Offer {
     pub(crate) copy: String,
 }
 
-pub(crate) fn offer(snapshot: Option<&Snapshot>, selected: RowRef, texts: &Texts) -> Option<Offer> {
+/// `own`: the process of Tasklumen.
+pub(crate) fn offer(
+    snapshot: Option<&Snapshot>,
+    selected: RowRef,
+    own: Option<ProcId>,
+    texts: &Texts,
+) -> Option<Offer> {
     let target = target(snapshot, selected, texts)?;
     let snapshot = snapshot?;
     let procs = snapshot.procs.data.value()?;
@@ -743,11 +774,18 @@ pub(crate) fn offer(snapshot: Option<&Snapshot>, selected: RowRef, texts: &Texts
             children.entry(parent).or_default().push(row.id);
         }
     }
+    let group_of = |id: ProcId| procs.get(id).map(|row| row.group);
+    let own_group = own.and_then(group_of);
+    let is_own = |id: ProcId| Some(id) == own || (own_group.is_some() && group_of(id) == own_group);
     let mut started: Vec<ProcId> = Vec::new();
-    let mut next = target.ids.clone();
+    let mut next = if target.ids.iter().any(|id| is_own(*id)) {
+        Vec::new()
+    } else {
+        target.ids.clone()
+    };
     while let Some(id) = next.pop() {
         for child in children.get(&id).into_iter().flatten() {
-            if !target.ids.contains(child) && !started.contains(child) {
+            if !target.ids.contains(child) && !started.contains(child) && !is_own(*child) {
                 started.push(*child);
                 next.push(*child);
             }
@@ -760,6 +798,9 @@ pub(crate) fn offer(snapshot: Option<&Snapshot>, selected: RowRef, texts: &Texts
                 .into_iter()
                 .chain(target.ids.iter().copied())
                 .collect(),
+            // Other programs would be asked too, and nothing would say so.
+            closable: false,
+            with_started: true,
             ..target.clone()
         }
     });

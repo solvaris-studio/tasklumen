@@ -952,7 +952,7 @@ impl MainView {
         if let Some(button) = &block.button {
             let Button { action, app, .. } = *button;
             let face = div()
-                .id("now-button")
+                .id(does("now-button", button))
                 .face(!button.outlined, palette)
                 .pointed_button(None, palette);
             words = words.child(
@@ -971,6 +971,7 @@ impl MainView {
                     .text_size(body.size)
                     .font_weight(body.strong)
                     .cursor_pointer()
+                    .track_focus(&self.now_focus[0])
                     .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if action != ActionId::StillSlow {
@@ -993,12 +994,13 @@ impl MainView {
             let Button { action, app, .. } = *second;
             words = words.child(
                 text(body)
-                    .id("now-link")
+                    .id(does("now-link", second))
                     .debug_selector(|| "now-link".to_owned())
                     .role(Role::Link)
                     .aria_label(second.label.clone())
                     .cursor_pointer()
                     .hover(|style| style.text_color(palette.pointed_ink()).underline())
+                    .track_focus(&self.now_focus[1])
                     .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.carry_out_now(action, app, window, cx);
@@ -1014,6 +1016,12 @@ impl MainView {
         }
         words.children(below.map(|table| self.evidence_below(table, palette, cx)))
     }
+}
+
+/// A button that does something else is another one, also in the same place: a press that began on
+/// "Ask Northwind Browser to close" does not end on the app that the next reading names.
+fn does(place: &str, button: &Button) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::Name(format!("{place} {:?} {:?}", button.action, button.app).into())
 }
 
 /// What the screen reader says of words that lead to a page: "memory, show in Performance".

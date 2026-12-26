@@ -190,6 +190,7 @@ end-title-one = Terminer { $app } (PID { $pid }) ?
 end-title-many = Terminer { $count } tâches ?
 end-text = Elle ne pourra pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
 end-text-many = Elles ne pourront pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
+end-text-started = Tout ce qu’elle a lancé se termine aussi : { $count } processus au total. Ils ne pourront pas vous proposer d’enregistrer. Leur travail non enregistré est perdu.
 end-text-windows = C’est un composant de Windows. Windows risque de cesser de fonctionner ou de redémarrer.
 end-cancel = Annuler
 end-failed = Impossible de terminer { $app }. Windows ne le permet pas.

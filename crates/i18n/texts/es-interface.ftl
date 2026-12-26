@@ -190,6 +190,7 @@ end-title-one = ¿Finalizar { $app } (PID { $pid })?
 end-title-many = ¿Finalizar { $count } tareas?
 end-text = No podrá pedirte que guardes. El trabajo sin guardar se pierde.
 end-text-many = No podrán pedirte que guardes. El trabajo sin guardar se pierde.
+end-text-started = También finaliza todo lo que inició: { $count } procesos en total. No podrán pedirte que guardes. El trabajo sin guardar en ellos se pierde.
 end-text-windows = Forma parte de Windows. Puede que Windows deje de funcionar o se reinicie.
 end-cancel = Cancelar
 end-failed = No se pudo finalizar { $app }. Windows no lo permite.

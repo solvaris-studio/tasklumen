@@ -101,6 +101,8 @@ pub struct MainView {
     pages_focus: FocusHandle,
     devices_focus: FocusHandle,
     word_focus: [FocusHandle; stops::WORDS],
+    /// The main button on Now and the link under it. They stay while what they do changes.
+    now_focus: [FocusHandle; 2],
     /// The picture on Now, and the column that the arrows chose in it.
     picture_focus: FocusHandle,
     picture_at: usize,
@@ -342,6 +344,7 @@ impl MainView {
         let (table_focus, pages_focus, devices_focus) = (stop(), stop(), stop());
         let picture_focus = stop();
         let word_focus = std::array::from_fn(|_| stop());
+        let now_focus = std::array::from_fn(|_| stop());
         let stops = settings::Stops::new(stop);
         // The content of the first page has the keyboard: on Processes the table.
         window.focus(
@@ -385,6 +388,7 @@ impl MainView {
             pages_focus,
             devices_focus,
             word_focus,
+            now_focus,
             picture_focus,
             picture_at: 0,
             page_scroll: gpui_kit::ScrollHandle::new(),

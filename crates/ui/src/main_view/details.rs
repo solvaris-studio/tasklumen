@@ -20,7 +20,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px, uniform_list,
 };
 use std::rc::Rc;
-use tasklumen_core::model::{RowRef, Snapshot};
+use tasklumen_core::model::{ProcId, RowRef, Snapshot};
 
 const R: f32 = 40.;
 const ROW: f32 = 32.;
@@ -92,6 +92,13 @@ impl MainView {
         details::table(snapshot, &self.details, &self.table.filter, &self.texts)
     }
 
+    /// The selected process, if its row is in the table. The filter can hide it, and what cannot be
+    /// seen is not ended or copied.
+    fn details_chosen(&self, snapshot: Option<&Snapshot>) -> Option<ProcId> {
+        let table = self.details_table(snapshot)?;
+        table.rows.iter().find(|row| row.selected).map(|row| row.id)
+    }
+
     pub(super) fn details_page(
         &self,
         snapshot: Option<&Snapshot>,
@@ -130,10 +137,9 @@ impl MainView {
             f32::from(window.viewport_size().width) - super::pages::list_width(window) - M - R;
         let shown = Rc::new(details::fit(room, self.details.sort));
 
-        let target = self
-            .details
-            .selected
-            .and_then(|id| processes::target(snapshot, RowRef::Process(id), &self.texts));
+        let chosen = table.rows.iter().find(|row| row.selected);
+        let target = chosen
+            .and_then(|row| processes::target(snapshot, RowRef::Process(row.id), &self.texts));
         let commands = h_flex()
             .w_full()
             .ps(px(M))
@@ -364,7 +370,7 @@ impl MainView {
             }))
             .on_action(cx.listener(|this, _: &crate::EndTask, window, cx| {
                 let snapshot = this.latest();
-                let target = this.details.selected.and_then(|id| {
+                let target = this.details_chosen(snapshot.as_deref()).and_then(|id| {
                     processes::target(snapshot.as_deref(), RowRef::Process(id), &this.texts)
                 });
                 if let Some(target) = target {
@@ -373,7 +379,7 @@ impl MainView {
             }))
             .on_action(cx.listener(|this, _: &crate::Copy, _, cx| {
                 let snapshot = this.latest();
-                let row = this.details.selected.and_then(|id| {
+                let row = this.details_chosen(snapshot.as_deref()).and_then(|id| {
                     let procs = snapshot.as_ref()?.procs.data.value()?;
                     let row = procs.get(id)?;
                     Some(format!("{}\t{}", this.texts.name(&row.name), id.pid))

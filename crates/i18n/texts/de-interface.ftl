@@ -190,6 +190,7 @@ end-title-one = { $app } (PID { $pid }) beenden?
 end-title-many = { $count } Tasks beenden?
 end-text = Es kann nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
 end-text-many = Sie können nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
+end-text-started = Damit endet auch alles, was es gestartet hat, zusammen { $count } Prozesse. Sie können nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit darin geht verloren.
 end-text-windows = Das ist ein Teil von Windows. Windows funktioniert dann vielleicht nicht mehr oder startet neu.
 end-cancel = Abbrechen
 end-failed = { $app } konnte nicht beendet werden. Windows lässt das nicht zu.

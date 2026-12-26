@@ -143,6 +143,7 @@ impl MainView {
             self.told = super::first_run::Told::Before;
         }
         self.evidence = None;
+        self.drop_questions();
         if std::mem::discriminant(&self.page) != std::mem::discriminant(&page) {
             self.page_scroll.set_offset(gpui_kit::Point::default());
         }
@@ -170,7 +171,7 @@ impl MainView {
         self.ask_look(super::look_back::Look::Back, cx);
         self.ask_look(super::look_back::Look::Hour, cx);
         let _ = self.close_menu(window, cx);
-        window.focus(self.rest(), cx);
+        window.focus(self.after_question(), cx);
         // The field may search another list now.
         self.count_hits();
         if page == Page::Ports {
@@ -646,6 +647,9 @@ impl MainView {
                                         this.select(Some(id));
                                     }
                                     this.open_menu(event.position, window, cx);
+                                    // The table would take the keyboard back: the arrows would then
+                                    // change the row, and the menu would act on another app.
+                                    window.prevent_default();
                                 }
                             });
                         })
@@ -829,11 +833,7 @@ impl MainView {
         let texts = &self.texts;
         let word = |id: &str| texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         let heading = processes::end_title(&target, texts);
-        let reason = word(if target.windows {
-            "end-text-windows"
-        } else {
-            "end-text"
-        });
+        let reason = processes::end_reason(&target, texts);
         let ask = target.clone();
         let end = target.clone();
         let mut buttons = h_flex().gap(px(8.)).pt(px(24.));
@@ -887,6 +887,14 @@ impl MainView {
             || self.replacement_ask
             || self.crash_ask
             || self.admin_asks()
+    }
+
+    /// Takes back the questions that lie on a page: nothing of them happens. The page is left, or
+    /// another question comes over it. One that cannot be seen would answer to the next Enter.
+    pub(super) fn drop_questions(&mut self) {
+        self.question = None;
+        self.history_ask = None;
+        self.replacement_ask = false;
     }
 
     /// The card of every question, over what it lies on: one sentence, one reason, its buttons.

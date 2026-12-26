@@ -141,8 +141,11 @@ pub(crate) struct Entry {
 pub(crate) struct Open {
     /// What was typed.
     pub(crate) query: String,
-    /// The entry that Enter carries out, as a place in the list.
+    /// Where the chosen entry was when it was chosen, as a place in the list.
     pub(crate) chosen: usize,
+    /// What Enter carries out. The list changes by itself, for example when an app ends, and then
+    /// something else stands in that place.
+    pub(crate) does: Option<Does>,
     /// The apps listed for what was typed, with their commands, so that an app that ends stays in
     /// its place, with "Ended".
     pub(crate) apps: Vec<Entry>,
@@ -169,11 +172,40 @@ const APPS: usize = 5;
 const SERVICES: usize = 6;
 
 impl Open {
-    /// What was typed changed: the apps are found again, and the first entry is chosen.
+    /// The place of the chosen entry now. `None`: it has gone or cannot be carried out any more, and
+    /// Enter does nothing until another one is chosen.
+    pub(crate) fn place(&self, list: &[Entry]) -> Option<usize> {
+        let does = self.does.as_ref()?;
+        list.iter()
+            .position(|entry| entry.on && entry.does == *does)
+    }
+
+    /// Chooses the first entry that can be carried out.
+    pub(crate) fn choose_first(&mut self, list: &[Entry]) {
+        self.choose(list, step(list, 0, 0));
+    }
+
+    /// Moves on from the chosen entry. If it has gone, down leads to the one in its place.
+    pub(crate) fn choose_next(&mut self, list: &[Entry], by: isize) {
+        let next = match self.place(list) {
+            Some(at) => step(list, at, by),
+            None => step(list, self.chosen, by.min(0)),
+        };
+        self.choose(list, next);
+    }
+
+    fn choose(&mut self, list: &[Entry], at: usize) {
+        self.chosen = at;
+        let entry = list.get(at).filter(|entry| entry.on);
+        self.does = entry.map(|entry| entry.does.clone());
+    }
+
+    /// What was typed changed: the apps are found again. Then the first entry is to be chosen.
     pub(crate) fn typed(&mut self, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) {
         self.query = query.to_owned();
         self.apps = apps(query, snapshot, texts);
         self.chosen = 0;
+        self.does = None;
     }
 }
 
@@ -293,7 +325,8 @@ fn show(id: GroupId, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) ->
 
 /// What can be done to an app, as the menu of its row offers it.
 fn commands_of(id: GroupId, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
-    let Some(offer) = processes::offer(snapshot, RowRef::App(id), texts) else {
+    // Nothing here ends what an app started, so it does not matter which process is Tasklumen.
+    let Some(offer) = processes::offer(snapshot, RowRef::App(id), None, texts) else {
         return Vec::new();
     };
     let app = [("app", Value::Text(offer.target.name.clone()))];
