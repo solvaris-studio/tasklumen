@@ -2,6 +2,9 @@
 
 Thank you for helping. Bug reports, ideas, translations and code are all welcome.
 
+The translations of the app, the website and the README were written with the help of AI. If something sounds wrong
+in your language, please say so in an issue: the sentence as it is, and as it should be.
+
 - **Questions and ideas:** [Discussions](https://github.com/solvaris-studio/tasklumen/discussions)
 - **Bugs:** [Issues](https://github.com/solvaris-studio/tasklumen/issues)
 - **Security problems:** not in public, see [SECURITY.md](SECURITY.md)

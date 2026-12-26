@@ -6,11 +6,12 @@
 
 <p align="center">
   <a href="https://github.com/solvaris-studio/tasklumen/releases/latest"><img src="https://img.shields.io/badge/Download-for_Windows-5CC8FF?style=for-the-badge&logoColor=black" alt="הורדה ל־Windows"></a>
+  <a href="https://tasklumen.pages.dev/he/"><img src="https://img.shields.io/badge/Website-tasklumen.pages.dev-434F48?style=for-the-badge" alt="האתר: tasklumen.pages.dev"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <b>עברית</b></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.ru.md">Русский</a> · <b>עברית</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a></p>
 
-<p align="center"><img src="docs/images/he/now.webp" width="800" alt="הדף הראשון: המעבד עסוק ב־86%, התוכנה Lanternfish Video משתמשת ב־81%, וכפתור שמבקש ממנה להיסגר"></p>
+<p align="center"><img src="docs/images/he/now.webp" width="800" alt="הדף הראשון: המעבד עסוק ב־88%, התוכנה Lanternfish Video משתמשת ב־82%, וכפתור שמבקש ממנה להיסגר"></p>
 
 <div dir="rtl">
 
@@ -31,7 +32,7 @@ Tasklumen מתחיל במסקנה: משפט אחד פשוט על מה שמאט �
 
 <p align="center">
   <img src="docs/images/he/processes.webp" width="32%" alt="תהליכים, עם פס שמראה את הזיכרון של כל תוכנה">
-  <img src="docs/images/he/performance.webp" width="32%" alt="ביצועים: הזיכרון כמעט מלא">
+  <img src="docs/images/he/performance.webp" width="32%" alt="הביצועים בדקה האחרונה">
   <img src="docs/images/he/history.webp" width="32%" alt="כמה השתמשה כל תוכנה בשבעת הימים האחרונים">
 </p>
 <p align="center" dir="rtl"><sub>התמונות הן ממצב ההדגמה: מחשב מומצא עם תוכנות מומצאות.</sub></p>

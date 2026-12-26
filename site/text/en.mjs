@@ -1,14 +1,16 @@
-// The words of the site in English. `he.mjs` has the same names; the build stops if one is missing.
+// The words of the site in English. The other languages have the same names; the build stops if one is missing.
 // Values may use the Markdown of `lib/markdown.mjs`. A link that begins with / leads to the page in
 // the language of the text.
 
 export default {
+  code: 'en',
   lang: 'en',
   dir: 'ltr',
   locale: 'en_US',
   path: '/',
   name: 'English',
 
+  language: 'Language',
   skip: 'Skip to the content',
   menu: 'Pages',
   nav: { download: 'Download', news: 'What is new', help: 'Help', privacy: 'Privacy' },

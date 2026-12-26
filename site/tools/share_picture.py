@@ -1,4 +1,4 @@
-"""Draws the picture that a link to the site shows: images/share.en.png and share.he.png.
+"""Draws the picture that a link to the site shows: images/share.<language>.png.
 
 Needs Windows 11, for its fonts, and Pillow: python tools/share_picture.py <folder for the pictures>
 The colours and the stroke are those of the app in dark (`system.md` 1 to 5).
@@ -19,6 +19,13 @@ FONTS = Path("C:/Windows/Fonts")
 
 SENTENCES = {
     "en": (["A task manager for", "Windows that tells you"], "why your PC is slow."),
+    "de": (["Ein Task-Manager für", "Windows, der Ihnen sagt,"], "warum Ihr PC langsam ist."),
+    "es": (["Un administrador de tareas", "para Windows que te dice"], "por qué tu PC va lento."),
+    "fr": (["Un gestionnaire des tâches", "pour Windows qui vous dit"], "pourquoi votre PC est lent."),
+    "pt": (["Um gerenciador de tarefas", "para Windows que diz"], "por que seu PC está lento."),
+    "ru": (["Диспетчер задач", "для Windows, который говорит,"], "почему тормозит компьютер."),
+    "zh": (["这款 Windows 任务管理器", "会告诉你"], "电脑为什么慢。"),
+    "ja": (["Windows 用タスク マネージャーが", "伝えるのは、"], "PC が遅い理由。"),
     "he": (["מנהל משימות ל־Windows", "שאומר לכם"], "למה המחשב איטי."),
 }
 
@@ -36,6 +43,15 @@ def variable(size, weight):
     return font
 
 
+def fonts(language, size):
+    """The light and the strong letters. Chinese and Japanese have the faces that the app uses."""
+    if language == "zh":
+        return [ImageFont.truetype(FONTS / name, size * ZOOM) for name in ("msyhl.ttc", "msyhbd.ttc")]
+    if language == "ja":
+        return [ImageFont.truetype(FONTS / name, size * ZOOM, index=1) for name in ("YuGothL.ttc", "YuGothB.ttc")]
+    return variable(size, 350), variable(size, 600)
+
+
 def draw(language):
     rtl = language == "he"
     lines, subject = SENTENCES[language]
@@ -43,7 +59,12 @@ def draw(language):
         light = ImageFont.truetype(FONTS / "segoeuisl.ttf", 84 * ZOOM)
         strong = ImageFont.truetype(FONTS / "seguisb.ttf", 84 * ZOOM)
     else:
-        light, strong = variable(80, 350), variable(80, 600)
+        light, strong = fonts(language, 80)
+        # A long sentence gets smaller letters, so that every line fits.
+        longest = max([light.getlength(line) for line in lines] + [strong.getlength(subject)])
+        room = (W - 96 - 48) * ZOOM
+        if longest > room:
+            light, strong = fonts(language, int(80 * room / longest))
 
     image = Image.new("RGB", (W * ZOOM, H * ZOOM), LAYER)
     pen = ImageDraw.Draw(image)

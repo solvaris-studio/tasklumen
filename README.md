@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/solvaris-studio/tasklumen/releases/latest"><img src="https://img.shields.io/badge/Download-for_Windows-5CC8FF?style=for-the-badge&logoColor=black" alt="Download for Windows"></a>
+  <a href="https://tasklumen.pages.dev/"><img src="https://img.shields.io/badge/Website-tasklumen.pages.dev-434F48?style=for-the-badge" alt="Website: tasklumen.pages.dev"></a>
 </p>
 
 <p align="center">
@@ -15,9 +16,9 @@
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue" alt="MIT or Apache 2.0 license"></a>
 </p>
 
-<p align="center"><b>English</b> · <a href="README.he.md">עברית</a></p>
+<p align="center"><b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.he.md">עברית</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a></p>
 
-<p align="center"><img src="docs/images/now.webp" width="800" alt="The first page: 'The processor is 88% busy. Lanternfish Video is using 83%', with a button that asks the app to close"></p>
+<p align="center"><img src="docs/images/now.webp" width="800" alt="The first page: 'The processor is 88% busy. Lanternfish Video is using 82%', with a button that asks the app to close"></p>
 
 Tasklumen starts with a conclusion: one plain sentence about what is slowing the PC down, the evidence for it, and what you can do. The numbers are one click away. It suggests and you decide: it never ends or changes anything on its own.
 

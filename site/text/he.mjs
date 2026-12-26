@@ -1,12 +1,14 @@
 // המילים של האתר בעברית. The same names as in `en.mjs`; the build stops if one is missing.
 
 export default {
+  code: 'he',
   lang: 'he',
   dir: 'rtl',
   locale: 'he_IL',
   path: '/he/',
   name: 'עברית',
 
+  language: 'שפה',
   skip: 'דילוג לתוכן',
   menu: 'דפים',
   nav: { download: 'הורדה', news: 'מה חדש', help: 'עזרה', privacy: 'פרטיות' },

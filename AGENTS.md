@@ -63,7 +63,7 @@ on a PC.
 | `apps/service`, `apps/elevate` | the optional service, and the program that approves a connection to it |
 | `apps/launcher` | opens the app, or Windows Task Manager if that does not work |
 | `apps/setup` | installs, updates and removes, and turns the replacement of Windows Task Manager on and off |
-| `site` | the website, in English and Hebrew: Node.js scripts without packages, see [site/README.md](site/README.md) |
+| `site` | the website, in nine languages: Node.js scripts without packages, see [site/README.md](site/README.md) |
 | `tools/build`, `tools/release` | build settings of the programs with administrator rights; packs and signs a release |
 | `fuzz` | fuzz targets with their examples, a workspace of its own |
 | `vendor` | two patched crates of the drawing library, see [vendor/README.md](vendor/README.md) |

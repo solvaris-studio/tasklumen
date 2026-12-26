@@ -15,7 +15,8 @@ export function fill(text, values) {
 const REPO_FILE = /^(?!https?:|\/|#)[\w./-]+/;
 
 /** Everything one language needs. `asset` gives the address of a picture or a style with its hash. */
-export function site({ text, other, release, changelog, docs, asset }) {
+export function site({ text, languages, release, changelog, docs, asset }) {
+  const others = languages.filter((each) => each !== text);
   const day = (date) =>
     new Intl.DateTimeFormat(text.lang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date));
   const values = { repo: REPO, version: release.version, date: day(release.date), page: release.page };
@@ -25,13 +26,19 @@ export function site({ text, other, release, changelog, docs, asset }) {
     if (to.startsWith('/')) return text.path + to.slice(1);
     return REPO_FILE.test(to) ? `${REPO}/blob/main/${to}` : to;
   };
+  // "0.10%" as the language writes it, like the app does: "0,10%", "0,10 %".
+  const number = (value) => {
+    if (!/^[\d.]+%$/.test(value) || !['de', 'es', 'fr', 'pt', 'ru'].includes(text.code)) return value;
+    const comma = value.replace('.', ',');
+    return ['de', 'fr', 'ru'].includes(text.code) ? comma.replace('%', '\u00a0%') : comma;
+  };
   // In Hebrew, "0.1.0-beta.8" and "249 ms" keep their own order: each value stands between the two
   // characters that isolate it. Addresses stay as they are.
   const own = (more) =>
     Object.fromEntries(
       Object.entries({ ...values, ...more }).map(([name, value]) => [
         name,
-        text.dir === 'rtl' && !/^https:/.test(value) ? `\u2068${value}\u2069` : value,
+        text.dir === 'rtl' && !/^https:/.test(value) ? `\u2068${value}\u2069` : number(value),
       ]),
     );
   const words = (source, more) => inline(fill(source, own(more)), { link });
@@ -40,7 +47,7 @@ export function site({ text, other, release, changelog, docs, asset }) {
   const list = (items) => `<ul>\n${items.map((item) => `<li>${words(item)}</li>`).join('\n')}\n</ul>`;
 
   function picture(name, alt, { phone = false, first = false } = {}) {
-    const source = (kind, theme) => asset(`images/${name}.${kind}.${text.lang}.${theme}.webp`);
+    const source = (kind, theme) => asset(`images/${name}.${kind}.${text.code}.${theme}.webp`);
     const wide = source('wide', 'light');
     const size = (file) => `width="${file.width}" height="${file.height}"`;
     const small = (theme, query) => {
@@ -58,7 +65,7 @@ ${phone ? small('dark', ' and (prefers-color-scheme: dark)') + small('light', ''
    * sentence is about, runs into the margin and stands there as a column (`system.md` 2).
    */
   const finding = ([before, subject], lead) => `<header class="finding">
-<h1><span>${plain(before)}</span> <span class="last"><strong class="lit">${plain(subject)}</strong></span></h1>
+<h1><span>${plain(before)}</span>${['zh', 'ja'].includes(text.code) ? '' : ' '}<span class="last"><strong class="lit">${plain(subject)}</strong></span></h1>
 <p class="lead">${words(lead)}</p>
 </header>`;
 
@@ -268,22 +275,22 @@ ${links.map(([name, to]) => `<li><a href="${link(to)}">${plain(name)}</a></li>`)
   function page(at, t, body) {
     const lost = at === null;
     const here = link(at ?? '/');
-    const there = other.path + (at ?? '/').slice(1);
+    const there = (each) => each.path + (at ?? '/').slice(1);
     const nav = [
       ['/#download', text.nav.download],
       ['/whats-new/', text.nav.news],
       ['/help/', text.nav.help],
       ['/privacy/', text.nav.privacy],
     ];
-    const en = text.lang === 'en' ? here : there;
-    const he = text.lang === 'en' ? there : here;
-    const share = `${SITE}/share.${text.lang}.png`;
+    const addresses = Object.fromEntries(languages.map((each) => [each.lang, there(each)]));
+    const share = `${SITE}/share.${text.code}.png`;
     const about = lost
       ? '<meta name="robots" content="noindex">'
       : `<link rel="canonical" href="${SITE}${here}">
-<link rel="alternate" hreflang="en" href="${SITE}${en}">
-<link rel="alternate" hreflang="he" href="${SITE}${he}">
-<link rel="alternate" hreflang="x-default" href="${SITE}${en}">
+${Object.entries(addresses)
+  .map(([lang, to]) => `<link rel="alternate" hreflang="${lang}" href="${SITE}${to}">`)
+  .join('\n')}
+<link rel="alternate" hreflang="x-default" href="${SITE}${addresses.en}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Tasklumen">
 <meta property="og:title" content="${plain(t.title)}">
@@ -294,13 +301,13 @@ ${links.map(([name, to]) => `<li><a href="${link(to)}">${plain(name)}</a></li>`)
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${plain(text.home.heading)}">
 <meta property="og:locale" content="${text.locale}">
-<meta property="og:locale:alternate" content="${other.locale}">
+${others.map((each) => `<meta property="og:locale:alternate" content="${each.locale}">`).join('\n')}
 <meta name="twitter:card" content="summary_large_image">`;
 
     return {
       at: lost ? null : here,
       file: lost ? `${text.path.slice(1)}404.html` : `${here.slice(1)}index.html`,
-      languages: { en, he },
+      languages: addresses,
       html: `<!doctype html>
 <html lang="${text.lang}" dir="${text.dir}">
 <head>
@@ -323,7 +330,12 @@ ${DEMO && at === '/' ? `<script src="${asset('demo.js').url}" defer></script>\n`
 <nav aria-label="${plain(text.menu)}">
 <ul>
 ${nav.map(([to, name]) => `<li><a href="${link(to)}"${to === at ? ' aria-current="page"' : ''}>${plain(name)}</a></li>`).join('\n')}
-<li class="language"><a href="${there}" hreflang="${other.lang}" lang="${other.lang}">${plain(other.name)}</a></li>
+<li class="language"><details>
+<summary aria-label="${plain(text.language)}: ${plain(text.name)}">${plain(text.name)}</summary>
+<ul>
+${others.map((each) => `<li><a href="${there(each)}" hreflang="${each.lang}" lang="${each.lang}">${escape(each.name)}</a></li>`).join('\n')}
+</ul>
+</details></li>
 </ul>
 </nav>
 </div>
