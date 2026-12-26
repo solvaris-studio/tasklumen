@@ -75,8 +75,9 @@ A release has to meet these on a real PC:
 | Change of page | 50 ms |
 | Memory over 2 hours | no steady growth |
 
-Up to beta 8 this table asked for 8 hours of memory. For 1.0.0 it is 2 hours. A run of 8 hours before it was
-cut off after about 2 hours. Memory was flat until then, and what happens later is not measured.
+Up to beta 8 this table asked for 8 hours of memory. For 1.0.0 it is 2 hours. A run of a beta
+that was to last 8 hours ended after a little over 4, and its memory was flat until then: 100.4 MB after the first
+minute, 101.8 MB in the last. What happens later is not measured.
 
 ## Not planned
 

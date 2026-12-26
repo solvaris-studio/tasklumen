@@ -18,8 +18,8 @@ used {{OTHERS-LOW}} to {{OTHERS-HIGH}} of the processor. Real data is on the scr
 {{START-RUNS}} warm starts), and a page changes in {{PAGE}} (median of {{PAGE-RUNS}} changes, at most {{PAGE-MOST}}). The
 open window, keeping its history, uses {{WINDOW}} of the processor ({{WINDOW-MINUTES}} minutes), and the icon in the
 tray alone {{TRAY}} ({{TRAY-HOW}}). Memory over 2 hours: {{MEMORY}}. For this
-version the release gate is 2 hours, not the 8 that the betas named: a run of 8 hours before it was cut off after
-about 2, and memory was flat until then.
+version the release gate is 2 hours, not the 8 that the betas named: a run of a beta that was to last 8 hours
+ended after a little over 4, and its memory was flat until then (100.4 MB after the first minute, 101.8 MB in the last).
 
 ### Added
 
