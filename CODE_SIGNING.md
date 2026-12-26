@@ -5,6 +5,8 @@ see [the first start](docs/INSTALL.md#the-first-start). Until a release says oth
 carries a code signature. If you find a signed one, it is not from us, so please
 [tell us](https://github.com/solvaris-studio/tasklumen/security/advisories/new).
 
+We have applied to [SignPath Foundation](https://signpath.org) for free code signing for open source.
+
 ## How the files are made
 
 - The [release workflow](.github/workflows/release.yml) builds every program on machines of GitHub from the
