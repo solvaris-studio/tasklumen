@@ -552,7 +552,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Delete the history of the last hour?
 ask-delete-day = Delete the history of the last 24 hours?
-ask-delete-part-text = It cannot be brought back. Your settings stay.
+ask-delete-part-text = App history adds up whole days, so every day that this time touches is deleted there completely. Deleted history cannot be brought back. Your settings stay.
 ask-delete-button = Delete
 ask-turn-off = Turn off the history?
 ask-turn-off-text = { $days ->

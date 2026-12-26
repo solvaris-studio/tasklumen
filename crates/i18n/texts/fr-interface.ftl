@@ -549,7 +549,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Supprimer l’historique de la dernière heure ?
 ask-delete-day = Supprimer l’historique des dernières 24 heures ?
-ask-delete-part-text = Il ne peut pas être récupéré. Vos paramètres restent.
+ask-delete-part-text = « Historique des applications » additionne des jours entiers : chaque jour touché par cette période y est donc supprimé en entier. Un historique supprimé ne peut pas être récupéré. Vos paramètres restent.
 ask-delete-button = Supprimer
 ask-turn-off = Désactiver l’historique ?
 ask-turn-off-text = { $days ->

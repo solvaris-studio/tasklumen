@@ -549,7 +549,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = ¿Eliminar el historial de la última hora?
 ask-delete-day = ¿Eliminar el historial de las últimas 24 horas?
-ask-delete-part-text = No se puede recuperar. Tu configuración se conserva.
+ask-delete-part-text = «Historial de aplicaciones» suma días enteros, así que allí se elimina por completo cada día que toca este periodo. El historial eliminado no se puede recuperar. Tu configuración se conserva.
 ask-delete-button = Eliminar
 ask-turn-off = ¿Desactivar el historial?
 ask-turn-off-text = { $days ->

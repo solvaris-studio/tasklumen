@@ -61,6 +61,7 @@ All notable changes are listed here. The format follows
 - What is older than "Keep for" is now deleted at each start. Before, Tasklumen had to run for about two minutes
   first, so whoever only looked for a moment kept more than they had chosen.
 - A drive without any free space no longer makes the weekly check set a good history aside and begin an empty one.
+- "Last hour" and "Last day" now say before the deletion that App history loses every day that this time touches.
 - When the sentence on Now is about the memory, the map of the memory frames the app that it names.
 - On the page Performance the light is on the device that Now is about, also when another one that a rule
   reports stands above it in the list.

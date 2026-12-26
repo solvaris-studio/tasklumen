@@ -549,7 +549,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Excluir o histórico da última hora?
 ask-delete-day = Excluir o histórico das últimas 24 horas?
-ask-delete-part-text = Ele não pode ser recuperado. Suas configurações ficam.
+ask-delete-part-text = “Histórico de aplicativos” soma dias inteiros, por isso cada dia tocado por esse período é excluído por completo ali. Um histórico excluído não pode ser recuperado. Suas configurações ficam.
 ask-delete-button = Excluir
 ask-turn-off = Desativar o histórico?
 ask-turn-off-text = { $days ->

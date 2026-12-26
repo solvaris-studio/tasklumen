@@ -549,7 +549,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Den Verlauf der letzten Stunde löschen?
 ask-delete-day = Den Verlauf der letzten 24 Stunden löschen?
-ask-delete-part-text = Er kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
+ask-delete-part-text = „App-Verlauf“ zählt ganze Tage zusammen. Deshalb wird dort jeder Tag, den dieser Zeitraum berührt, vollständig gelöscht. Ein gelöschter Verlauf kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
 ask-delete-button = Löschen
 ask-turn-off = Den Verlauf ausschalten?
 ask-turn-off-text = { $days ->

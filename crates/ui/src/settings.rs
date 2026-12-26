@@ -558,8 +558,26 @@ mod tests {
         assert_eq!(hour.go, "Delete");
         let day = question(Ask::Delete(Deletion::LastDay), &state, &texts);
         assert_eq!(day.title, "Delete the history of the last 24 hours?");
+        assert_eq!(
+            hour.text,
+            "App history adds up whole days, so every day that this time touches is deleted there completely. Deleted history cannot be brought back. Your settings stay."
+        );
         for question in [all, off, hour, day] {
             assert!(!question.text.contains('{'), "{question:?}");
+        }
+    }
+
+    /// App history loses whole days, whatever the language.
+    #[test]
+    fn a_part_of_the_history_names_app_history_in_every_language() {
+        for language in ["en", "de", "es", "fr", "he", "ja", "pt", "ru", "zh"] {
+            let texts = Texts::for_languages(&[language]);
+            let page = word(&texts, "nav-history");
+            let page = tasklumen_i18n::unmarked(&page);
+            for part in [Deletion::LastHour, Deletion::LastDay] {
+                let part = question(Ask::Delete(part), &HistoryState::default(), &texts);
+                assert!(part.text.contains(&page), "{part:?}");
+            }
         }
     }
 }
