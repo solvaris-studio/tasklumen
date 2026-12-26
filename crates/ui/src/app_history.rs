@@ -195,7 +195,9 @@ pub(crate) fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) 
     for total in apps.iter().take(SHOWN) {
         let mut sum = Sum::default();
         sum.add(total);
-        shown.rows.push(row(total.name.to_string(), &sum, false));
+        shown
+            .rows
+            .push(row(texts.name(&total.name).into_owned(), &sum, false));
     }
     // So that the column adds up, the rest comes in one row, with what no app has on its own.
     let more = apps.len().saturating_sub(SHOWN);

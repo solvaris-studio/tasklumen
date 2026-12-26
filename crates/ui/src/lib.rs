@@ -17,6 +17,8 @@ mod crash_reports;
 mod details;
 mod direction;
 mod find;
+#[cfg(test)]
+mod foreign_names;
 mod look_back;
 mod main_view;
 mod minute;

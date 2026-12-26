@@ -111,9 +111,14 @@ fn locked(item: &StartupItem, admin: Option<Missing>) -> Option<&'static str> {
     }
 }
 
-/// Two entries can have the same name, never the same command from the same place.
+/// Two entries can have the same name, and also the same command from the same place. In one place,
+/// no two have the same value or file.
 pub(crate) fn key(item: &StartupItem) -> Arc<str> {
-    format!("{:?}\u{1f}{}", item.source, item.command).into()
+    format!(
+        "{:?}\u{1f}{}\u{1f}{}",
+        item.source, item.entry, item.command
+    )
+    .into()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -179,7 +184,7 @@ fn row(asked: &Asked, item: &StartupItem, texts: &Texts) -> Row {
     Row {
         selected: asked.selected.as_ref() == Some(&key),
         key,
-        name: item.name.to_string(),
+        name: texts.name(&item.name).into_owned(),
         kind: match item.source {
             StartupSource::ScheduledTask => Some(text(texts, "startup-task")),
             StartupSource::Package => Some(text(texts, "startup-package")),
@@ -200,7 +205,7 @@ fn row(asked: &Asked, item: &StartupItem, texts: &Texts) -> Row {
             Sig::Unavailable(why) => missing(texts, "startup-no-impact", why),
         },
         publisher: match &item.publisher {
-            Sig::Value(publisher) => Cell::value(publisher.to_string(), false),
+            Sig::Value(publisher) => Cell::value(texts.name(publisher).into_owned(), false),
             Sig::Unavailable(why) => missing(texts, "startup-no-publisher", *why),
         },
         on: asked.is_on(item),

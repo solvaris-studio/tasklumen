@@ -13,6 +13,12 @@ Setup puts it at a path that stays the same after an update; in the portable cop
 
 Without a command, `tl` lists them and ends with 0.
 
+**Names.** Whoever makes a program, a service or a device chooses its name. `tl` always prints a name on one
+line, without characters that cannot be seen or that turn the direction of the text. In the tables, and in the
+answers of `tl mcp`, a name has at most 64 characters: of a longer one the middle is left out, with "…" in its
+place. With `--json` it is whole. Two programs can have the same name, or look as if they had, so go by the PID
+and not by the name when you mean one process.
+
 ## `tl why`
 
 Says what is slowing this PC down, in the same words as the page Now:
@@ -295,9 +301,12 @@ For a portable copy, use the path of the `tl.exe` beside it. It follows the swit
 
 | Tool | What the assistant gets |
 |---|---|
-| `why_is_it_slow` | the same as `tl why --json` |
-| `list_apps` | the same as `tl ps --json`, with `sort`, `top` (1 to 100, 15 if it is not given) and `processes` |
-| `look_back` | the same as `tl history --json`, with `last` (`1h`, `24h`, `7d` or `30d`) and `metric`; the readings come with fewer points, as in the terminal |
+| `why_is_it_slow` | the fields of `tl why --json` |
+| `list_apps` | the fields of `tl ps --json`, with `sort`, `top` (1 to 100, 15 if it is not given) and `processes` |
+| `look_back` | the fields of `tl history --json`, with `last` (`1h`, `24h`, `7d` or `30d`) and `metric`; the readings come with fewer points, as in the terminal |
+
+Unlike with `--json`, a name with more than 64 characters is cut in the middle here. The PID says which process
+is meant: `list_apps` has it for each process, and the `pids` of each app.
 
 The tools only read. None of them ends or changes anything, searches files or takes a path, and the command opens
 no network connection. **The answers hold the names of your apps and processes, and most assistants send what they read to

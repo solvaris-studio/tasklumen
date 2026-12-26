@@ -68,7 +68,7 @@ impl Texts {
                 ..Row::default()
             },
             Evidence::Process { id, name } => Row {
-                name: format!("{name} (PID {})", id.pid),
+                name: format!("{} (PID {})", self.name(name), id.pid),
                 ..Row::default()
             },
         }

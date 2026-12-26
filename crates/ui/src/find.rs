@@ -2,13 +2,18 @@
 //! which app uses a port. Nothing is looked for while somebody types, and nothing is kept of it.
 
 use crate::{details, now::MISSING};
-use std::{collections::HashSet, net::SocketAddr, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    net::SocketAddr,
+    sync::Arc,
+};
 use tasklumen_core::{
     model::{
         Answer, AppGroup, Found, GroupId, Lockers, Mono, PortRow, ProcId, Proto, Refused,
         RequestId, Sig, Snapshot, TcpState, Title, Why,
     },
     rules::{Arg, ArgName, Args},
+    shown,
 };
 use tasklumen_i18n::{Sentence, Texts, Value};
 
@@ -368,6 +373,7 @@ enum App {
     Unknown(u32),
 }
 
+#[derive(Clone)]
 struct Who<'a> {
     app: App,
     group: Option<&'a AppGroup>,
@@ -387,6 +393,7 @@ fn who<'a>(
 ) -> Who<'a> {
     let row = id.and_then(|id| snapshot?.procs.data.value()?.get(id));
     let group = row.and_then(|row| snapshot?.apps.data.value()?.group(row.group));
+    let service = service.map(|name| texts.name(&name).into_owned());
     let (Some(row), Some(group)) = (row, group) else {
         return Who {
             app: App::Unknown(pid),
@@ -402,7 +409,7 @@ fn who<'a>(
             Some(texts.title(&group.title)),
         ),
         (title, service) => {
-            let process = (group.members.len() > 1).then(|| row.name.to_string());
+            let process = (group.members.len() > 1).then(|| texts.name(&row.name).into_owned());
             (title.clone(), service.or(process))
         }
     };
@@ -420,12 +427,7 @@ fn who<'a>(
 /// "Papercut Studio has this file open.", or how many apps have.
 fn title_of(apps: &[Who<'_>], one: &str, many: &str, port: Option<u16>, texts: &Texts) -> Sentence {
     let port = port.map(|port| ("port", Value::Text(port.to_string())));
-    let mut seen: Vec<App> = Vec::new();
-    for who in apps {
-        if !seen.contains(&who.app) {
-            seen.push(who.app);
-        }
-    }
+    let seen: HashSet<App> = apps.iter().map(|who| who.app).collect();
     let known = apps.first().and_then(|who| who.group);
     if let (1, Some(group)) = (seen.len(), known) {
         // Two services of one host are named together, as the host.
@@ -461,17 +463,21 @@ fn users(lockers: &Lockers, search: &Search, snapshot: Option<&Snapshot>) -> Vec
         .filter(|snapshot| search.known.is_some_and(|known| snapshot.procs.at > known))
         .and_then(|snapshot| snapshot.procs.data.value());
     let mut users: Vec<User> = Vec::new();
+    let mut places: HashMap<ProcId, usize> = HashMap::new();
+    let mut files: HashSet<(ProcId, &str)> = HashSet::new();
     for locker in &lockers.found {
         if later.is_some_and(|procs| procs.get(locker.proc).is_none()) {
             continue;
         }
-        match users.iter_mut().find(|user| user.proc == locker.proc) {
+        let is_new = files.insert((locker.proc, &*locker.file));
+        let place = *places.entry(locker.proc).or_insert(users.len());
+        match users.get_mut(place) {
             Some(user) => {
                 user.certain |= !locker.likely;
                 if user.service.is_none() {
                     user.service.clone_from(&locker.service);
                 }
-                if !user.files.contains(&locker.file) {
+                if is_new {
                     user.files.push(locker.file.clone());
                 }
             }
@@ -486,20 +492,25 @@ fn users(lockers: &Lockers, search: &Search, snapshot: Option<&Snapshot>) -> Vec
     users
 }
 
-/// A file as it stands under "Uses": its name, or where it is in the folder.
+/// A file as it stands under "Uses": its name, or where it is in the folder. It is never cut, because two
+/// files can differ in the middle only: what does not fit in the column is in the tooltip.
 fn file_name(file: &str, folder: Option<&str>, texts: &Texts) -> String {
+    let whole = |path: &str| match shown::line(path) {
+        nothing if nothing.is_empty() => texts.name(path).into_owned(),
+        line => line.into_owned(),
+    };
     let Some(folder) = folder else {
-        return last_part(file).to_owned();
+        return whole(last_part(file));
     };
     let folder = folder.trim_end_matches('\\');
     if file.trim_end_matches('\\').eq_ignore_ascii_case(folder) {
         return words(texts, "find-folder-itself");
     }
-    file.split_at_checked(folder.len())
+    let inside = file
+        .split_at_checked(folder.len())
         .filter(|(start, _)| start.eq_ignore_ascii_case(folder))
-        .and_then(|(_, rest)| rest.strip_prefix('\\'))
-        .unwrap_or(file)
-        .to_owned()
+        .and_then(|(_, rest)| rest.strip_prefix('\\'));
+    whole(inside.unwrap_or(file))
 }
 
 fn uses(files: &[Arc<str>], folder: Option<&str>, texts: &Texts) -> Cell {
@@ -513,7 +524,7 @@ fn uses(files: &[Arc<str>], folder: Option<&str>, texts: &Texts) -> Cell {
     let first = names.first().cloned().unwrap_or_default();
     if files.len() < 2 {
         return Cell {
-            tip: files.first().map(ToString::to_string),
+            tip: files.first().map(|file| shown::line(file).into_owned()),
             ..Cell::value(first)
         };
     }
@@ -800,10 +811,14 @@ fn address(address: SocketAddr) -> Cell {
     }
 }
 
-fn port_page(
+/// So many connections of a port are shown, and the first one of every program beyond them. A server
+/// can have thousands, and the page is made anew for each frame.
+const MOST_ROWS: usize = 500;
+
+fn port_page<'a>(
     port: u16,
     selected: Option<Key>,
-    snapshot: Option<&Snapshot>,
+    snapshot: Option<&'a Snapshot>,
     texts: &Texts,
 ) -> Shown {
     let number = [("port", Value::Text(port.to_string()))];
@@ -835,31 +850,56 @@ fn port_page(
         .partition(|row| row.pid == 0);
     owners.sort_by_key(|row| row.state != Some(TcpState::Listen) && row.proto == Proto::Tcp);
     // The programs on this PC that are connected to it.
+    let ends: HashSet<(SocketAddr, SocketAddr)> = owners
+        .iter()
+        .filter_map(|owner| Some((owner.remote?, owner.local)))
+        .collect();
     let other_end = |row: &&PortRow| {
         row.local.port() != port
-            && owners
-                .iter()
-                .any(|owner| owner.remote == Some(row.local) && row.remote == Some(owner.local))
+            && row
+                .remote
+                .is_some_and(|remote| ends.contains(&(row.local, remote)))
     };
     let guests: Vec<&PortRow> = all.iter().filter(other_end).collect();
 
-    let named = |row: &PortRow| {
-        let service = service_of(row, snapshot);
-        who(row.owner, row.pid, service, snapshot, texts)
+    // Thousands of connections belong to a few programs: each of these is looked up once.
+    let mut apps: Vec<Who<'_>> = Vec::new();
+    let mut places: HashMap<_, usize> = HashMap::new();
+    let mut places_of = |rows: &[&'a PortRow], apps: &mut Vec<Who<'a>>| -> Vec<usize> {
+        let place_of = |row: &'a PortRow| {
+            let program = (row.owner, row.pid, row.services.as_slice());
+            *places.entry(program).or_insert_with(|| {
+                let service = service_of(row, snapshot);
+                apps.push(who(row.owner, row.pid, service, snapshot, texts));
+                apps.len() - 1
+            })
+        };
+        rows.iter().copied().map(place_of).collect()
     };
+    let of_owners = places_of(&owners, &mut apps);
     let heading = if owners.is_empty() {
         about("find-nobody-port")
     } else {
-        let apps: Vec<Who<'_>> = owners.iter().map(|row| named(row)).collect();
         title_of(&apps, "find-port", "find-port-many", Some(port), texts)
     };
+    let of_guests = places_of(&guests, &mut apps);
+    let count = owners.len() + guests.len();
+    let mut has_a_row = vec![false; apps.len()];
     let rows: Vec<Row> = owners
         .iter()
         .chain(&guests)
-        .map(|row| {
+        .zip(of_owners.into_iter().chain(of_guests))
+        .enumerate()
+        .filter_map(|(at, (row, place))| {
             let key = Key::Port(row.proto, row.local, row.remote, row.pid);
-            let who = named(row);
-            Row {
+            // No program is left out because another one has many connections, and what is selected
+            // stays there, wherever it is.
+            let is_first = !std::mem::replace(&mut has_a_row[place], true);
+            if at >= MOST_ROWS && !is_first && selected != Some(key) {
+                return None;
+            }
+            let who = apps[place].clone();
+            Some(Row {
                 key,
                 proc: row.owner.filter(|_| who.group.is_some()),
                 name: who.name,
@@ -879,13 +919,14 @@ fn port_page(
                     Cell::value(row.pid.to_string()),
                 ],
                 selected: selected == Some(key),
-            }
+            })
         })
         .collect();
+    let more = count - rows.len();
     Shown {
         title: heading,
         table: (!rows.is_empty()).then(|| Table {
-            count: count_of(rows.len(), texts),
+            count: count_of(count, texts),
             columns: &Column::PORT,
             rows,
         }),
@@ -896,6 +937,12 @@ fn port_page(
                 "find-port-left"
             };
             vec![note(texts, None, id)]
+        } else if more > 0 {
+            let more = ("count", Value::Number(more as f64));
+            vec![Note {
+                head: None,
+                text: text(texts, "find-rows-more", &[more]),
+            }]
         } else {
             Vec::new()
         },
