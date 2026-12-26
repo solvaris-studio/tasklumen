@@ -88,6 +88,36 @@ fn the_reader_can_press_what_is_scrolled_out_of_view(cx: &mut TestAppContext) {
     assert!(!view.read_with(cx, |view, _| view.asks()));
 }
 
+/// The list of apps scrolls by itself inside the page. First the list goes there, then the page.
+#[gpui_kit::test]
+fn the_reader_can_press_an_app_that_its_list_does_not_show(cx: &mut TestAppContext) {
+    let (view, _, cx) = open_settings(cx);
+    cx.simulate_resize(size(px(720.), px(480.)));
+    tab_to("Button", "Add an app", cx);
+    press("enter", cx);
+    let Picking::Open(apps) = view.read_with(cx, |view, _| view.picking.clone()) else {
+        panic!("the apps are listed");
+    };
+    view.update(cx, |view, cx| view.scroll_page(-100., cx));
+    draw(cx);
+    let last = Box::leak(format!("settings-choice-{}", apps.len() - 1).into_boxed_str());
+    let (first, at) = (
+        cx.debug_bounds("settings-choice-0").unwrap(),
+        cx.debug_bounds(last).unwrap(),
+    );
+    // The list is 240 high.
+    assert!(at.top() - first.top() > px(240.), "{first:?} {at:?}");
+    cx.update(|window, _| ask(at, true, window));
+    for _ in 0..5 {
+        draw(cx);
+    }
+    let tree = nodes(cx);
+    let question = with_role(&tree, "AlertDialog");
+    let expected = format!("Stop recording {}?", apps[apps.len() - 1].name);
+    assert_eq!(question.len(), 1, "no question");
+    assert_eq!(question[0]["label"], expected.as_str());
+}
+
 /// A press on a group would click its middle, and so choose what stands there.
 #[gpui_kit::test]
 fn the_reader_presses_a_choice_but_not_the_group_around_it(cx: &mut TestAppContext) {

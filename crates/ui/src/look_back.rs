@@ -128,6 +128,9 @@ pub(crate) struct Hole {
     pub(crate) first: usize,
     pub(crate) count: usize,
     pub(crate) words: String,
+    /// For the screen reader, if it is long enough to be told: "Yesterday 23:18 to Today 7:52", and
+    /// why.
+    pub(crate) heard: Option<(String, String)>,
 }
 
 /// A row of the list, the newest first.
@@ -198,6 +201,14 @@ pub(crate) struct Shown {
     pub(crate) ticks: Vec<(f32, String)>,
     pub(crate) rows: Vec<Row>,
     pub(crate) said: Option<Said>,
+}
+
+impl Shown {
+    /// How often the picture goes above the line: columns side by side are one time.
+    pub(crate) fn times_above(&self) -> usize {
+        let runs = self.columns.chunk_by(|one, next| one.above == next.above);
+        runs.filter(|run| run[0].above).count()
+    }
 }
 
 fn text(texts: &Texts, id: &str, args: &[(&str, Value)]) -> String {
@@ -359,10 +370,35 @@ pub(crate) fn page(
         };
         if hole.start < hole.end {
             let words = hole_words(hole, answer, texts);
+            let heard = (hole.end - hole.start >= LISTED_GAP_S).then(|| {
+                let times = if range.span_s <= HOUR {
+                    texts.from_to(hole.start, hole.end, utc_offset_s)
+                } else {
+                    let at = |time: i64| {
+                        let args = [
+                            ("day", Value::Text(texts.day_name(time, now, utc_offset_s))),
+                            ("time", Value::Text(clock(time, utc_offset_s))),
+                        ];
+                        Value::Text(text(texts, "look-picture-at", &args))
+                    };
+                    let to = if day(hole.start) == day(hole.end) {
+                        Value::Text(clock(hole.end, utc_offset_s))
+                    } else {
+                        at(hole.end)
+                    };
+                    text(
+                        texts,
+                        "look-gap-times",
+                        &[("from", at(hole.start)), ("to", to)],
+                    )
+                };
+                (times, words.clone())
+            });
             shown.holes.push(Hole {
                 first,
                 count,
                 words,
+                heard,
             });
         }
         first += count;

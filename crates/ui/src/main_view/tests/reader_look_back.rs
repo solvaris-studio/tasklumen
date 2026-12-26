@@ -148,19 +148,22 @@ fn the_picture_is_one_text_and_the_page_has_its_headings(cx: &mut TestAppContext
     let pictures = with_role(&tree, "Figure");
     assert_eq!(pictures.len(), 1, "{pictures:?}");
     let words = label(pictures[0]);
-    let count = day.findings.len();
+    let count = day.times_above();
     assert!(words.starts_with("24 hours. "), "{words}");
     assert!(words.contains(" to now. "), "{words}");
-    assert!(
-        words.contains(&format!("{count} times above the line.")),
-        "{words}"
-    );
-    // Why there are holes in it.
-    let gaps = day.rows.iter().filter_map(|row| match row {
-        crate::look_back::Row::Gap { times, words, .. } => Some(format!("{times}, {words}.")),
-        _ => None,
-    });
-    for gap in gaps {
+    let above = match count {
+        0 => "Nothing was above the line.".to_owned(),
+        1 => "Once above the line.".to_owned(),
+        _ => format!("{count} times above the line."),
+    };
+    assert!(words.contains(&above), "{above}: {words}");
+    // Why there are holes in it, with the day.
+    for (times, why) in day.holes.iter().filter_map(|hole| hole.heard.as_ref()) {
+        assert!(
+            times.starts_with("Today ") || times.starts_with("Yesterday "),
+            "{times}"
+        );
+        let gap = format!("{times}, {why}.");
         assert!(words.contains(&gap), "{gap}: {words}");
     }
 
@@ -172,6 +175,39 @@ fn the_picture_is_one_text_and_the_page_has_its_headings(cx: &mut TestAppContext
     assert!(said.starts_with("What Tasklumen said at "), "{said}");
     let buttons = with_role(&tree, "Button");
     assert!(buttons.iter().any(|one| label(one) == "Back"));
+}
+
+/// Not only for a screen reader: a click beside the list keeps the arrows for the list.
+#[gpui_kit::test]
+fn a_click_beside_the_list_keeps_the_arrows_working(cx: &mut TestAppContext) {
+    let (view, _, cx) = open_day(cx);
+    press("home", cx);
+    let newest = shown(&view, cx).chosen;
+    let window = cx.update(|window, _| window.viewport_size());
+    let beside = gpui_kit::point(window.width - px(12.), window.height - px(12.));
+    cx.simulate_click(beside, gpui_kit::Modifiers::default());
+    draw(cx);
+    assert_eq!(shown(&view, cx).chosen, newest);
+    press("down", cx);
+    let next = shown(&view, cx).chosen;
+    assert!(next.is_some() && next != newest, "{next:?}");
+}
+
+/// The gap at the end is there also when nobody wrote down why.
+#[gpui_kit::test]
+fn a_history_that_ended_is_heard_as_a_gap(cx: &mut TestAppContext) {
+    let (view, _, cx) = open_day(cx);
+    view.update(cx, |view, cx| {
+        let (_, answer) = view.look_back.answer.as_mut().expect("an answer");
+        let last = answer.buckets.iter().map(|bucket| bucket.t).max().unwrap();
+        answer.buckets.retain(|bucket| bucket.t < last - 3 * 3600);
+        answer.gaps.clear();
+        cx.notify();
+    });
+    let heard = view.read_with(cx, |view, _| {
+        view.look_heard(&view.shown_look_back().unwrap())
+    });
+    assert!(heard.ends_with(", Nothing was measured here."), "{heard}");
 }
 
 #[gpui_kit::test]

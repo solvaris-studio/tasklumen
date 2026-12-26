@@ -730,6 +730,8 @@ look-picture = { $range }。{ $times }。{ $count ->
    *[other] { $count } 次高于这条线。
 }
 look-picture-gap = { $times }，{ $words }。
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }。{ $times }。
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -753,6 +755,7 @@ theme-refused = 这个文件不是 Tasklumen 主题。
 
 ## For the screen reader only
 
+a11y-head = { $head }。{ $text }
 a11y-column = { $app }，{ $value }
 a11y-column-lit = { $app }，{ $value }，句中提到
 a11y-row-lit = { $name }，句中提到

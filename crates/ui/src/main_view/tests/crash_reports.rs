@@ -18,18 +18,18 @@ use tasklumen_core::{
     sim::{SimProbe, Story},
 };
 
-const REPORT: &str = r#"{"format":1,"version":"0.1.0","arch":"x64","windows":"26100.4652","file":"crates/ui/src/now.rs","line":412}"#;
+pub(super) const REPORT: &str = r#"{"format":1,"version":"0.1.0","arch":"x64","windows":"26100.4652","file":"crates/ui/src/now.rs","line":412}"#;
 
 /// Does what the window asks for only in words.
 #[derive(Debug, Default)]
-struct Fake {
+pub(super) struct Fake {
     now: Mutex<CrashReports>,
     calls: Mutex<Vec<String>>,
     wake: Mutex<Vec<async_channel::Sender<()>>>,
 }
 
 impl Fake {
-    fn with(has_server: bool, choice: CrashChoice) -> Arc<Self> {
+    pub(super) fn with(has_server: bool, choice: CrashChoice) -> Arc<Self> {
         let fake = Self::default();
         *fake.now.lock().unwrap() = CrashReports {
             has_server,
@@ -39,14 +39,14 @@ impl Fake {
         Arc::new(fake)
     }
 
-    fn change(&self, change: impl FnOnce(&mut CrashReports)) {
+    pub(super) fn change(&self, change: impl FnOnce(&mut CrashReports)) {
         change(&mut self.now.lock().unwrap());
         for wake in self.wake.lock().unwrap().iter() {
             let _ = wake.try_send(());
         }
     }
 
-    fn calls(&self) -> Vec<String> {
+    pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
     }
 

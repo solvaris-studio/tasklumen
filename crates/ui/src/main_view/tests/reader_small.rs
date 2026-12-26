@@ -7,7 +7,7 @@ use super::{
     reader::{focused, in_front, nodes, told, with_role},
     run_until, sim, widget,
 };
-use crate::{Goes, WidgetSize, now};
+use crate::{Goes, WidgetSize, main_view::reach::for_tests::control, now};
 use gpui_kit::{KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
 use std::sync::Arc;
 use tasklumen_core::{history::NoFile, model::ProbeSource as _, sim::Story};
@@ -93,6 +93,34 @@ fn the_small_window_begins_on_its_button_and_tab_goes_round(cx: &mut TestAppCont
     assert_eq!(cx.window_title().as_deref(), Some(sentence.as_str()));
     tap("tab", cx);
     assert_ne!(cx.window_title().as_deref(), Some(sentence.as_str()));
+    assert!(is_open(cx) && seen.went.borrow().is_empty());
+}
+
+/// Many programs switch the screen reader on in a window, and no key says that one is used.
+#[gpui_kit::test]
+fn the_sentence_goes_on_without_a_key_and_an_old_press_meets_no_new_button(
+    cx: &mut TestAppContext,
+) {
+    let (source, view, cx, seen) = after(Story::MemoryPressure, 40, cx);
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    let before = cx.window_title().expect("the sentence");
+    let button = control(cx.debug_bounds("quick-button").expect("the button"));
+    let texts = Texts::english();
+    let snapshot = source.latest().unwrap();
+    let app = now::block(Some(&snapshot), &texts).button.unwrap().app;
+    let apps = snapshot.apps.data.value().unwrap();
+    source
+        .end_process(apps.group(app.unwrap()).unwrap().lead)
+        .unwrap();
+    run_until(&source, 90);
+    draw(cx);
+    assert_ne!(cx.window_title().as_deref(), Some(before.as_str()));
+    cx.update(|window, _| button.press(window));
+    for _ in 0..5 {
+        draw(cx);
+    }
+    assert!(view.read_with(cx, |view, _| view.said().is_none()));
     assert!(is_open(cx) && seen.went.borrow().is_empty());
 }
 

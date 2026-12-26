@@ -236,9 +236,10 @@ impl QuickView {
     }
 
     /// The sentence waits while the pointer is over the button, or the keyboard is on it. Where nobody
-    /// uses the keyboard, it is on the button only because it begins there.
+    /// uses the keyboard, it is on the button only because it begins there. Many programs switch the
+    /// screen reader on in the window, so that says nothing about who is there.
     fn hold(&mut self, window: &Window) {
-        let keys = window.last_input_was_keyboard() || window.is_a11y_active();
+        let keys = window.last_input_was_keyboard();
         if !self.over && !(keys && self.button_focus.is_focused(window)) {
             self.held = None;
             self.pressed = false;
@@ -404,13 +405,16 @@ impl QuickView {
             div().bg(palette.accent).text_color(on(palette.accent))
         };
         let pressed = button.clone();
-        face.id("quick-button")
+        // A button that does something else is another one: the press of a screen reader on the one
+        // it has read never meets the one that came in its place.
+        let does = format!("{:?} {:?}", button.action, button.app);
+        let face = face
+            .id(gpui_kit::ElementId::Name(does.into()))
             .debug_selector(|| "quick-button".to_owned())
             .role(Role::Button)
             .aria_label(button.label.clone())
             .track_focus(&self.button_focus)
             .stop(palette)
-            .mt(px(GAP))
             .h(px(BUTTON))
             .max_w_full()
             .px(px(16.))
@@ -421,12 +425,18 @@ impl QuickView {
             .text_size(body.size)
             .font_weight(body.strong)
             .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| this.press(&pressed, window, cx)))
+            .child(div().min_w_0().truncate().child(button.label.clone()));
+        // The place stays while the button in it changes, and so the pointer stays over it.
+        div()
+            .id("quick-button-place")
+            .mt(px(GAP))
+            .max_w_full()
             .on_hover(cx.listener(|this, over: &bool, _, cx| {
                 (this.over, this.pressed) = (*over, false);
                 cx.notify();
             }))
-            .on_click(cx.listener(move |this, _, window, cx| this.press(&pressed, window, cx)))
-            .child(div().min_w_0().truncate().child(button.label.clone()))
+            .child(face)
     }
 }
 

@@ -142,11 +142,13 @@ impl MainView {
                     }
                 })),
             )
-            .children(
-                self.note
-                    .clone()
-                    .map(|note| words(small).text_color(palette.ink_2).child(note)),
-            );
+            .children(self.note.clone().map(|note| {
+                words(small)
+                    .id("details-note")
+                    .reads(note.clone())
+                    .text_color(palette.ink_2)
+                    .child(note)
+            }));
 
         let sort = self.details.sort;
         let head = |column: Sort, label: String, total: Option<String>| {

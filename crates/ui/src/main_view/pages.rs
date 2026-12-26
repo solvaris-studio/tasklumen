@@ -143,6 +143,7 @@ impl MainView {
         if std::mem::discriminant(&self.page) != std::mem::discriminant(&page) {
             self.page_scroll.set_offset(gpui_kit::Point::default());
         }
+        self.news.stale |= self.page != page;
         self.page = page;
         if let Page::Performance(view) = page {
             self.last_perf = view;
@@ -785,7 +786,11 @@ impl MainView {
                     .flex_1()
                     .min_w_0()
                     .text_color(palette.ink_2)
-                    .children(self.note.clone()),
+                    .children(
+                        self.note
+                            .clone()
+                            .map(|note| div().id("processes-note").reads(note.clone()).child(note)),
+                    ),
             )
             .child(
                 button("find", word("find-open"), true, false, palette)
@@ -919,10 +924,11 @@ impl MainView {
 
     pub(super) fn ask_to_close(&mut self, target: &processes::Target) {
         let app = tasklumen_i18n::Value::Text(target.name.clone());
-        self.note = match self.actions.ask_to_close(&target.ids) {
+        let note = match self.actions.ask_to_close(&target.ids) {
             Ok(()) => self.texts.text("now-asked", &[("app", app)]),
             Err(_) => self.texts.text("processes-ask-none", &[]),
         };
+        self.set_note(note);
         self.show_what_follows();
     }
 
@@ -938,9 +944,9 @@ impl MainView {
             })
             .count();
         let app = tasklumen_i18n::Value::Text(target.name.clone());
-        self.note = (failed > 0)
-            .then(|| self.texts.text("end-failed", &[("app", app)]))
-            .flatten();
+        let words = || self.texts.text("end-failed", &[("app", app)]);
+        let note = (failed > 0).then(words).flatten();
+        self.set_note(note);
         if failed == 0 {
             self.select(None);
         }

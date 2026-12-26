@@ -820,6 +820,8 @@ look-picture = { $range }. { $times }. { $count ->
    *[other] { $count } fois au-dessus de la ligne.
 }
 look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -849,6 +851,7 @@ theme-refused = Ce fichier n’est pas un thème Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, nommée dans la phrase
 a11y-row-lit = { $name }, nommée dans la phrase

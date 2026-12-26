@@ -271,9 +271,9 @@ impl MainView {
                     .as_deref()
                     .is_some_and(|file| self.actions.show_file(file).is_ok());
                 let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-                self.note = (!shown)
-                    .then(|| self.texts.text("file-failed", &[("app", app)]))
-                    .flatten();
+                let failed = || self.texts.text("file-failed", &[("app", app)]);
+                let note = (!shown).then(failed).flatten();
+                self.set_note(note);
             }
             Entry::Copy => {
                 let copy = tasklumen_i18n::unmarked(&offer.copy);
@@ -307,9 +307,9 @@ impl MainView {
             })
             .count();
         let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-        self.note = (failed > 0)
-            .then(|| self.texts.text("efficiency-failed", &[("app", app)]))
-            .flatten();
+        let words = || self.texts.text("efficiency-failed", &[("app", app)]);
+        let note = (failed > 0).then(words).flatten();
+        self.set_note(note);
         self.show_what_follows();
     }
 
@@ -397,6 +397,8 @@ impl MainView {
         });
         let panel = v_flex()
             .id("menu")
+            // What lies under it cannot be pressed through it.
+            .occlude()
             .role(Role::Menu)
             .aria_label(open.offer.target.name.clone())
             .aria_size_of_set(ENTRIES.iter().flatten().count())

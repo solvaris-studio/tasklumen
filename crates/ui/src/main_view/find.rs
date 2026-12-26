@@ -146,7 +146,7 @@ impl MainView {
         cx: &mut Context<Self>,
     ) {
         self.forget_find();
-        self.note = None;
+        self.set_note(None);
         let what = match find::meaning(typed) {
             Meaning::Nothing => What::Nothing,
             Meaning::Neither => What::Neither(typed.to_owned()),
@@ -517,10 +517,11 @@ impl MainView {
                     .children(location.map(|path| {
                         button("find-location", word("find-location"), true, false, palette)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.note = match this.actions.show_file(&path) {
+                                let note = match this.actions.show_file(&path) {
                                     Ok(()) => None,
                                     Err(_) => this.texts.text("find-location-failed", &[]),
                                 };
+                                this.set_note(note);
                                 cx.notify();
                             }))
                     }))
@@ -655,7 +656,7 @@ impl MainView {
         let hint = |icon: IconName, head: &'static str, text: &str| {
             h_flex()
                 .id(head)
-                .reads(format!("{}. {}", word(head), word(text)))
+                .reads(self.texts.head_and_text(word(head), word(text)))
                 .items_start()
                 .gap(px(12.))
                 .child(
@@ -880,6 +881,7 @@ impl MainView {
         let view = cx.entity().downgrade();
         let colours = palette.clone();
         let focus = self.table_focus.clone();
+        let texts = self.texts.clone();
         let list = uniform_list("find", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -909,14 +911,15 @@ impl MainView {
                                 Tooltip::new(tip.clone()).build(window, cx)
                             })
                         });
+                    // The chosen row is the active one. Marked as chosen, it would lose its press:
+                    // Windows offers a row either to be pressed or to be chosen.
                     let line = h_flex()
                         .id(at)
                         .role(Role::Row)
                         .aria_label(row.name.heard())
-                        .aria_description(row.heard(&names))
+                        .aria_description(row.heard(&names, &texts))
                         .aria_row_index(at + 1)
-                        .aria_position_in_set(at)
-                        .aria_selected(row.selected);
+                        .aria_position_in_set(at);
                     let line = if row.selected {
                         line.aria_active_descendant()
                     } else {

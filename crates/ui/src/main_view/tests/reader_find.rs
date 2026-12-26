@@ -46,7 +46,9 @@ fn the_end_of_a_search_is_told_once_and_the_hits_are_a_grid(cx: &mut TestAppCont
     let row = focused(cx);
     assert_eq!(row["role"], "Row", "{row}");
     assert_eq!(row["label"], "Lanternfish Video");
-    assert_eq!(row["selected"], true);
+    // It is the active one. Marked as chosen, Windows would not offer to press it.
+    assert_eq!(row.get("selected"), None, "{row}");
+    assert!(row["on_action"].to_string().contains("Click"), "{row}");
     let values = row["description"].as_str().unwrap();
     assert!(values.contains("Uses harvest.mp4"), "{values}");
     assert!(values.contains("How sure Certain"), "{values}");
@@ -57,6 +59,19 @@ fn the_end_of_a_search_is_told_once_and_the_hits_are_a_grid(cx: &mut TestAppCont
                 .as_str()
                 .is_some_and(|name| !name.is_empty())
         );
+    }
+}
+
+/// Who starts the reader now finds the end on the page, as everything else that was there before.
+#[gpui_kit::test]
+fn a_search_that_ended_before_the_reader_came_is_no_news(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_find(cx);
+    look_for(FILM, cx);
+    draw(cx);
+    in_front(cx);
+    for _ in 0..2 {
+        draw(cx);
+        assert_eq!(told(&nodes(cx)), None);
     }
 }
 

@@ -289,7 +289,7 @@ pub(crate) struct Row {
 impl Row {
     /// For the screen reader, after the name of the app: which process it is, and the values with
     /// the names of their columns.
-    pub(crate) fn heard(&self, columns: &[String]) -> String {
+    pub(crate) fn heard(&self, columns: &[String], texts: &Texts) -> String {
         let cells = columns.iter().zip(&self.cells);
         let cells = cells.map(|(column, cell)| {
             if cell.missing {
@@ -298,8 +298,10 @@ impl Row {
                 format!("{column} {}", cell.text)
             }
         });
-        let parts: Vec<String> = self.detail.iter().cloned().chain(cells).collect();
-        parts.join(", ")
+        let parts = self.detail.iter().cloned().chain(cells);
+        parts
+            .reduce(|before, next| texts.one_and_next(before, next))
+            .unwrap_or_default()
     }
 }
 

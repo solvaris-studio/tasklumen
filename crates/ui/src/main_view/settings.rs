@@ -7,6 +7,7 @@ use super::{
     choices::{Choice, choices},
     heard::Heard as _,
     pages::{M, button, button_face},
+    reach::Reach as _,
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, Way, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -20,6 +21,7 @@ use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, Div, ElementId, FocusHandle,
     InteractiveElement as _, IntoElement, ParentElement as _, Role, ScrollHandle, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window,
+    accesskit::Action,
     assets::IconName,
     component::{Icon, v_flex},
     div,
@@ -936,6 +938,16 @@ impl MainView {
         open
     }
 
+    /// Takes the app that the arrows chose.
+    fn take_the_picked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Picking::Open(apps) = &self.picking else {
+            return;
+        };
+        if let Some(app) = apps.get(self.stops.picked).cloned() {
+            self.choose_not_recorded(app, window, cx);
+        }
+    }
+
     /// The arrows in the list of apps.
     fn pick_by(&mut self, way: Way, cx: &mut Context<Self>) {
         let Picking::Open(apps) = &self.picking else {
@@ -995,9 +1007,15 @@ impl MainView {
                         .child(app.name.clone()),
                 )
                 .children((at == picked).then(|| frame(&self.stops.picking, palette)))
+                .in_reach_of(&self.stops.scroll)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.choose_not_recorded(chosen.clone(), window, cx);
                 }))
+        });
+        let take = cx.listener(|this, _: &ClickEvent, window, cx| {
+            if !this.asks() && this.palette.is_none() {
+                this.take_the_picked(window, cx);
+            }
         });
         // One stop: the arrows choose an app, and Enter takes it.
         let list = v_flex()
@@ -1020,14 +1038,14 @@ impl MainView {
                 .on_action(cx.listener(|this, _: &First, _, cx| this.pick_by(FIRST, cx)))
                 .on_action(cx.listener(|this, _: &Last, _, cx| this.pick_by(LAST, cx)))
                 .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                    let Picking::Open(apps) = &this.picking else {
-                        return;
-                    };
-                    let app = apps.get(this.stops.picked).cloned();
-                    if let Some(app) = app.filter(|_| event.is_keyboard()) {
-                        this.choose_not_recorded(app, window, cx);
+                    if event.is_keyboard() {
+                        this.take_the_picked(window, cx);
                     }
                 }))
+                // A click on its middle would take the entry that stands there.
+                .on_a11y_action(Action::Click, move |_, window, cx| {
+                    take(&ClickEvent::default(), window, cx);
+                })
         };
         let cancel = button(
             "settings-not-recorded-cancel",

@@ -282,10 +282,12 @@ impl MainView {
             )
             .stop(palette)
             .on_click(cx.listener(|this, _, window, cx| this.leave_look_back(window, cx)));
+        let name = shown.title.plain();
         let heading =
             words(title)
                 .id("look-title")
-                .heads(1, shown.title.plain())
+                // Without words while the answer is on its way.
+                .when(!name.is_empty(), |title| title.heads(1, name))
                 .w_full()
                 .pt(px(24.))
                 .children(
@@ -391,6 +393,18 @@ impl MainView {
             .on_action(cx.listener(Self::look_down))
             .on_action(cx.listener(Self::look_first))
             .on_action(cx.listener(Self::look_last))
+            // Else a click beside the list would take the arrows away from it.
+            .when(!shown.findings.is_empty(), |page| {
+                page.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        if !window.default_prevented() {
+                            window.focus(&this.table_focus, cx);
+                            window.prevent_default();
+                        }
+                    }),
+                )
+            })
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _, window, cx| this.leave_look_back(window, cx)),
@@ -402,34 +416,29 @@ impl MainView {
 
     /// The picture as words: its time, how often something was above the line, and the gaps with
     /// their reasons.
-    fn look_heard(&self, shown: &Shown) -> String {
+    pub(super) fn look_heard(&self, shown: &Shown) -> String {
         let text = |id: &str, args: &[(&str, Value)]| self.texts.text(id, args).unwrap_or_default();
         let range = shown.ranges.iter().find(|(_, chosen, _)| *chosen);
         let times = [
             ("from", Value::Text(shown.from.clone())),
             ("to", Value::Text(shown.to.clone())),
         ];
-        let times = text("look-gap-times", &times);
-        let mut heard = text(
-            "look-picture",
-            &[
-                (
-                    "range",
-                    Value::Text(range.map(|(name, ..)| name.clone()).unwrap_or_default()),
-                ),
-                ("times", Value::Text(times)),
-                ("count", Value::Number(shown.findings.len() as f64)),
-            ],
-        );
-        for row in &shown.rows {
-            if let Row::Gap { times, words, .. } = row {
-                let args = [
-                    ("times", Value::Text(times.clone())),
-                    ("words", Value::Text(words.clone())),
-                ];
-                heard.push(' ');
-                heard.push_str(&text("look-picture-gap", &args));
-            }
+        let range = range.map(|(name, ..)| name.clone()).unwrap_or_default();
+        let range = ("range", Value::Text(range));
+        let times = ("times", Value::Text(text("look-gap-times", &times)));
+        if shown.columns.is_empty() {
+            // The answer is on its way: nobody knows yet what was above the line.
+            return text("look-picture-waiting", &[range, times]);
+        }
+        let count = ("count", Value::Number(shown.times_above() as f64));
+        let mut heard = text("look-picture", &[range, times, count]);
+        for (times, words) in shown.holes.iter().filter_map(|hole| hole.heard.as_ref()) {
+            let args = [
+                ("times", Value::Text(times.clone())),
+                ("words", Value::Text(words.clone())),
+            ];
+            heard.push(' ');
+            heard.push_str(&text("look-picture-gap", &args));
         }
         heard
     }

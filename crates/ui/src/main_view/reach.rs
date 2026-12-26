@@ -3,20 +3,23 @@
 //! seen. Here the page scrolls there with the next frame, and then the press comes.
 
 use gpui_kit::{
-    App, Bounds, Div, ElementId, Global, MouseButton, MouseDownEvent, MouseUpEvent,
-    ParentElement as _, Pixels, PlatformInput, Point, Stateful, StatefulInteractiveElement as _,
-    Styled as _, Window,
+    App, Bounds, Div, ElementId, Global, Hitbox, HitboxBehavior, MouseButton, MouseDownEvent,
+    MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, ScrollHandle, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window,
     accesskit::{Action, ActionData},
-    canvas,
+    canvas, point, px,
 };
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
 
-/// The page scrolls with the frame after the next one is asked for. One more is for a page that
-/// changed meanwhile. After that the press is dropped: a late one would be a surprise.
-const FRAMES: u8 = 3;
+/// One frame for a list that scrolls by itself, one for the page around it, one for the press, and
+/// one more for a page that changed meanwhile. After that the press is dropped: a late one would be
+/// a surprise.
+const FRAMES: u8 = 4;
+/// Where the press tries to reach the control, as parts of what is seen of it: the middle first.
+const PLACES: [f32; 3] = [1. / 2., 1. / 6., 5. / 6.];
 
 /// Where the page scrolls once.
 struct Wanted(Bounds<Pixels>);
@@ -59,27 +62,59 @@ impl Asked {
         window.refresh();
     }
 
-    /// The control has been drawn here: the press goes to the part of it that is seen.
-    fn answer(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    /// The control has been drawn here: the press goes to the part of it that is seen. `moved`: the
+    /// list around it has just been scrolled, so it stands elsewhere in the next frame.
+    fn answer(&self, control: Hitbox, moved: bool, window: &mut Window, cx: &mut App) {
         let left = self.frames.get();
         if left == 0 {
             return;
         }
-        let seen = bounds.intersect(&window.content_mask().bounds);
-        if self.press.get() && seen.is_empty() && left > 1 {
+        let seen = control.bounds.intersect(&window.content_mask().bounds);
+        if (moved || (self.press.get() && seen.is_empty())) && left > 1 {
             self.frames.set(left - 1);
             window.on_next_frame(|window, _| window.refresh());
             return;
         }
         self.frames.set(0);
         if self.press.replace(false) && !seen.is_empty() {
-            let at = seen.center();
-            window.defer(cx, move |window, cx| click(at, window, cx));
+            window.defer(cx, move |window, cx| {
+                if let Some(at) = reached(&control, seen, window) {
+                    click(at, window, cx);
+                }
+            });
         }
     }
 }
 
-/// The same click that the library makes for a reader.
+/// Where a click reaches the control now. Nowhere if a question, the palette or a menu lies over it:
+/// the click would press that instead, even "Delete all".
+fn reached(control: &Hitbox, seen: Bounds<Pixels>, window: &Window) -> Option<Point<Pixels>> {
+    let places = PLACES
+        .iter()
+        .flat_map(|down| PLACES.iter().map(move |across| (*across, *down)));
+    places
+        .map(|(across, down)| {
+            seen.origin + point(seen.size.width * across, seen.size.height * down)
+        })
+        .find(|at| control.is_hovered_at(*at, window))
+}
+
+/// Scrolls the list so that this entry of it is seen. `false`: it is, or the list cannot.
+fn scroll_to(entry: Bounds<Pixels>, list: &ScrollHandle) -> bool {
+    let (seen, before) = (list.bounds(), list.offset());
+    let (above, below) = (seen.top() - entry.top(), entry.bottom() - seen.bottom());
+    let mut offset = before;
+    if above > px(0.) {
+        offset.y += above;
+    } else if below > px(0.) {
+        offset.y -= below;
+    }
+    offset.y = offset.y.min(px(0.)).max(-list.max_offset().y);
+    list.set_offset(offset);
+    offset != before
+}
+
+/// A click of the left button, as the library makes it for a reader.
 fn click(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
     let down = MouseDownEvent {
         button: MouseButton::Left,
@@ -101,6 +136,8 @@ pub(super) trait Reach {
     /// A screen reader can bring it into view and press it there, wherever the page is scrolled.
     /// For what has a click: every stop has it already.
     fn in_reach(self) -> Self;
+    /// The same for an entry of a list that scrolls by itself: the list goes there, then the page.
+    fn in_reach_of(self, list: &ScrollHandle) -> Self;
     /// The same without the press, for what only holds entries. A click on its middle would choose
     /// the entry that stands there.
     fn in_view(self) -> Self;
@@ -108,15 +145,24 @@ pub(super) trait Reach {
 
 impl Reach for Stateful<Div> {
     fn in_reach(self) -> Self {
-        answering(self, &[Action::ScrollIntoView, Action::Click])
+        answering(self, &[Action::ScrollIntoView, Action::Click], None)
+    }
+
+    fn in_reach_of(self, list: &ScrollHandle) -> Self {
+        let list = Some(list.clone());
+        answering(self, &[Action::ScrollIntoView, Action::Click], list)
     }
 
     fn in_view(self) -> Self {
-        answering(self, &[Action::ScrollIntoView])
+        answering(self, &[Action::ScrollIntoView], None)
     }
 }
 
-fn answering(control: Stateful<Div>, actions: &[Action]) -> Stateful<Div> {
+fn answering(
+    control: Stateful<Div>,
+    actions: &[Action],
+    list: Option<ScrollHandle>,
+) -> Stateful<Div> {
     let asked: Rc<RefCell<Rc<Asked>>> = Rc::default();
     actions
         .iter()
@@ -132,14 +178,17 @@ fn answering(control: Stateful<Div>, actions: &[Action]) -> Stateful<Div> {
                     let kept = kept::<Asked>("asked", window);
                     *asked.borrow_mut() = kept.clone();
                     let page = window.content_mask().bounds;
-                    if kept.frames.get() > 0 && !bounds.is_contained_within(&page) {
+                    let asked = kept.frames.get() > 0;
+                    let moved = asked && list.is_some_and(|list| scroll_to(bounds, &list));
+                    if asked && !moved && !bounds.is_contained_within(&page) {
                         show(bounds, cx);
                     }
                     #[cfg(test)]
                     for_tests::remember(bounds, &kept);
-                    kept
+                    let place = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+                    (kept, place, moved)
                 },
-                |bounds, asked, window, cx| asked.answer(bounds, window, cx),
+                |_, (asked, place, moved), window, cx| asked.answer(place, moved, window, cx),
             )
             .absolute()
             .inset_0(),
@@ -162,12 +211,27 @@ pub(super) mod for_tests {
         });
     }
 
-    /// Asks the control that was last drawn here.
-    pub(in crate::main_view) fn ask(at: Bounds<Pixels>, press: bool, window: &mut Window) {
+    /// A control as a reader keeps it, which finds it also after something came to lie over it.
+    pub(in crate::main_view) struct Control(Rc<Asked>);
+
+    impl Control {
+        pub(in crate::main_view) fn press(&self, window: &mut Window) {
+            self.0.ask(true, window);
+        }
+    }
+
+    /// The control with these bounds, or else the last one that was drawn here.
+    pub(in crate::main_view) fn control(at: Bounds<Pixels>) -> Control {
         let asked = DRAWN.with_borrow(|drawn| {
-            let found = drawn.iter().rfind(|(it, _)| at.contains(&it.center()));
+            let here = drawn.iter().rfind(|(it, _)| *it == at);
+            let found = here.or_else(|| drawn.iter().rfind(|(it, _)| at.contains(&it.center())));
             found.map(|(_, asked)| asked.clone())
         });
-        asked.expect("a control here").ask(press, window);
+        Control(asked.expect("a control here"))
+    }
+
+    /// Asks the control that was last drawn here.
+    pub(in crate::main_view) fn ask(at: Bounds<Pixels>, press: bool, window: &mut Window) {
+        control(at).0.ask(press, window);
     }
 }

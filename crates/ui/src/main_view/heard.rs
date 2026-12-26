@@ -106,6 +106,8 @@ pub(super) struct News {
     /// once nobody types any more.
     pub(super) palette: Option<String>,
     pub(super) typed: Option<Task<()>>,
+    /// The page or the palette that the last words were about is gone.
+    pub(super) stale: bool,
 }
 
 impl MainView {
@@ -117,6 +119,7 @@ impl MainView {
             self.news.outcomes = None;
             self.news.palette = None;
             self.news.note.clone_from(&self.note);
+            let _ = self.news_of_find();
             return Vec::new();
         }
         if !window.is_window_active()
@@ -149,6 +152,12 @@ impl MainView {
         };
         self.news.found = true;
         Some(words)
+    }
+
+    /// What came of a command. It is news also if the last one ended with the same words.
+    pub(super) fn set_note(&mut self, note: Option<String>) {
+        self.news.note = None;
+        self.note = note;
     }
 
     /// What came of a command for an app: "Asked.", or why it did not work.

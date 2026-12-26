@@ -616,8 +616,12 @@ impl MainView {
                 words.insert(0, now::aloud(snapshot, &self.texts));
             }
         }
+        // Words about a page that is gone would mislead whoever reads on to them.
+        let stale = std::mem::take(&mut self.news.stale);
         if !words.is_empty() {
             self.say(words.join(" "));
+        } else if stale {
+            self.aloud = gpui_kit::SharedString::default();
         }
         self.aloud.clone()
     }

@@ -1,7 +1,7 @@
 //! The command palette on the screen (`system-pages.md` 2.7): Ctrl+K, on every page. The keys stay in
 //! the field: Up and Down choose, Enter carries out, Esc closes and the focus goes back.
 
-use super::{MainView, heard::Heard as _, title_bar};
+use super::{MainView, heard::Heard as _, reach::Reach as _, title_bar};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
@@ -80,6 +80,7 @@ impl MainView {
         }
         self.news.palette = None;
         self.news.typed = None;
+        self.news.stale = true;
         let back = self
             .palette_return
             .take()
@@ -121,7 +122,7 @@ impl MainView {
         };
         let count = [("count", Value::Number(list.len() as f64))];
         let count = self.texts.text("find-entries", &count).unwrap_or_default();
-        format!("{count}. {}", self.entry_heard(first))
+        self.texts.head_and_text(count, self.entry_heard(first))
     }
 
     /// An entry for the screen reader: "Northwind Browser, 8.5 GB".
@@ -206,9 +207,9 @@ impl MainView {
                         .as_deref()
                         .is_some_and(|file| self.actions.show_file(file).is_ok());
                     let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-                    self.note = (!shown)
-                        .then(|| self.texts.text("file-failed", &[("app", app)]))
-                        .flatten();
+                    let failed = || self.texts.text("file-failed", &[("app", app)]);
+                    let note = (!shown).then(failed).flatten();
+                    self.set_note(note);
                 }
             }
             Does::Find(typed) => self.find_at_once(&typed, window, cx),
@@ -284,7 +285,6 @@ impl MainView {
                 div().flex_1().min_w_0().child(
                     Input::new(field)
                         .appearance(false)
-                        .role(Role::ComboBox)
                         .aria_label(word("palette-field")),
                 ),
             )
@@ -426,6 +426,8 @@ impl MainView {
                 .items_start()
                 .pt(px(8.))
                 .bg(shade(0.32, 0.56))
+                // A screen reader does not press through it either.
+                .occlude()
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| {
@@ -488,6 +490,7 @@ impl MainView {
             .collect();
         let row = h_flex()
             .id(("palette-entry", at))
+            .debug_selector(move || format!("palette-entry-{at}"))
             .role(Role::ListBoxOption)
             .aria_label(self.entry_heard(entry))
             .aria_selected(chosen)
@@ -533,7 +536,8 @@ impl MainView {
         };
         if entry.on {
             let hover = palette.hover_raise;
-            row.cursor_pointer()
+            row.in_reach_of(&self.palette_scroll)
+                .cursor_pointer()
                 .hover(move |style| style.bg(hover))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.carry_out(at, window, cx);

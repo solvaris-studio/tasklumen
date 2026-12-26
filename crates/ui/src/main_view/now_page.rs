@@ -553,7 +553,10 @@ impl MainView {
             let (action, place) = (*action, *stop);
             *stop += 1;
             let press = cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.carry_out_now(action, None, window, cx);
+                // The word has no place of its own, so nothing that lies over it takes the press.
+                if !this.asks() && this.palette.is_none() {
+                    this.carry_out_now(action, None, window, cx);
+                }
             });
             let focus = self.word_focus.get(place)?;
             let layout = words.layout().clone();

@@ -1262,6 +1262,7 @@ mod reader_look_back;
 mod reader_menu;
 mod reader_palette;
 mod reader_performance;
+mod reader_press;
 mod reader_settings;
 mod reader_small;
 mod replacement;
