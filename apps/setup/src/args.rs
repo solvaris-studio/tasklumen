@@ -62,6 +62,15 @@ pub struct Choice {
     pub update_check: Option<bool>,
 }
 
+/// What the check box about new versions holds when the page opens. `None`: there is no box.
+///
+/// Only a first install asks. A copy that is there keeps its answer, and without one it does not look
+/// until the user turns it on in Settings. The box begins empty: PRIVACY.md promises that Tasklumen
+/// looks only after a yes, and a tick that nobody has set is none.
+pub fn update_check_at_first(is_installed: bool) -> Option<bool> {
+    (!is_installed).then_some(false)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
     /// [`arg::MACHINE`]: in Program Files, for everybody who uses this PC.
@@ -236,6 +245,22 @@ mod tests {
             let line = format!("--silent {word}");
             assert_eq!(command(&line), Command::Install(choice), "{line}");
         }
+    }
+
+    /// Who installs without touching the box has not said yes, and that reaches the other half too.
+    #[test]
+    fn the_box_about_updates_is_empty_until_the_user_ticks_it() {
+        let choice = Choice {
+            scope: Some(Scope::Machine),
+            update_check: update_check_at_first(false),
+        };
+        assert_eq!(choice.update_check, Some(false));
+        assert!(choice.words().contains(&NO_UPDATE_CHECK));
+        assert_eq!(
+            update_check_at_first(true),
+            None,
+            "only a first install asks"
+        );
     }
 
     #[test]

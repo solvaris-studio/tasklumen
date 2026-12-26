@@ -65,6 +65,17 @@ fn from_right_to_left_the_main_window_is_its_mirror(cx: &mut TestAppContext) {
     );
 }
 
+/// A column at the other side of its place would stand over the words of its neighbour.
+#[gpui_kit::test]
+fn from_right_to_left_every_column_on_now_stands_over_its_own_words(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::CpuHog);
+    let (_, cx, _) = open(source.clone(), cx);
+    run_until(&source, 60);
+    draw(cx);
+    is_mirror(&["now-column-0", "now-bar-0", "now-bar-1"], cx);
+}
+
 #[gpui_kit::test]
 fn in_hebrew_the_window_opens_from_right_to_left_and_says_it_in_hebrew(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);

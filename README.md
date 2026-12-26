@@ -5,12 +5,12 @@
 <p align="center"><b>A task manager for Windows that tells you why your PC is slow.</b></p>
 
 <p align="center">
-  <a href="https://github.com/solvaris-studio/tasklumen/releases"><img src="https://img.shields.io/badge/Download-for_Windows-5CC8FF?style=for-the-badge&logoColor=black" alt="Download for Windows"></a>
+  <a href="https://github.com/solvaris-studio/tasklumen/releases/latest"><img src="https://img.shields.io/badge/Download-for_Windows-5CC8FF?style=for-the-badge&logoColor=black" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/solvaris-studio/tasklumen/actions/workflows/ci.yml"><img src="https://github.com/solvaris-studio/tasklumen/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/solvaris-studio/tasklumen/releases"><img src="https://img.shields.io/github/v/release/solvaris-studio/tasklumen?include_prereleases&label=beta" alt="Newest beta"></a>
+  <a href="https://github.com/solvaris-studio/tasklumen/releases/latest"><img src="https://img.shields.io/github/v/release/solvaris-studio/tasklumen?label=version" alt="Newest version"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2011%20%7C%2010%20(not%20tested%20yet)-0078D6" alt="Windows 11, and Windows 10, which is not tested yet">
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue" alt="MIT or Apache 2.0 license"></a>
 </p>
@@ -21,7 +21,7 @@
 
 Tasklumen starts with a conclusion: one plain sentence about what is slowing the PC down, the evidence for it, and what you can do. The numbers are one click away. It suggests and you decide: it never ends or changes anything on its own.
 
-> **Public beta.** It is not finished. The [roadmap](ROADMAP.md) says what comes next. The programs are not signed yet: if Smart App Control is on in your Windows 11, Tasklumen will probably [not start](docs/INSTALL.md#the-first-start).
+> **Not signed yet.** The programs have no code signature yet: if Smart App Control is on in your Windows 11, Tasklumen will probably [not start](docs/INSTALL.md#the-first-start).
 
 ## What it does
 
@@ -61,7 +61,7 @@ Tasklumen is made for Windows 11 and for Windows 10 22H2, x64 and ARM64. The aut
 
 **If Smart App Control is on, Tasklumen will probably not start**, because the programs have no code signature yet. Windows 11 has no exception for a single program. Please wait for a signed version, and do not turn the protection off for us. On other PCs Windows warns at [the first start](docs/INSTALL.md#the-first-start).
 
-Download setup or the portable ZIP from the [releases](https://github.com/solvaris-studio/tasklumen/releases). Setup installs Tasklumen for all users, or only for you without an administrator. [Install, check and remove](docs/INSTALL.md) says how to [check a download](docs/INSTALL.md#check-a-download) and how to [remove Tasklumen](docs/INSTALL.md#remove-it). [Code signing policy](CODE_SIGNING.md).
+Download setup or the portable ZIP from the [newest release](https://github.com/solvaris-studio/tasklumen/releases/latest). Setup installs Tasklumen for all users, or only for you without an administrator. If you say yes to it, Tasklumen looks for a new version once a day, and installs one only when you press Install. [Install, check and remove](docs/INSTALL.md) says how to [check a download](docs/INSTALL.md#check-a-download) and how to [remove Tasklumen](docs/INSTALL.md#remove-it). [Code signing policy](CODE_SIGNING.md).
 
 ## Build it
 

@@ -4,7 +4,23 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - {{DATE}}
+
+This version is no longer a beta. If you have one, start the new setup: it puts this version in its place, also
+while Tasklumen is open or in the tray, and your settings and the history stay. For a portable copy, download the
+new ZIP. The betas do not look for new versions, so this has to be done by hand once. From then on Tasklumen asks
+GitHub once a day, if you say yes to it: setup asks at a first install, and everybody else finds the switch in
+Settings, under Updates. The programs have no code signature yet. The
+[roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) says what comes next.
+
+Measured on one PC with Windows 11 x64, with a release build of this version, as a portable copy. Real data is on
+the screen 0.22 s after the start (median of 10 warm starts, 0.21 to 0.23 s), and a page changes in 4.8 ms (median
+of 54 changes, at most 38 ms). The open window, keeping its history, uses 0.07% of the processor (5 minutes, with
+the PC at 22% load), and the icon in the tray alone about 0.01% to 0.05%: 0.01% over 2 minutes at 10% load, and at
+most 0.05% in turns of 30 seconds beside beta 8, the most while the PC was at 73% load. Memory over 2 hours:
+{{MEMORY}}. For this version the release gate is 2 hours, not the 8 that the betas named: a run of a beta that was to
+last 8 hours ended after a little over 4, and its memory was flat until then (100.4 MB after the first minute,
+101.8 MB in the last).
 
 ### Added
 
@@ -26,9 +42,9 @@ All notable changes are listed here. The format follows
   setup asks you to close are shown on one line, without hidden characters. The new texts were written with
   the help of AI, and corrections are welcome.
 - Tasklumen can update itself. Setup asks at a first install whether it may look once a day for a new version,
-  and Settings has the same switch. A silent install answers nothing, and then Tasklumen does not look. Every
-  copy takes only releases that are signed with our key, and installs one only when you press Install. While
-  GitHub has no signed release, Settings says so.
+  with a box that is empty until you tick it, and Settings has the same switch. A silent install answers
+  nothing, and then Tasklumen does not look. Every copy takes only releases that are signed with our key, and
+  installs one only when you press Install. While GitHub has no signed release, Settings says so.
 - If an update that Settings started does not work, the window of setup says why.
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
@@ -76,6 +92,9 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- Setup for everybody works on a PC where it could not stop the service that it had just tried, because Windows
+  refused ("open a process: error 5"). All betas have this fault. If one of them stopped there, start this setup:
+  it goes on where that one stopped.
 - "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
   history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
   start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
@@ -119,6 +138,11 @@ All notable changes are listed here. The format follows
   at Tasklumen. After ten minutes there it goes away, and you are not asked to close the app.
 - After a reading that came late, the next one no longer follows within milliseconds. A disk could look fully busy
   over so short a time.
+- With the service connected, Tasklumen no longer keeps the traffic of short processes that have ended, so its
+  memory does not grow with them.
+- In Hebrew every column in the picture on Now stands over its own words. Before, it stood over those of its
+  neighbour and seemed to belong to another app. On Performance the number of a core stands under its columns.
+- The figures under the memory map stand in one column when the window is narrow, so they no longer cover each other.
 - In Hebrew the words that the sentence marks have their lines under them, also a name in Latin letters
   or a number among them. The same goes for a Hebrew name in the list of Processes or in Ctrl+K whose letters
   match what you typed. The frame that shows where the keyboard is stands around the same letters.

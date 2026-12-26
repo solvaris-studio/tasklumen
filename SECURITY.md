@@ -11,7 +11,7 @@ Say what is affected, how to reproduce it and what an attacker could do. You wil
 
 ## Supported versions
 
-Only the newest version gets security fixes. While Tasklumen is in beta, that is the newest beta.
+Only the newest version gets security fixes.
 
 ## What matters most
 

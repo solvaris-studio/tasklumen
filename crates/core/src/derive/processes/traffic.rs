@@ -50,10 +50,14 @@ impl Traffic {
         }
     }
 
-    pub(super) fn forget(&mut self, ended: &[ProcId]) {
-        for id in ended {
-            self.net.totals.remove(id);
-            self.disk.totals.remove(id);
+    /// After a new list. The service has a list of its own, so it can count a process that is in no
+    /// list here, or not yet. Such a process stays as long as the service names it.
+    pub(super) fn keep(&mut self, runs: impl Fn(ProcId) -> bool) {
+        for stream in [&mut self.net, &mut self.disk] {
+            let read = stream.read;
+            stream
+                .totals
+                .retain(|id, (_, at)| Some(*at) == read || runs(*id));
         }
     }
 
@@ -112,8 +116,8 @@ impl Flow<'_> {
 struct Stream {
     /// When the totals were read. `None`: the next reading is the first one again.
     read: Option<Mono>,
-    /// All bytes so far.
-    totals: HashMap<ProcId, [u64; 2]>,
+    /// All bytes so far, and when they were read.
+    totals: HashMap<ProcId, ([u64; 2], Mono)>,
     rates: Held<HashMap<ProcId, [f32; 2]>>,
 }
 
@@ -158,7 +162,7 @@ impl Stream {
         let wall = self.read.replace(at).map(|read| at.since(read));
         let rate = |(id, now): (&ProcId, &[u64; 2])| {
             // Who was left out until now had no traffic until now.
-            let before = self.totals.get(id).copied().unwrap_or([0; 2]);
+            let before = self.totals.get(id).map_or([0; 2], |(bytes, _)| *bytes);
             Some((*id, rates(*now, before, wall?).into_value()?))
         };
         let rates: Option<_> = now.iter().map(rate).collect();
@@ -166,6 +170,7 @@ impl Stream {
             // The service began to count again, so all totals from before are void.
             self.totals.clear();
         }
+        let now = now.into_iter().map(|(id, bytes)| (id, (bytes, at)));
         self.totals.extend(now);
         rates
     }
@@ -228,6 +233,27 @@ mod tests {
         assert_eq!(net(&traffic, 3), [Sig::Value(0.), Sig::Value(70.)]);
         read(&mut traffic, 4, vec![proc(ONE, Some(5130), None)]);
         assert_eq!(net(&traffic, 4), [Sig::Value(30.), Sig::Value(0.)]);
+    }
+
+    #[test]
+    fn who_was_in_no_list_is_forgotten_when_the_service_forgets_it() {
+        let mut traffic = Traffic::new();
+        for second in 1..100 {
+            let short = ProcId {
+                pid: 16,
+                start: second,
+            };
+            let both = [ONE, short].map(|id| proc(id, Some(second), Some(second)));
+            read(&mut traffic, second, both.to_vec());
+            traffic.keep(|id| id == ONE);
+            // The one of this reading can still come with the next list.
+            assert_eq!(traffic.net.totals.len(), 2);
+            assert_eq!(traffic.disk.totals.len(), 2);
+        }
+        read(&mut traffic, 100, vec![proc(OTHER, Some(1), None)]);
+        traffic.keep(|id| id == ONE);
+        // It runs, so what it had counts on, although it was left out.
+        assert!(traffic.net.totals.contains_key(&ONE));
     }
 
     #[test]
