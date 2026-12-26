@@ -157,6 +157,12 @@ Check ("$(Get-Value $keys.TaskManager 'Debugger')" -eq $debuggerBefore) 'Debugge
 Write-Host "`n== Uninstall"
 Uninstall-Machine
 
+# The processes of this program. The one that Start-Process returns is not always the app: as
+# administrator, the app starts itself again as the user and ends.
+function Get-App([string] $path) {
+    Get-Process tasklumen -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path }
+}
+
 # The hidden window of the icon in the tray, if this process has one.
 function Test-TrayIcon([System.Diagnostics.Process] $process) {
     $owner = 0
@@ -176,26 +182,24 @@ function Update-Earlier([switch] $InTray) {
     Check ((Invoke-Program $Earlier '--silent', '--machine', '--no-update-check') -eq 0) 'the earlier setup ends with 0'
     Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $earlierVersion) 'the earlier version is installed'
     $words = if ($InTray) { @{ ArgumentList = '--tray' } } else { @{} }
-    $old = Start-Process (Join-Path $machine "app-$earlierVersion\tasklumen.exe") @words -PassThru
-    $null = $old.Handle
+    $oldPath = Join-Path $machine "app-$earlierVersion\tasklumen.exe"
+    Start-Process $oldPath @words
     $until = (Get-Date).AddSeconds(60)
     do {
         Start-Sleep -Milliseconds 200
-        $old.Refresh()
-        $there = if ($old.HasExited) { $false }
-            elseif ($InTray) { (Test-TrayIcon $old) -and $old.MainWindowHandle -eq 0 }
-            else { $old.MainWindowHandle -ne 0 }
-    } until ($there -or $old.HasExited -or (Get-Date) -ge $until)
+        $there = @(Get-App $oldPath | Where-Object {
+            if ($InTray) { (Test-TrayIcon $_) -and $_.MainWindowHandle -eq 0 }
+            else { $_.MainWindowHandle -ne 0 }
+        }).Count -eq 1
+    } until ($there -or (Get-Date) -ge $until)
     Check $there $place
     Check ((Invoke-Program $Setup '--silent', '--machine', '--no-update-check') -eq 0) 'setup ends with 0'
     Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $version) 'CurrentVersion'
     Check ((Get-Value $keys.MachineEntry 'DisplayVersion') -eq $version) 'entry: DisplayVersion'
     $service = Get-CimInstance Win32_Service -Filter "Name='TasklumenSvc'"
     Check ($service -and $service.PathName -like "*app-$version\tasklumen-service.exe*") 'service runs the new file'
-    Check ($old.HasExited) 'the earlier app has ended'
-    $new = @(Get-Process tasklumen -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq (Join-Path $app 'tasklumen.exe') })
-    Check ($new.Count -eq 1) 'the new app is open instead'
+    Check (@(Get-App $oldPath).Count -eq 0) 'the earlier app has ended'
+    Check (@(Get-App (Join-Path $app 'tasklumen.exe')).Count -eq 1) 'the new app is open instead'
     Check (-not (Test-Path (Join-Path $machine "app-$earlierVersion"))) 'the earlier files are gone'
     Uninstall-Machine
 }
@@ -229,12 +233,10 @@ $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Tasklumen.lnk'
 Check (Test-Path $shortcut) 'an entry in the Start menu of the user'
 
 Write-Host "`n== Remove the copy of this user while its app is open"
-$null = Start-Process (Join-Path $perUser 'tasklumen.exe') -PassThru
+Start-Process (Join-Path $perUser 'tasklumen.exe')
 Start-Sleep -Seconds 5
-# Not the process from above: as administrator, the app starts itself again as the user and ends.
-$app = Get-Process tasklumen -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -eq (Join-Path $perUser 'tasklumen.exe') } | Select-Object -First 1
-Check $app 'the app of the copy runs'
+$app = Get-App (Join-Path $perUser 'tasklumen.exe') | Select-Object -First 1
+Check ($null -ne $app) 'the app of the copy runs'
 if ($app) { $null = $app.Handle }
 $code = Invoke-Line (Get-Value $keys.UserEntry 'QuietUninstallString')
 Check ($code -eq 0) "the app removes its copy and ends with 0 (it ended with $code)"

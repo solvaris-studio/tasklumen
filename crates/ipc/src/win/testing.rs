@@ -6,11 +6,13 @@
 use super::error::{Result, WinError};
 use super::folders::system32;
 use super::handle::{own, raw};
+use super::place::leads_to;
 use super::process::Process;
 use super::random;
 use super::registry::{Hive, Lasting, MAX_VALUE, Registry, Value};
 use super::sd::{LocalSd, instance_pipe};
 use super::server::{Listener, Waiting};
+use super::shell::named;
 use super::sid;
 use super::token::{Integrity, Token};
 use super::wait::wait_any;
@@ -39,7 +41,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteTreeW};
 use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
-    PROCESS_INFORMATION, STARTUPINFOW,
+    PROCESS_INFORMATION, PROCESS_TERMINATE, STARTUPINFOW,
 };
 use windows::core::{BOOL, PCWSTR};
 
@@ -149,6 +151,15 @@ impl Drop for NormalUser {
     fn drop(&mut self) {
         let _ = self.0.terminate(1);
     }
+}
+
+/// All processes that run this program and not only one of the same name. The caller may end them.
+pub fn running(program: &Path) -> Vec<Process> {
+    let name = program.file_name().unwrap().to_str().unwrap();
+    let open = |pid| Process::open(pid, PROCESS_TERMINATE).ok();
+    let is_it = |process: &Process| process.image().is_ok_and(|image| leads_to(&image, program));
+    let found = named(name).unwrap().into_iter().filter_map(open);
+    found.filter(is_it).collect()
 }
 
 /// Our own without the rights of an administrator.

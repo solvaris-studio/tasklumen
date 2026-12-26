@@ -24,8 +24,9 @@ Only the newest version gets security fixes. While Tasklumen is in beta, that is
 
 - **Programs that already run as you.** Tasklumen's window runs with your rights, like any other
   program of yours. Started as administrator, it starts itself again without these rights. It keeps them if
-  Windows has no user with fewer rights signed in, as when UAC is off, or if that start fails, and then
-  everything it does has them. A program that runs as you can start it, change what it does, or pretend to be it.
+  Windows has no user with fewer rights signed in, as when UAC is off, if that start fails, or in a portable
+  copy whose folder only an administrator can write to, and then everything it does has them. A program that
+  runs as you can start it, change what it does, or pretend to be it.
   When you approve one administrator request (one UAC prompt), the window may use the actions of the
   optional service until Tasklumen closes: end, pause or change the priority of processes of other
   users and of services, start and stop services, sign out sessions, switch startup entries, and read

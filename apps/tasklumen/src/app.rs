@@ -44,6 +44,9 @@ pub(crate) struct Args {
     /// `--ready <nonce>`: the launcher waits for this event, which is set once the start is
     /// settled.
     pub(crate) ready: Option<Nonce>,
+    /// `--takes-over <nonce>`: one with administrator rights waits for this event, and goes on itself
+    /// if it does not come. See [`rights`].
+    pub(crate) takes_over: Option<Nonce>,
     /// `--tray`: only the icon in the tray, without a window. A second start with it does nothing.
     pub(crate) tray: bool,
     /// `--uninstall`: ask about settings and history, and end. Setup waits for it.
@@ -121,6 +124,11 @@ impl Args {
                 if parsed.ready.is_some() {
                     args.next();
                 }
+            } else if word == arg::TAKES_OVER {
+                parsed.takes_over = args.peek().and_then(|next| next.to_str()?.parse().ok());
+                if parsed.takes_over.is_some() {
+                    args.next();
+                }
             } else if word == DEMO_KEYS {
                 if let Some(keys) = args.peek().and_then(|next| next.to_str()) {
                     // Once per start, a few words.
@@ -148,6 +156,7 @@ impl Args {
 
     /// The words that [`Args::parse`] reads as these arguments, for a second start with other
     /// rights. Without those that end or measure this program itself: they never get there.
+    /// [`rights`] adds `--takes-over`.
     pub(crate) fn words(&self) -> Vec<String> {
         let Self {
             demo,
@@ -155,6 +164,7 @@ impl Args {
             demo_keys,
             ready,
             tray,
+            takes_over: _,
             startup_bench: _,
             page_bench: _,
             self_check: _,
@@ -206,6 +216,8 @@ pub(crate) fn run() {
             startup::open_windows_task_manager
         });
     }
+    // From here on the user gets a window, or Windows Task Manager.
+    args.takes_over.into_iter().for_each(instance::tell);
     let probe = match args.demo {
         Some(story) => Source::Demo(demo(story)),
         // Its first snapshot is taken while the window opens (`contracts.md` 5.1, step 5).
@@ -331,6 +343,11 @@ mod tests {
                 ..Args::default()
             });
         }
+        let nonce = tasklumen_ipc::ids::Nonce([9; 16]);
+        let words = [super::arg::TAKES_OVER.to_owned(), nonce.to_string()];
+        let taking_over = Args::parse(words.iter().map(std::ffi::OsString::from));
+        assert_eq!(taking_over.takes_over, Some(nonce));
+        assert!(taking_over.words().is_empty());
         for story in Story::ALL.iter().copied() {
             same(Args {
                 demo: Some(story),

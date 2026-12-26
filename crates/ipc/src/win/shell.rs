@@ -134,7 +134,7 @@ pub(super) fn session_of(pid: u32) -> Result<u32> {
 }
 
 /// All processes whose program has this name.
-fn named(name: &str) -> Result<Vec<u32>> {
+pub(super) fn named(name: &str) -> Result<Vec<u32>> {
     let what = "list the processes";
     // SAFETY: the call has no conditions.
     let list = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.context(what)?;
@@ -179,12 +179,23 @@ pub fn start_as_user(
     arguments: &[&str],
     speed: Speed,
 ) -> Result<Process> {
+    prepare_as_user(shell, program, arguments, speed)?.let_go()
+}
+
+/// The first half of [`start_as_user`]. Windows may take long for it, for example while an antivirus
+/// looks at the program, and until [`Prepared::let_go`] the caller can still change his mind.
+pub fn prepare_as_user(
+    shell: &Shell,
+    program: &Path,
+    arguments: &[&str],
+    speed: Speed,
+) -> Result<Prepared> {
     let parent = match shell {
         Shell::Medium(process) => Some(process),
         Shell::AlsoElevated => None,
         Shell::Missing(error) => return Err(*error),
     };
-    prepare(parent, program, arguments, speed, NO_FLAGS)?.let_go()
+    prepare(parent, program, arguments, speed, NO_FLAGS)
 }
 
 /// The same with the rights that this program has itself.
@@ -195,7 +206,8 @@ pub fn start_with_our_rights(program: &Path, arguments: &[&str], speed: Speed) -
 const NO_FLAGS: PROCESS_CREATION_FLAGS = PROCESS_CREATION_FLAGS(0);
 
 /// Exists, but has not run yet. If this is dropped, it never will.
-struct Prepared {
+#[derive(Debug)]
+pub struct Prepared {
     program: Suspended,
     /// The process whose rights it is meant to have.
     model: TokenFacts,
@@ -233,7 +245,8 @@ fn prepare(
 }
 
 impl Prepared {
-    fn let_go(self) -> Result<Process> {
+    /// Lets it run, if it has the rights that it is meant to have.
+    pub fn let_go(self) -> Result<Process> {
         let process = self.program.process();
         let facts = process.token(NOTHING_MORE)?.facts()?;
         if !has_the_rights_of(&facts, &self.model) {

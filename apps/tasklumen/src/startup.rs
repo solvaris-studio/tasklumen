@@ -10,7 +10,10 @@ use windows::{
         System::{
             Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx},
             SystemInformation::GetSystemDirectoryW,
-            Threading::{GetCurrentProcess, TerminateProcess},
+            Threading::{
+                GetCurrentProcess, GetPriorityClass, HIGH_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+                SetPriorityClass, TerminateProcess,
+            },
         },
         UI::{
             Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
@@ -64,6 +67,9 @@ pub(crate) fn watch(open_other: fn()) {
             if !wait_while(HELP_AFTER, |stage| stage == Stage::Starting) {
                 advance(Stage::Starting, Stage::HelpWanted);
             }
+            // Only the start of the program: later the user may have chosen a priority for it.
+            static START: Once = Once::new();
+            START.call_once(back_to_normal_priority);
             if !wait_while(GIVE_UP_AFTER - HELP_AFTER, |stage| stage != Stage::Settled) {
                 end(NO_WINDOW, Ending::Windows);
             }
@@ -84,6 +90,20 @@ pub(crate) fn watch(open_other: fn()) {
             }
         }));
     });
+}
+
+/// The launcher starts this program at high priority, because a PC that needs a task manager is busy
+/// (`contracts.md` C30). With its window open it must not take time from other programs.
+fn back_to_normal_priority() {
+    // SAFETY: the handle of the current process is always valid.
+    let class = unsafe { GetPriorityClass(GetCurrentProcess()) };
+    if class != HIGH_PRIORITY_CLASS.0 {
+        return;
+    }
+    // SAFETY: as above.
+    if let Err(error) = unsafe { SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS) } {
+        eprintln!("Tasklumen stays at high priority: {error}");
+    }
 }
 
 /// The window shows something. What goes wrong from now on is not a failed start.
@@ -180,4 +200,25 @@ fn wait_while(limit: Duration, condition: impl Fn(Stage) -> bool) -> bool {
         .wait_while_for(&mut stage, |stage| condition(*stage), limit)
         .timed_out()
         || !condition(*stage)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, PROCESS_CREATION_FLAGS};
+
+    #[test]
+    fn only_a_high_priority_goes_back_to_normal() {
+        let after = |class: PROCESS_CREATION_FLAGS| {
+            // SAFETY: the handle of the current process is always valid.
+            unsafe { SetPriorityClass(GetCurrentProcess(), class) }.unwrap();
+            back_to_normal_priority();
+            // SAFETY: as above.
+            PROCESS_CREATION_FLAGS(unsafe { GetPriorityClass(GetCurrentProcess()) })
+        };
+        // Somebody has chosen this one.
+        let low = BELOW_NORMAL_PRIORITY_CLASS;
+        assert_eq!(after(low), low);
+        assert_eq!(after(HIGH_PRIORITY_CLASS), NORMAL_PRIORITY_CLASS);
+    }
 }

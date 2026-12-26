@@ -5,7 +5,10 @@ use super::error::{Context, Result, WinError};
 use super::handle::CoMem;
 use super::wide::{from_pwstr, from_units};
 use crate::names::file;
+use std::fs::OpenOptions;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use windows::Win32::Storage::FileSystem::{FILE_ADD_FILE, FILE_FLAG_BACKUP_SEMANTICS};
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{
     FOLDERID_CommonPrograms, FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_Programs,
@@ -55,6 +58,15 @@ pub fn portable(program: &Path) -> Option<PathBuf> {
     is_portable.then(|| folder.to_owned())
 }
 
+/// Whether Windows lets this thread make files in a folder. Nothing is written to find out.
+pub fn takes_files(folder: &Path) -> bool {
+    let mut open = OpenOptions::new();
+    // Without this flag Windows opens only files.
+    open.access_mode(FILE_ADD_FILE.0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0);
+    open.open(folder).is_ok()
+}
+
 fn known(folder: &GUID) -> Result<PathBuf> {
     // SAFETY: the number of the folder outlives the call.
     let path =
@@ -81,6 +93,10 @@ mod tests {
             let folder = folder.unwrap();
             assert!(folder.is_absolute() && folder.is_dir(), "{folder:?}");
         }
+        assert!(takes_files(&local_app_data().unwrap()));
+        assert!(!takes_files(
+            &local_app_data().unwrap().join("no such folder")
+        ));
         // Not the one for 32-bit programs.
         assert!(!program_files().unwrap().ends_with("Program Files (x86)"));
     }

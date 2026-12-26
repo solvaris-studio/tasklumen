@@ -242,6 +242,9 @@ pub mod arg {
     /// App: a [`crate::ids::Nonce`] follows. Set the event [`super::object::ready`] when the
     /// window is there.
     pub const READY: &str = "--ready";
+    /// App: a nonce follows. An app with administrator rights has started this one in its place and
+    /// waits. Set the event [`super::object::ready`] once this one goes on without help.
+    pub const TAKES_OVER: &str = "--takes-over";
     /// App: measure the start.
     pub const STARTUP_BENCH: &str = "--startup-bench";
     /// App: a nonce follows. Start Windows Task Manager once and see who answers.
