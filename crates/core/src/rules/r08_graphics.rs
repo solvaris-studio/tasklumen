@@ -15,7 +15,9 @@ use super::{
     thresholds::{GB, Graphics},
     track::{Clock, Minute},
 };
-use crate::model::{Column, GpuId, GpuKind, GpuSample, PerfView, Sig, SignalId, SignalSet};
+use crate::model::{
+    Column, GpuId, GpuKind, GpuSample, GroupId, PerfView, Sig, SignalId, SignalSet,
+};
 
 /// What this rule looks at.
 pub(super) const NEEDS: &[SignalId] = &[
@@ -31,6 +33,8 @@ pub(super) struct GraphicsRule {
     seen: Seen,
     cards: Vec<Card>,
     choice: Choice<(GpuId, About)>,
+    /// The app that the user worked with last, however long ago that was.
+    pub(super) last_used: Option<GroupId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +83,7 @@ impl GraphicsRule {
                 self.cards.push(Card::new(gpu.id, now.clock));
             }
         }
+        self.last_used = now.focus().map(|app| app.group).or(self.last_used);
         let mut found = Vec::new();
         for card in &mut self.cards {
             let gpu = cards().find(|gpu| gpu.id == card.id);
@@ -86,7 +91,7 @@ impl GraphicsRule {
             let others = cards().filter(|other| other.id != card.id);
             let elsewhere = highest(others.filter_map(load));
             card.read(now, new, &look, elsewhere);
-            found.extend(card.find(now, &look, elsewhere.is_some()));
+            found.extend(card.find(now, &look, elsewhere.is_some(), self.last_used));
         }
         self.choice.of(&now.limits.rank, found)
     }
@@ -187,9 +192,10 @@ impl Card {
         now: &Now<'_>,
         look: &Look,
         several: bool,
+        last_used: Option<GroupId>,
     ) -> Vec<((GpuId, About), Candidate)> {
         let full = self.full(now, look);
-        let busy = self.busy(now, several);
+        let busy = self.busy(now, several, last_used);
         let [said_full, said_busy] = &mut self.said;
         let found = [
             (About::Full, said_full.hold(now, full)),
@@ -229,9 +235,15 @@ impl Card {
     }
 
     /// Who makes the load decides what is said. A game should use all of the card, so that is only
-    /// worth a note, also while the user looks at Tasklumen. Once the user works with another app, it
-    /// is a finding.
-    fn busy(&mut self, now: &Now<'_>, several: bool) -> Option<Candidate> {
+    /// worth a note, also while the user looks at Tasklumen. After ten minutes the note goes away,
+    /// because nobody says any more which app the user means. Only once the user works with another
+    /// app, it is a finding.
+    fn busy(
+        &mut self,
+        now: &Now<'_>,
+        several: bool,
+        last_used: Option<GroupId>,
+    ) -> Option<Candidate> {
         let limits = &now.limits.r08;
         let Some(span) = Span::of(now.clock, &limits.hold, [&self.busy]) else {
             self.was_named = false;
@@ -242,6 +254,9 @@ impl Card {
         let who = self.lead.who(now, &limits.hold, span.early);
         let focus = now.focus();
         let group = who.as_ref().map(|(app, _)| app.subject.group());
+        if group.is_some() && focus.is_none() && group == last_used {
+            return None;
+        }
         let is_own = group.is_some() && group == focus.map(|app| app.group);
         let (variant, args) = match &who {
             Some((app, _)) if is_own => {

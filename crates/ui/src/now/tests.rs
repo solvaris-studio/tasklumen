@@ -184,6 +184,22 @@ fn a_reading_that_is_missing_is_named_in_every_language() {
 }
 
 #[test]
+fn without_a_graphics_card_there_is_a_dash_and_not_zero() {
+    let texts = Texts::english();
+    let scenario = Scenario::on(Pc::laptop(), "only the AI processor works")
+        .always(app("Orchardline Photos").takes_ai_processor(1.0));
+    let source = run(SimProbe::play(scenario, 7, 1_766_000_000), 10);
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    let mut gpus = snapshot.gpus.data.value().unwrap().to_vec();
+    gpus.retain(|gpu| gpu.kind == GpuKind::Npu);
+    assert!(gpus.len() == 1 && gpus[0].load.value().unwrap().get() > 0.9);
+    snapshot.gpus = Sec::new(snapshot.gpus.at, gpus);
+    let [.., graphics] = readings(Some(&snapshot), &texts);
+    assert_eq!(graphics.value, super::MISSING);
+    assert_eq!(graphics.fill, None);
+}
+
+#[test]
 fn a_processor_for_ai_is_not_the_graphics() {
     let texts = Texts::english();
     let scenario = Scenario::on(Pc::laptop(), "the AI processor works")

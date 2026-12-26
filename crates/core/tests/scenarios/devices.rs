@@ -61,6 +61,45 @@ fn a_full_screen_game_may_use_the_whole_graphics_card() {
 }
 
 #[test]
+fn whoever_looks_at_tasklumen_is_not_asked_to_close_the_last_game() {
+    const TOLD: &str = "0 verdict-checking, 10 verdict-calm, 21 verdict-calm-with-note";
+    let game = || {
+        let mut pc = Pc::desktop();
+        pc.gpus[0].load = 1.;
+        pc.app(IN_FRONT).gpu = 0.97;
+        let mut story = Story::of("A game, and then Tasklumen for a long time", pc, 60);
+        story.pc.behind_since = Some(story.pc.now());
+        story
+    };
+    let mut story = game();
+    story.until(660);
+    assert_eq!(story.told(), TOLD);
+    assert_eq!(story.also(), "gpu-own");
+
+    // After ten minutes the note goes away. The windows are read every two seconds.
+    story.until(663);
+    let told = story.told();
+    let after = told.strip_prefix(TOLD).unwrap();
+    assert!(after.ends_with(" verdict-calm"), "{told}");
+    story.until(1200);
+    assert_eq!(story.told(), told);
+
+    // The user goes back to it, and then to another app.
+    story.pc.behind_since = None;
+    story.until(1210);
+    assert_eq!(story.also(), "gpu-own");
+    story.pc.front = Some(BROWSER);
+    story.until(1260);
+    assert!(story.told().ends_with(" gpu-busy"), "{}", story.told());
+
+    // The PC sleeps in between, and Tasklumen is still in front.
+    let mut story = game();
+    story.until(100).sleeps(3600);
+    story.until(3800);
+    assert!(!story.told().contains("gpu-busy"), "{}", story.told());
+}
+
+#[test]
 fn a_busy_graphics_card_without_a_name_is_a_note() {
     let mut pc = Pc::desktop();
     pc.gpus[0].load = 0.98;
@@ -238,6 +277,32 @@ fn an_app_does_not_answer() {
         "{}",
         story.told()
     );
+}
+
+#[test]
+fn an_app_that_did_not_answer_and_has_closed_is_not_waited_for() {
+    // The windows are read every two seconds, so it closes once before and once after a reading.
+    for second in [60, 61] {
+        let mut story = Story::of("An app hangs until somebody ends it", Pc::laptop(), 20);
+        story.pc.hangs(BROWSER);
+        story.until(second).pc.closes(BROWSER);
+        story.until(90);
+        let ends = second + 1;
+        assert_eq!(
+            story.told(),
+            format!("0 verdict-checking, 10 verdict-calm, 28 hung-named, {ends} verdict-calm")
+        );
+
+        let mut story = Story::of("Two apps hang, and one of them is ended", Pc::laptop(), 20);
+        story.pc.hangs(BROWSER);
+        story.pc.hangs(CHAT);
+        story.until(second).pc.closes(CHAT);
+        story.until(90);
+        assert_eq!(
+            story.told(),
+            format!("0 verdict-checking, 10 verdict-calm, 28 hung-many, {ends} hung-named")
+        );
+    }
 }
 
 #[test]

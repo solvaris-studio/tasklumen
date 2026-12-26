@@ -68,9 +68,14 @@ All notable changes are listed here. The format follows
 - "Graphics" under the sentence shows the graphics card alone. It also counted a processor for AI (NPU), and
   showed a dash when only that one could not be read.
 - An app that copies on another disk is no longer named as the one that keeps the disk of Windows busy. The name
-  stays with a copy from one of the two to the other.
+  stays with a copy from one of the two to the other, also if it writes much more there than it reads here, as
+  when it unpacks.
+- When you end an app that is not responding, the sentence ends at once. For about five seconds it said "1 app is
+  not responding", without a name.
+- That several apps "share most of the work" no longer changes to and fro with "Right now we can't see which app is using
+  the most" while the apps together make about 80% of the load.
 - The note that an app uses the full graphics card, which is normal for games and video work, stays while you look
-  at Tasklumen.
+  at Tasklumen. After ten minutes there it goes away, and you are not asked to close the app.
 - After a reading that came late, the next one no longer follows within milliseconds. A disk could look fully busy
   over so short a time.
 - The name of an app, a process, a service, a device or a user is always shown on one line, without

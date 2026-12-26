@@ -5,6 +5,7 @@ use crate::{
     model::{GpuKind, Media, ProcClass, SignalId, SysEvent, ThermalSample},
     sim::{
         pc::{GIB, MIB},
+        scenario::{Act, Doing},
         tests::meter::{DiskUsed, Measured, Used},
         world::{Process, TICKS_PER_S},
     },
@@ -139,11 +140,30 @@ impl Now<'_> {
         let on_all: f64 = self.measured.disks.iter().map(|disk| disk.bytes).sum();
         match physical {
             true if disk.bytes >= 0.8 * on_all => V::DiskBusyNamed,
-            true if bytes[unit] > 3.0 * disk.bytes => V::DiskBusy,
+            true if self.part_of_first_disk(unit) < 0.5 => V::DiskBusy,
             true => V::DiskBusyLikely,
             false if (0.5..1.5).contains(&(bytes[unit] / disk.bytes)) => V::DiskBusyLikely,
             false => V::DiskBusy,
         }
+    }
+
+    /// How much of what the scenario makes happen on the disk with Windows is done by this app. No
+    /// counter of Windows says that, so the rules can only conclude it.
+    fn part_of_first_disk(&self, unit: usize) -> f64 {
+        let world = self.referee.meter.world();
+        let (mut own, mut all) = (0.0, 0.0);
+        for act in world.in_force() {
+            let Act::Does(who, Doing::Disk { drive, read, write }) = act else {
+                continue;
+            };
+            if world.pc.disk_of(drive) == Some(0) {
+                all += read + write;
+                if world.unit_of(who) == Some(unit) {
+                    own += read + write;
+                }
+            }
+        }
+        if all > 0.0 { own / all } else { 0.0 }
     }
 
     pub(super) fn slowed_down(&self, signs: &mut Vec<V>) {

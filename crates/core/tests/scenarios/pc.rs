@@ -126,6 +126,8 @@ pub(super) struct Disk {
     pub latency: f64,
     /// Bytes per second. `None`: what the apps move together, if this is the disk with Windows.
     pub bytes: Option<f64>,
+    /// The part of these bytes that is read. The rest is written.
+    pub read_part: f64,
     pub reads: f64,
     pub writes: f64,
     pub free: u64,
@@ -194,6 +196,8 @@ pub(super) struct Proc {
     /// Bytes per second: what it asks for, what reaches the disks, and the network.
     pub io: f64,
     pub disk: f64,
+    /// The part that it reads of what reaches the disks.
+    pub read_part: f64,
     pub net: f64,
     pub gpu: f64,
     /// Memory that only it uses, and what it was promised.
@@ -433,6 +437,7 @@ impl Pc {
             thread: 0.,
             io: 0.,
             disk: 0.,
+            read_part: 0.75,
             net: 0.,
             gpu: 0.,
             private: 40 * MB,
@@ -535,6 +540,7 @@ impl Disk {
             active: 0.02,
             latency: 0.4,
             bytes: None,
+            read_part: 0.75,
             reads: 20.,
             writes: 20.,
             free: 200 * GB,

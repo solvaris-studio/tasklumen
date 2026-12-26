@@ -286,8 +286,8 @@ impl Reading<'_> {
             roles: self.sig(SignalId::DiskRoles, roles),
             active: self.rate(SignalId::DiskActive, ratio(disk.active)),
             latency: self.rate(SignalId::DiskLatency, disk.latency as f32),
-            read: self.rate(SignalId::DiskRead, (bytes * 0.75) as f32),
-            write: self.rate(SignalId::DiskWrite, (bytes * 0.25) as f32),
+            read: self.rate(SignalId::DiskRead, (bytes * disk.read_part) as f32),
+            write: self.rate(SignalId::DiskWrite, (bytes * (1. - disk.read_part)) as f32),
             read_ops: self.rate(SignalId::DiskReadOps, disk.reads as f32),
             write_ops: self.rate(SignalId::DiskWriteOps, disk.writes as f32),
             queue: self.sig(SignalId::DiskQueue, 1),
@@ -393,6 +393,8 @@ impl Reading<'_> {
             last_front: pc.behind_since.unwrap_or(self.now),
             in_front: pc.behind_since.is_none(),
         });
+        // After ten minutes nobody can say what the user still means.
+        let focus = focus.filter(|app| self.now.since(app.last_front).as_secs() <= 600);
         let sample = WindowSample {
             tops: Vec::new(),
             hung: hung.collect(),
@@ -471,7 +473,10 @@ impl Reading<'_> {
             write: parts(io).1,
             other: 0.,
         };
-        let disk = disk.map(parts).map(|(read, write)| RwRate { read, write });
+        let disk = disk.map(|rate| RwRate {
+            read: (rate * proc.read_part) as f32,
+            write: (rate * (1. - proc.read_part)) as f32,
+        });
         let net = net.map(parts).map(|(rx, tx)| NetRate { rx, tx });
         let gpu = gpu.map(|load| GpuUse {
             load: ratio(load.min(1.)),

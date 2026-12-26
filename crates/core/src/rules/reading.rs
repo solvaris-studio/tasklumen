@@ -77,7 +77,7 @@ pub(super) struct Disk {
     /// The means between the last two readings of the processes.
     pub(super) between: Between,
     seen: Seen,
-    means: [Mean; 3],
+    means: [Mean; 5],
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -85,6 +85,8 @@ pub(super) struct Between {
     pub(super) active: Option<f64>,
     pub(super) latency: Option<f64>,
     pub(super) bytes: Option<f64>,
+    pub(super) read: Option<f64>,
+    pub(super) written: Option<f64>,
 }
 
 impl Disk {
@@ -108,6 +110,7 @@ impl Disk {
         let number = |value: &Sig<f32>| value.value().map(|value| f64::from(*value));
         let both = |one: Option<f64>, other: Option<f64>| Some(one? + other?);
         let reads = number(&sample.read_ops);
+        let parts = number(&sample.read).zip(number(&sample.write));
         let mut seen = old.map_or_else(Seen::default, |old| old.seen);
         let mut disk = Self {
             id: sample.id,
@@ -116,7 +119,7 @@ impl Disk {
             latency: number(&sample.latency),
             reads,
             ops: both(reads, number(&sample.write_ops)),
-            bytes: both(number(&sample.read), number(&sample.write)),
+            bytes: parts.map(|(read, written)| read + written),
             limit: limits.r03.latency(sample.media),
             known_type: sample.media != Media::Unknown,
             fixed: sample.fixed,
@@ -127,7 +130,8 @@ impl Disk {
             means: old.map_or_else(Default::default, |old| old.means),
         };
         if let Some(from) = disk.new {
-            let values = [disk.active, disk.latency, disk.bytes];
+            let (read, written) = parts.unzip();
+            let values = [disk.active, disk.latency, disk.bytes, read, written];
             for (mean, value) in disk.means.iter_mut().zip(values) {
                 if let Some(value) = value {
                     mean.add(value, clock.since(from));
@@ -148,11 +152,13 @@ impl Disk {
     }
 
     fn close_means(&mut self) {
-        let [active, latency, bytes] = &mut self.means;
+        let [active, latency, bytes, read, written] = &mut self.means;
         self.between = Between {
             active: active.take(),
             latency: latency.take(),
             bytes: bytes.take(),
+            read: read.take(),
+            written: written.take(),
         };
     }
 }
