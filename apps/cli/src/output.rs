@@ -2,6 +2,7 @@
 
 use std::io::{self, ErrorKind, Write};
 use tasklumen_core::shown;
+use tasklumen_i18n::Texts;
 use unicode_width::UnicodeWidthStr;
 use windows::Win32::System::Console::{
     CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_OUTPUT_HANDLE,
@@ -37,6 +38,17 @@ pub(crate) fn width() -> usize {
         // The last column stays empty: some consoles begin a new line when it is full.
         Ok(columns) if found.is_ok() && columns > 0 => columns.max(NARROWEST),
         _ => USUAL,
+    }
+}
+
+/// The texts of an answer. With `--json` a script reads it, and gets every name whole. In a table, and
+/// in the answers of `tl mcp`, the middle of a long one is left out.
+pub(crate) fn texts(json: bool) -> Texts {
+    let texts = Texts::english();
+    if json {
+        texts.with_whole_names()
+    } else {
+        texts
     }
 }
 

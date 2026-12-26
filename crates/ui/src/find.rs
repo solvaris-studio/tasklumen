@@ -492,10 +492,15 @@ fn users(lockers: &Lockers, search: &Search, snapshot: Option<&Snapshot>) -> Vec
     users
 }
 
-/// A file as it stands under "Uses": its name, or where it is in the folder.
+/// A file as it stands under "Uses": its name, or where it is in the folder. It is never cut, because two
+/// files can differ in the middle only: what does not fit in the column is in the tooltip.
 fn file_name(file: &str, folder: Option<&str>, texts: &Texts) -> String {
+    let whole = |path: &str| match shown::line(path) {
+        nothing if nothing.is_empty() => texts.name(path).into_owned(),
+        line => line.into_owned(),
+    };
     let Some(folder) = folder else {
-        return texts.name(last_part(file)).into_owned();
+        return whole(last_part(file));
     };
     let folder = folder.trim_end_matches('\\');
     if file.trim_end_matches('\\').eq_ignore_ascii_case(folder) {
@@ -505,7 +510,7 @@ fn file_name(file: &str, folder: Option<&str>, texts: &Texts) -> String {
         .split_at_checked(folder.len())
         .filter(|(start, _)| start.eq_ignore_ascii_case(folder))
         .and_then(|(_, rest)| rest.strip_prefix('\\'));
-    texts.name(inside.unwrap_or(file)).into_owned()
+    whole(inside.unwrap_or(file))
 }
 
 fn uses(files: &[Arc<str>], folder: Option<&str>, texts: &Texts) -> Cell {
@@ -806,8 +811,8 @@ fn address(address: SocketAddr) -> Cell {
     }
 }
 
-/// So many connections of a port are shown. A server can have thousands, and the page is made anew
-/// for each frame.
+/// So many connections of a port are shown, and the first one of every program beyond them. A server
+/// can have thousands, and the page is made anew for each frame.
 const MOST_ROWS: usize = 500;
 
 fn port_page<'a>(
@@ -860,34 +865,41 @@ fn port_page<'a>(
     // Thousands of connections belong to a few programs: each of these is looked up once.
     let mut apps: Vec<Who<'_>> = Vec::new();
     let mut places: HashMap<_, usize> = HashMap::new();
-    let mut place_of = |row: &'a PortRow, apps: &mut Vec<Who<'a>>| {
-        let program = (row.owner, row.pid, row.services.as_slice());
-        *places.entry(program).or_insert_with(|| {
-            let service = service_of(row, snapshot);
-            apps.push(who(row.owner, row.pid, service, snapshot, texts));
-            apps.len() - 1
-        })
+    let mut places_of = |rows: &[&'a PortRow], apps: &mut Vec<Who<'a>>| -> Vec<usize> {
+        let place_of = |row: &'a PortRow| {
+            let program = (row.owner, row.pid, row.services.as_slice());
+            *places.entry(program).or_insert_with(|| {
+                let service = service_of(row, snapshot);
+                apps.push(who(row.owner, row.pid, service, snapshot, texts));
+                apps.len() - 1
+            })
+        };
+        rows.iter().copied().map(place_of).collect()
     };
-    for row in owners.iter().copied() {
-        place_of(row, &mut apps);
-    }
+    let of_owners = places_of(&owners, &mut apps);
     let heading = if owners.is_empty() {
         about("find-nobody-port")
     } else {
         title_of(&apps, "find-port", "find-port-many", Some(port), texts)
     };
+    let of_guests = places_of(&guests, &mut apps);
     let count = owners.len() + guests.len();
+    let mut has_a_row = vec![false; apps.len()];
     let rows: Vec<Row> = owners
         .iter()
         .chain(&guests)
-        .map(|row| (*row, Key::Port(row.proto, row.local, row.remote, row.pid)))
+        .zip(of_owners.into_iter().chain(of_guests))
         .enumerate()
-        // What is selected stays there, wherever it is.
-        .filter(|(at, (_, key))| *at < MOST_ROWS || selected == Some(*key))
-        .map(|(_, (row, key))| {
-            let place = place_of(row, &mut apps);
+        .filter_map(|(at, (row, place))| {
+            let key = Key::Port(row.proto, row.local, row.remote, row.pid);
+            // No program is left out because another one has many connections, and what is selected
+            // stays there, wherever it is.
+            let is_first = !std::mem::replace(&mut has_a_row[place], true);
+            if at >= MOST_ROWS && !is_first && selected != Some(key) {
+                return None;
+            }
             let who = apps[place].clone();
-            Row {
+            Some(Row {
                 key,
                 proc: row.owner.filter(|_| who.group.is_some()),
                 name: who.name,
@@ -907,7 +919,7 @@ fn port_page<'a>(
                     Cell::value(row.pid.to_string()),
                 ],
                 selected: selected == Some(key),
-            }
+            })
         })
         .collect();
     let more = count - rows.len();

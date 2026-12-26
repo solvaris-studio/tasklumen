@@ -4,6 +4,7 @@
 use tasklumen_core::model::{
     Eco, ProcClass, ProcId, ProcRow, ProcSnapshot, ProcState, Sig, Snapshot, Ticks, Why,
 };
+use tasklumen_core::shown;
 use tasklumen_i18n::{Texts, Value};
 
 use crate::now::MISSING;
@@ -241,7 +242,11 @@ fn matches(row: &ProcRow, filter: &str, texts: &Texts) -> bool {
         .slow
         .as_ref()
         .and_then(|slow| slow.description.value().map(|words| words.to_lowercase()));
-    texts.name(&row.name).to_lowercase().contains(&filter)
+    let holds = |words: &str| words.to_lowercase().contains(&filter);
+    let name = texts.name(&row.name);
+    holds(&name)
+        // The middle of a long name is not shown, and what stands there is found too.
+        || (*name != *row.name && (holds(&row.name) || holds(&shown::line(&row.name))))
         || description.is_some_and(|words| words.contains(&filter))
         || row.id.pid.to_string().starts_with(&filter)
 }

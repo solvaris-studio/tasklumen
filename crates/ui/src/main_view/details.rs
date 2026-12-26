@@ -298,6 +298,7 @@ impl MainView {
                     Some(format!("{}\t{}", this.texts.name(&row.name), id.pid))
                 });
                 if let Some(row) = row {
+                    let row = tasklumen_i18n::unmarked(&row);
                     cx.write_to_clipboard(ClipboardItem::new_string(row));
                 }
             }))

@@ -208,6 +208,8 @@ fn is_accent(letter: char) -> bool {
         | '\u{1AB0}'..='\u{1AFF}'
         | '\u{1DC0}'..='\u{1DFF}'
         | '\u{20D0}'..='\u{20FF}'
+        // The voicing marks of Japanese, as a Mac writes them in the name of a file.
+        | '\u{3099}'..='\u{309A}'
         | '\u{FE20}'..='\u{FE2F}')
 }
 
@@ -215,6 +217,8 @@ fn is_accent(letter: char) -> bool {
 /// scripts of India are built alike.
 fn is_vowel_sign(letter: char) -> bool {
     match letter {
+        // Punjabi has some of its own.
+        '\u{A70}' | '\u{A71}' | '\u{A75}' => true,
         '\u{900}'..='\u{D7F}' => matches!(
             u32::from(letter) % 0x80,
             0x00..=0x03 | 0x3A..=0x3C | 0x3E..=0x4F | 0x51..=0x57 | 0x62..=0x63
@@ -230,14 +234,15 @@ fn is_vowel_sign(letter: char) -> bool {
             | '\u{D81}'..='\u{D83}'
             | '\u{DCA}'..='\u{DDF}'
             | '\u{E31}'
-            | '\u{E34}'..='\u{E3A}'
+            | '\u{E33}'..='\u{E3A}'
             | '\u{E47}'..='\u{E4E}'
             | '\u{EB1}'
-            | '\u{EB4}'..='\u{EBC}'
+            | '\u{EB3}'..='\u{EBC}'
             | '\u{EC8}'..='\u{ECE}'
             | '\u{102B}'..='\u{103E}'
             | '\u{1161}'..='\u{11FF}'
-            | '\u{17B6}'..='\u{17D3}'),
+            | '\u{17B6}'..='\u{17D3}'
+            | '\u{FF9E}'..='\u{FF9F}'),
     }
 }
 

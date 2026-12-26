@@ -6,8 +6,10 @@ use std::ops::Range;
 use std::sync::Arc;
 use tasklumen_core::model::{
     AppGroup, Column, Eco, GroupId, ProcClass, ProcId, ProcRow, RowRef, Section, Sig, Snapshot, Sum,
+    Title,
 };
 use tasklumen_core::rules::{Arg, ArgName};
+use tasklumen_core::shown;
 use tasklumen_i18n::{Texts, Units, Value};
 
 use crate::now::MISSING;
@@ -487,7 +489,7 @@ fn hits(rows: &[Row], apps: &tasklumen_core::model::AppTable) -> usize {
 }
 
 /// Whether the filter keeps an app: by its name, its publisher, the name of one of its processes
-/// or a PID. `Some(None)`: kept, but its own name does not hold the letters.
+/// or a PID. `Some(None)`: kept, but its own name does not show the letters.
 fn filter(
     query: &str,
     group: &AppGroup,
@@ -497,8 +499,8 @@ fn filter(
     if query.is_empty() {
         return Some(None);
     }
-    if let Some(found) = find(&texts.title(&group.title), query) {
-        return Some(Some(found));
+    if let Some(found) = find_in_title(&group.title, query, texts) {
+        return Some(found);
     }
     let digits = query.chars().all(|letter| letter.is_ascii_digit());
     let other = group
@@ -509,7 +511,7 @@ fn filter(
             (digits && id.pid.to_string().starts_with(query))
                 || procs
                     .get(*id)
-                    .is_some_and(|row| find(&texts.name(&row.name), query).is_some())
+                    .is_some_and(|row| find_in_name(&row.name, query, texts).is_some())
         });
     other.then_some(None)
 }
@@ -533,6 +535,31 @@ pub(crate) fn find(text: &str, query: &str) -> Option<Range<usize>> {
         }
         need.is_empty().then_some(start..end)
     })
+}
+
+/// Where `query` is in a name that somebody else chose, as it is shown. `Some(None)`: only in the whole
+/// name. The middle of a long one is not shown, and what stands there is found too.
+pub(crate) fn find_in_name(raw: &str, query: &str, texts: &Texts) -> Option<Option<Range<usize>>> {
+    let name = texts.name(raw);
+    if let Some(found) = find(&name, query) {
+        return Some(Some(found));
+    }
+    // Nearly every name is shown as it is, and then there is nothing more to look into.
+    let in_all_of_it = *name != *raw
+        && (find(raw, query).is_some() || find(&shown::line(raw), query).is_some());
+    in_all_of_it.then_some(None)
+}
+
+/// The same for the title of an app.
+pub(crate) fn find_in_title(
+    title: &Title,
+    query: &str,
+    texts: &Texts,
+) -> Option<Option<Range<usize>>> {
+    match title {
+        Title::Name(raw) | Title::ServiceHost(raw) => find_in_name(raw, query, texts),
+        Title::SharedHost(_) | Title::VirtualMachines => find(&texts.title(title), query).map(Some),
+    }
 }
 
 /// "Not responding", "Paused" or "Efficiency mode", if all of the app is in that state.

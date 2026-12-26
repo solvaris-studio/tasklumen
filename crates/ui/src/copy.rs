@@ -1,7 +1,7 @@
 //! "Save a copy" (`system-surfaces.md` 2.3, `rules.md` 8): what the history keeps, as one file that
 //! goes only where the user saves it. A name that ends in `.json` gets everything, for a program.
 //! Any other name gets a table (CSV): one row for each minute of the last 7 days and for each 5
-//! minutes before, with what was measured and what Tasklumen found then.
+//! minutes before, with what was measured and what Tasklumen found then. In both, names are whole.
 //!
 //! Everything here only reads and writes text. The file is written by the app.
 
@@ -159,6 +159,7 @@ fn field(raw: &str) -> String {
 
 /// The table: a row for each bucket, the oldest first.
 pub(crate) fn table(kept: &Kept, utc_offset_s: i64, texts: &Texts) -> String {
+    let texts = texts.with_whole_names();
     let findings = kept.findings();
     let mut out = String::from("time,seconds since 1970 (UTC),length (s),measured (s)");
     for metric in Metric::ALL {
@@ -206,6 +207,7 @@ fn readings(bucket: &Bucket) -> Json {
 
 /// Everything, for a program. The times are seconds since 1970, UTC.
 pub(crate) fn program(kept: &Kept, now: i64, utc_offset_s: i64, texts: &Texts) -> String {
+    let texts = texts.with_whole_names();
     let units: serde_json::Map<String, Json> = Metric::ALL
         .iter()
         .map(|metric| (metric.name().to_owned(), metric.unit().into()))
@@ -258,7 +260,7 @@ pub(crate) fn program(kept: &Kept, now: i64, utc_offset_s: i64, texts: &Texts) -
                 publisher: app
                     .publisher
                     .as_deref()
-                    .map(shown::name)
+                    .map(shown::line)
                     .filter(|name| !name.is_empty())
                     .map(|name| name.into_owned().into()),
                 ..app.clone()

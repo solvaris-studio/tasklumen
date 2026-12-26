@@ -250,12 +250,11 @@ fn apps(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
     let mut found: Vec<(bool, u8, String, u32)> = groups
         .iter()
         .filter_map(|group| {
-            let name = texts.title(&group.title);
-            let at = processes::find(&name, query)?;
+            let at = processes::find_in_title(&group.title, query, texts)?;
             Some((
-                at.start != 0,
+                at.is_none_or(|at| at.start != 0),
                 rank(group.section),
-                name.to_lowercase(),
+                texts.title(&group.title).to_lowercase(),
                 group.id.0,
             ))
         })
@@ -433,10 +432,10 @@ fn services(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entr
     };
     rows.iter()
         .filter_map(|row| {
-            let name = texts.name(&row.display_name);
-            let typed = processes::find(&name, query);
+            let typed = processes::find_in_name(&row.display_name, query, texts);
             let found = typed.is_some() || processes::find(&row.name, query).is_some();
-            found.then(|| (row, name.into_owned(), typed))
+            let words = || texts.name(&row.display_name).into_owned();
+            found.then(|| (row, words(), typed.flatten()))
         })
         .take(SERVICES)
         .map(|(row, words, typed)| Entry {

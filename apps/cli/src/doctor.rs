@@ -9,6 +9,7 @@ mod text;
 use crate::{measure, output};
 use anyhow::Context;
 use std::{
+    borrow::Cow,
     io,
     process::ExitCode,
     sync::Arc,
@@ -162,7 +163,15 @@ impl Report {
 
 /// The name of a device, which its maker chose. `None`: there is nothing to see in it.
 fn device(name: Option<&str>) -> Option<String> {
-    let name = shown::name(name?);
+    seen(shown::name(name?))
+}
+
+/// The same for a script, which gets all of it.
+fn whole_device(name: Option<&str>) -> Option<String> {
+    seen(shown::line(name?))
+}
+
+fn seen(name: Cow<'_, str>) -> Option<String> {
     (!name.is_empty()).then(|| name.into_owned())
 }
 
