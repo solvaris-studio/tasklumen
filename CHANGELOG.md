@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - {{DATE}}
+## [1.0.0] - 2026-12-27
 
 This version is no longer a beta. If you have one, start the new setup: it puts this version in its place, also
 while Tasklumen is open or in the tray, and your settings and the history stay. For a portable copy, download the
@@ -13,14 +13,14 @@ GitHub once a day, if you say yes to it: setup asks at a first install, and ever
 Settings, under Updates. The programs have no code signature yet. The
 [roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) says what comes next.
 
-Measured on one PC with Windows 11 x64, with a release build of this version, as a portable copy. Real data is on
-the screen 0.22 s after the start (median of 10 warm starts, 0.21 to 0.23 s), and a page changes in 4.8 ms (median
-of 54 changes, at most 38 ms). The open window, keeping its history, uses 0.07% of the processor (5 minutes, with
-the PC at 22% load), and the icon in the tray alone about 0.01% to 0.05%: 0.01% over 2 minutes at 10% load, and at
-most 0.05% in turns of 30 seconds beside beta 8, the most while the PC was at 73% load. Memory over 2 hours:
-{{MEMORY}}. For this version the release gate is 2 hours, not the 8 that the betas named: a run of a beta that was to
-last 8 hours ended after a little over 4, and its memory was flat until then (100.4 MB after the first minute,
-101.8 MB in the last).
+Measured on one PC with Windows 11 x64 that was in normal use, with a release build of this version, as a portable
+copy. Real data is on the screen 0.24 s after the start (median of 10 warm starts, 0.22 to 0.30 s), and a page
+changes in 8 ms (median of 54 changes, at most 56 ms). The open window, keeping its history, uses 0.10% of the
+processor (5 minutes, with the PC at 47% load), and the icon in the tray alone 0.03% (2 minutes, at 48% load). An
+earlier build of this version, measured while the PC had less to do, needed 0.22 s, 4.8 ms, 0.07% at 22% load and
+0.01% at 10% load. Memory was 105 MB after the first minute and 111 MB after 106 minutes, 112 MB at most. It rises
+while the first hour of history fills: from minute 71 to the end it went from 110.2 to 110.5 MB (means of 10 and 6
+minutes). The window was minimized from minute 14 to 62. What happens over days is not measured.
 
 ### Added
 

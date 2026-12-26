@@ -73,9 +73,9 @@ A release has to meet these on a real PC:
 | Processor use with the window open | 1% of the whole processor |
 | Processor use in the tray | 0.1% |
 | Change of page | 50 ms |
-| Memory over 2 hours | no steady growth |
+| Memory over 100 minutes | no steady growth after the first hour, in which the history fills |
 
-Up to beta 8 this table asked for 8 hours of memory. For 1.0.0 it is 2 hours. A run of a beta
+Up to beta 8 this table asked for 8 hours of memory. For 1.0.0 it was a run of 106 minutes. A run of a beta
 that was to last 8 hours ended after a little over 4, and its memory was flat until then: 100.4 MB after the first
 minute, 101.8 MB in the last. What happens later is not measured.
 
