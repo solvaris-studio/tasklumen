@@ -499,7 +499,7 @@ pub(crate) fn page(
         let app = verdict.app.as_ref().map(|(key, name)| {
             let groups = snapshot.apps.get();
             let runs = groups.and_then(|groups| groups.iter().find(|group| group.key == *key));
-            let args = [("app", Value::Text(name.to_string()))];
+            let args = [("app", Value::Text(texts.name(name).into_owned()))];
             if let Some(group) = runs {
                 AppNow::Runs(text(texts, "look-show-app", &args), group.id)
             } else {

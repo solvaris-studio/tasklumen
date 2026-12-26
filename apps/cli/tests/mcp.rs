@@ -140,6 +140,14 @@ fn an_assistant_learns_what_the_user_allows() {
     let result = assistant.call("look_back", json!({ "last": "1h" }));
     let findings = &result["structuredContent"]["findings"];
     assert_eq!(findings[0]["app"], "Lanternfish Video", "{result}");
+    // An assistant gets as much of a long name as a table shows.
+    let name = &result["structuredContent"]["most_memory"][0]["name"];
+    let name = name.as_str().unwrap();
+    assert!(
+        name.starts_with("Northwind xxx") && name.contains('…'),
+        "{name}"
+    );
+    assert_eq!(name.chars().count(), 64);
     let result = assistant.call("look_back", json!({ "last": "1h", "metric": "cpu" }));
     let points = result["structuredContent"]["points"].as_array().unwrap();
     assert!((11..=13).contains(&points.len()), "{result}");

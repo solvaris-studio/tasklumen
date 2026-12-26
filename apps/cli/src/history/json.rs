@@ -22,7 +22,7 @@ pub(super) fn past(past: &Past, texts: &Texts) -> serde_json::Result<String> {
                 "end": past.seen.end_of(verdict),
                 "rule": verdict.rule,
                 "variant": verdict.variant,
-                "app": verdict.app.as_ref().map(|(_, name)| clean(name)),
+                "app": verdict.app.as_ref().map(|(_, name)| texts.name(name)),
                 "score": verdict.score,
                 "user": verdict.user,
                 "title": clean(&texts.short_title(verdict)),
@@ -51,16 +51,16 @@ pub(super) fn past(past: &Past, texts: &Texts) -> serde_json::Result<String> {
         "recorded_until": past.seen.until,
         "findings": findings,
         "gaps": gaps,
-        "most_processor": apps(&past.processor),
-        "most_memory": apps(&past.memory),
+        "most_processor": apps(&past.processor, texts),
+        "most_memory": apps(&past.memory, texts),
     }))
 }
 
 /// Shares are from 0 to 1, and memory is in bytes: the mean over the time that was measured.
-fn apps(apps: &[AppUse]) -> Vec<Json> {
+fn apps(apps: &[AppUse], texts: &Texts) -> Vec<Json> {
     let apps = apps
         .iter()
-        .map(|app| json!({ "name": clean(&app.name), "kind": app.kind, "mean": app.mean }));
+        .map(|app| json!({ "name": texts.name(&app.name), "kind": app.kind, "mean": app.mean }));
     apps.collect()
 }
 

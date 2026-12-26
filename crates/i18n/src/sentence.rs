@@ -1,6 +1,6 @@
 //! A sentence with the marks that the layout needs (`texts/en-verdicts.ftl`, at the top).
 
-/// Stands for `<` in a name, so that a name cannot open a mark.
+/// Stands for `<` in a value, so that a name cannot open a mark.
 const LESS: char = '\u{E000}';
 /// Around the name of an app.
 const APP_BEGIN: char = '\u{E001}';
@@ -14,12 +14,15 @@ const LTR_MARK: char = '\u{200E}';
 /// break, as wide as any other.
 const JOIN: char = '\u{A0}';
 
+/// A value, ready to stand in a sentence: no mark begins or ends in it.
+pub(crate) fn value(text: &str) -> String {
+    text.replace([LESS, APP_BEGIN, APP_END, VALUE_BEGIN, VALUE_END], "")
+        .replace('<', &LESS.to_string())
+}
+
 /// The name of an app, ready to stand in a sentence.
 pub(crate) fn app(name: &str) -> String {
-    let name = name
-        .replace(['\u{E000}', APP_BEGIN, APP_END, VALUE_BEGIN, VALUE_END], "")
-        .replace('<', &LESS.to_string());
-    format!("{APP_BEGIN}{name}{APP_END}")
+    format!("{APP_BEGIN}{}{APP_END}", value(name))
 }
 
 /// A sentence in paragraphs. The line breaks at the start of every paragraph but the first, so

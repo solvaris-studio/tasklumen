@@ -462,7 +462,7 @@ impl MainView {
             h_flex()
                 .id(("settings-left-out", at))
                 .role(Role::Group)
-                .aria_label(app.name.clone())
+                .aria_label(self.texts.name(&app.name).into_owned())
                 .w_full()
                 .h(px(40.))
                 .ps(px(16.))
@@ -474,7 +474,7 @@ impl MainView {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(app.name.clone()),
+                        .child(self.texts.name(&app.name).into_owned()),
                 )
                 .child(record)
         });
@@ -981,7 +981,7 @@ impl MainView {
                 .id(("settings-choice", at))
                 .debug_selector(move || format!("settings-choice-{at}"))
                 .role(Role::ListBoxOption)
-                .aria_label(app.name.clone())
+                .aria_label(self.texts.name(&app.name).into_owned())
                 .aria_selected(at == picked)
                 .aria_position_in_set(at);
             let line = if at == picked {
@@ -1004,7 +1004,7 @@ impl MainView {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(app.name.clone()),
+                        .child(self.texts.name(&app.name).into_owned()),
                 )
                 .children((at == picked).then(|| frame(&self.stops.picking, palette)))
                 .in_reach_of(&self.stops.scroll)

@@ -150,10 +150,10 @@ fn a_reader_hears_how_often_it_was_above_the_line_and_the_day_of_each_gap() {
         };
         minute(time.start + column * 2 * HOUR, cpu, 7200)
     });
-    // It began before the picture does, so it is no finding of it.
+    // It began before the picture does, so it is no finding of it, but its first columns are above.
     let old = verdict(
         time.start - HOUR,
-        20 * 60,
+        4 * 60,
         VariantId::DiskBusyNamed,
         RuleId::R03,
         "Harbor Sync",
@@ -167,7 +167,7 @@ fn a_reader_hears_how_often_it_was_above_the_line_and_the_day_of_each_gap() {
     };
     let shown = page(&asked(2, time, answer), true, 30, 0, &snapshot, &texts);
     assert!(shown.findings.is_empty());
-    assert_eq!(shown.times_above(), 2);
+    assert_eq!(shown.times_above(), 3);
     let heard: Vec<_> = shown.holes.iter().map(|hole| hole.heard.clone()).collect();
     let why = "Nothing was measured here".to_owned();
     let expected = [

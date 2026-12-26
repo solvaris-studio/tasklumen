@@ -1,5 +1,6 @@
-//! The tools of the server: what an assistant can ask. Each is a command of `tl`, with the same
-//! answer as its `--json`.
+//! The tools of the server: what an assistant can ask. Each is a command of `tl`, and its answer has
+//! the fields of `--json`. Only long names are cut, as in the tables for people: a name is chosen by
+//! whoever made the program, and an assistant reads every word of it.
 
 use super::{allowed::Allowed, protocol::Answer};
 use crate::{

@@ -194,6 +194,7 @@ menu-details = Показать подробности
 menu-file = Открыть расположение файла
 menu-copy = Копировать имя и PID
 end-title = Завершить { $app }?
+end-title-one = Завершить { $app } (PID { $pid })?
 end-title-many = Снять задачи ({ $count })?
 end-text = Оно не сможет предложить вам сохранить работу. Несохранённая работа пропадёт.
 end-text-many = Они не смогут предложить вам сохранить работу. Несохранённая работа пропадёт.
@@ -947,6 +948,7 @@ a11y-sorted-up = Сортировка по столбцу «{ $column }», по 
 
 ## The names of groups that are parts of Windows
 title-shared-host = Узел службы (служб: { $count })
+title-nothing-to-see = (имя без видимых символов)
 title-virtual-machines = Виртуальные машины
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -1059,6 +1061,12 @@ find-folder-itself = Сама папка
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } и ещё { $count }
 find-more = и ещё { $count }
+find-rows-more = { $count ->
+    [one] Не показано ещё { $count } подключение.
+    [few] Не показано ещё { $count } подключения.
+    [many] Не показано ещё { $count } подключений.
+   *[other] Не показано ещё { $count } подключения.
+}
 find-so-far = Пока { $count }
 find-entries = { $count ->
     [one] { $count } запись

@@ -191,9 +191,15 @@ fn a_press_on_what_a_question_covers_does_not_answer_it(cx: &mut TestAppContext)
         some_frames(cx);
         assert!(!asks(cx), "{yes}");
 
-        // The question opens between the press and the frame that would bring it.
-        cx.update(|window, _| under.press(window));
-        ask(cx);
+        // The question opens between the press and the frame that would bring it. The one about a
+        // crash cannot: it comes with news from the disk, and so after a frame.
+        if yes == "crash-send" {
+            continue;
+        }
+        cx.update(|window, cx| {
+            under.press(window);
+            view.update(cx, |view, cx| open(view, window, cx));
+        });
         some_frames(cx);
         assert!(asks(cx), "{yes} was pressed as it opened");
         press("escape", cx);
@@ -202,7 +208,7 @@ fn a_press_on_what_a_question_covers_does_not_answer_it(cx: &mut TestAppContext)
         assert_eq!(over.read_with(cx, |over, _| over.presses), 0, "{yes}");
     }
     assert!(history.state().keep && history.state().erasing == Default::default());
-    assert_eq!(fake.calls(), ["answer false", "answer false"]);
+    assert_eq!(fake.calls(), ["answer false"]);
 }
 
 #[gpui_kit::test]
@@ -309,7 +315,7 @@ fn the_same_note_is_told_each_time_and_not_on_another_page(cx: &mut TestAppConte
     });
     let target = target.expect("the app");
     let mut heard = Vec::new();
-    for _ in 0..2 {
+    for _ in 0..3 {
         view.update(cx, |view, cx| {
             view.ask_to_close(&target);
             cx.notify();
@@ -317,9 +323,10 @@ fn the_same_note_is_told_each_time_and_not_on_another_page(cx: &mut TestAppConte
         draw(cx);
         heard.push(told(&nodes(cx)).expect("what came of it"));
     }
-    assert_eq!(heard[0].trim_end(), heard[1].trim_end());
+    // The first time it is asked. After that it has no window any more, and that twice.
+    assert_eq!(heard[1].trim_end(), heard[2].trim_end());
     assert_ne!(
-        heard[0], heard[1],
+        heard[1], heard[2],
         "other words, or the reader says nothing"
     );
     go_to(&view, Page::Settings, cx);

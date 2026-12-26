@@ -303,7 +303,7 @@ impl Row {
                 value: Amount::new(value, texts),
             },
             Evidence::Process { id, name } => Self::Process {
-                name: clean(name),
+                name: texts.name(name).into_owned(),
                 pid: id.pid,
             },
         }
