@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use tasklumen_ipc::names::{arg, exit};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IDNO, IDYES,
-    MESSAGEBOX_RESULT, PostMessageW, SendMessageW, WM_COMMAND, WM_GETTEXT, WS_EX_RTLREADING,
+    FindWindowExW, GetWindowThreadProcessId, IDNO, IDYES, MESSAGEBOX_RESULT, PostMessageW,
+    SendMessageW, WM_COMMAND, WM_GETTEXT,
 };
 use windows::core::{PCWSTR, w};
 
@@ -100,10 +100,7 @@ fn text_of(window: HWND) -> String {
     loop {
         // SAFETY: both names may be null. The function only returns a window.
         let part = unsafe { FindWindowExW(Some(window), last, PCWSTR::null(), PCWSTR::null()) };
-        let Ok(part) = part else {
-            // Windows begins each line of a text from the right with this mark.
-            return text.replace('\u{200f}', "");
-        };
+        let Ok(part) = part else { return text };
         let mut buffer = [0u16; 2000];
         let (size, place) = (WPARAM(buffer.len()), LPARAM(buffer.as_mut_ptr() as isize));
         // SAFETY: Windows writes no more letters than the buffer has, before the call returns.
@@ -136,11 +133,10 @@ fn it_asks_in_the_language_of_windows() {
         let text = within("it says nothing", || {
             Some(text_of(window)).filter(|text| text.contains("Tasklumen"))
         });
+        // Windows begins each line of a question that is read from the right with this mark.
+        assert_eq!(text.contains('\u{200f}'), language == "he-IL", "{text:?}");
+        let text = text.replace('\u{200f}', "");
         assert!(text.contains(words) && text.contains(&folder), "{text}");
-        // SAFETY: the call only reads a number of the window.
-        let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) };
-        let is_from_right = style as u32 & WS_EX_RTLREADING.0 != 0;
-        assert_eq!(is_from_right, language == "he-IL");
         assert_eq!(code_of(app, Some(IDNO)), Some(exit::DATA_STAYS));
     }
     assert!(files.join("history.db").exists());

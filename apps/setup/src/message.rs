@@ -9,6 +9,7 @@ use crate::system::{Doing, Question};
 use crate::texts::Texts;
 use crate::uninstall::Removed;
 use std::path::Path;
+use tasklumen_core::shown;
 use tasklumen_ipc::names::{PRODUCT, file};
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::error::WinError;
@@ -343,14 +344,7 @@ fn tool(value: &Value) -> String {
 /// On one line, not longer than the window, and without what nobody can see. Some of that turns the
 /// letters after it around, so that a name looks like another one.
 fn clean(text: &str) -> String {
-    let is_visible = |letter: &char| {
-        let is_mark = matches!(
-            letter,
-            '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
-        );
-        !letter.is_control() && !is_mark
-    };
-    text.chars().filter(is_visible).take(MOST_LETTERS).collect()
+    shown::line(text).chars().take(MOST_LETTERS).collect()
 }
 
 #[cfg(test)]

@@ -7257,6 +7257,7 @@ dependencies = [
  "proptest",
  "semver",
  "tasklumen-build",
+ "tasklumen-core",
  "tasklumen-ipc",
  "tasklumen-release",
  "tasklumen-update",
