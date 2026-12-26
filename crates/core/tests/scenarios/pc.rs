@@ -32,6 +32,8 @@ pub(super) struct Pc {
     pub mode: PowerMode,
     pub power: PowerSource,
     pub apps: Vec<App>,
+    /// How many have closed. Their numbers are not used again.
+    closed: u32,
     /// The service, and the app in whose process it runs.
     pub services: Vec<(&'static str, &'static str)>,
     pub hung: Vec<Hung>,
@@ -124,6 +126,8 @@ pub(super) struct Disk {
     pub latency: f64,
     /// Bytes per second. `None`: what the apps move together, if this is the disk with Windows.
     pub bytes: Option<f64>,
+    /// The part of these bytes that is read. The rest is written.
+    pub read_part: f64,
     pub reads: f64,
     pub writes: f64,
     pub free: u64,
@@ -164,6 +168,7 @@ pub(super) struct Hung {
 #[derive(Clone, Debug)]
 pub(super) struct App {
     pub name: &'static str,
+    group: GroupId,
     pub title: Title,
     pub kind: AppKind,
     pub key: AppKey,
@@ -191,6 +196,8 @@ pub(super) struct Proc {
     /// Bytes per second: what it asks for, what reaches the disks, and the network.
     pub io: f64,
     pub disk: f64,
+    /// The part that it reads of what reaches the disks.
+    pub read_part: f64,
     pub net: f64,
     pub gpu: f64,
     /// Memory that only it uses, and what it was promised.
@@ -267,6 +274,7 @@ impl Pc {
                 battery: Some(tasklumen_core::model::Sig::Value(ratio(0.8))),
             },
             apps: Vec::new(),
+            closed: 0,
             services: vec![
                 ("DcomLaunch", "DCOM"),
                 ("wuauserv", "Windows Update"),
@@ -382,8 +390,10 @@ impl Pc {
         let place = self.apps.iter().position(|app| app.name == name);
         let place = place.unwrap_or_else(|| {
             let first = self.new_proc();
+            let group = GroupId(self.apps.len() as u32 + self.closed + 1);
             self.apps.push(App {
                 name,
+                group,
                 title,
                 kind,
                 key,
@@ -427,6 +437,7 @@ impl Pc {
             thread: 0.,
             io: 0.,
             disk: 0.,
+            read_part: 0.75,
             net: 0.,
             gpu: 0.,
             private: 40 * MB,
@@ -450,8 +461,15 @@ impl Pc {
     }
 
     pub(super) fn group(&self, name: &str) -> GroupId {
+        let app = self.apps.iter().find(|app| app.name == name);
+        app.map_or(GroupId(u32::MAX), |app| app.group)
+    }
+
+    /// All its processes end.
+    pub(super) fn closes(&mut self, name: &str) {
         let place = self.apps.iter().position(|app| app.name == name);
-        GroupId(place.map_or(u32::MAX, |place| place as u32 + 1))
+        self.apps.remove(place.unwrap());
+        self.closed += 1;
     }
 
     /// Its window does not answer. Somebody sees it in the next reading of the windows.
@@ -522,6 +540,7 @@ impl Disk {
             active: 0.02,
             latency: 0.4,
             bytes: None,
+            read_part: 0.75,
             reads: 20.,
             writes: 20.,
             free: 200 * GB,

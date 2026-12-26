@@ -161,8 +161,12 @@ impl Said {
             return;
         };
         block.note = Some(text);
+        // Once the finding has ended, the link is the button already.
+        let asks =
+            |button: &Button| matches!(button.action, ActionId::AskToClose | ActionId::AskToReopen);
         if let Self::Asked { app, ids, .. } = self
-            && !is_open(snapshot, *app, ids)
+            && !is_open(snapshot, Some(*app), ids)
+            && block.button.as_ref().is_some_and(asks)
         {
             block.button = block.second.take().map(|link| Button {
                 outlined: true,
@@ -180,7 +184,7 @@ impl Said {
                 name,
                 ids,
             } if app == Some(*asked) => {
-                let id = if is_open(snapshot, *asked, ids) {
+                let id = if is_open(snapshot, app, ids) {
                     "now-asked"
                 } else {
                     "now-closed"
@@ -229,9 +233,9 @@ pub(crate) fn ask_to_close(
 
 /// Whether one of these processes still runs, or the app has started itself again with others.
 /// Without a reading nobody can say that they ended.
-fn is_open(snapshot: Option<&Snapshot>, app: GroupId, ids: &[ProcId]) -> bool {
+pub(crate) fn is_open(snapshot: Option<&Snapshot>, app: Option<GroupId>, ids: &[ProcId]) -> bool {
     let apps = snapshot.and_then(|now| now.apps.data.value());
-    let app = apps.and_then(|apps| apps.group(app));
+    let app = apps.and_then(|apps| apps.group(app?));
     if app.is_some_and(|app| app.members.iter().any(|id| !ids.contains(id))) {
         return true;
     }
@@ -370,9 +374,7 @@ pub(crate) fn block(snapshot: Option<&Snapshot>, texts: &Texts) -> Block {
         VerdictState::NotSure(_) => block.sure = texts.sure(verdict.basis, None),
         VerdictState::Calm => {}
     }
-    if let Some(proof) = &verdict.proof {
-        block.reason = Some(texts.marked(proof.reason.name(), &proof.args));
-    }
+    block.reason = texts.reason(&verdict);
     let outlined = matches!(verdict.state, VerdictState::Calm) || verdict.early || verdict.ended;
     let button = |action| Button::new(action, outlined, &headline_args, texts);
     let second = verdict.proof.as_ref().and_then(|proof| proof.second);
@@ -560,15 +562,7 @@ pub(crate) fn chart(snapshot: Option<&Snapshot>, texts: &Texts, named: usize) ->
             let limit = limit.as_ref().and_then(|limit| {
                 let at = size(limit)? / full;
                 let value = Value::Text(texts.arg(limit));
-                let signal = format!("{signal:?}").to_lowercase();
-                let id = match limit {
-                    Arg::Latency(_) => "line-slow",
-                    Arg::Bits(_) | Arg::Speed(_) => "line-full",
-                    _ if signal.contains("interrupt") => "line-interrupts",
-                    _ if signal.contains("perf") || signal.contains("speed") => "line-normal-speed",
-                    _ => "line-busy",
-                };
-                let words = texts.text(id, &[("limit", value)]).unwrap_or_default();
+                let words = texts.text(line_words(*signal)?, &[("limit", value)])?;
                 Some((at.clamp(0., 1.), words))
             });
             return Some(Chart::Series {
@@ -691,6 +685,32 @@ fn sum(a: &Arg, b: &Arg) -> Option<Arg> {
     })
 }
 
+/// The words at the line of a reading over time. `None`: no rule shows this one with a line.
+///
+/// All signals are here, so that a new one gets its words or is known to need none.
+fn line_words(signal: SignalId) -> Option<&'static str> {
+    use SignalId::*;
+    Some(match signal {
+        CpuInterrupts => "line-interrupts",
+        CpuLimit | ThermalLimit => "line-normal-speed",
+        DiskActive | GpuLoad => "line-busy",
+        DiskLatency => "line-slow",
+        NicRx | NicTx => "line-full",
+        TcpResent => "line-loss",
+        CpuTotal | CpuPerLp | CpuIdlePrio | CpuSpeed | MemTotal | MemAvailable | MemCommit
+        | MemCommitLimit | MemPageReads | MemPages | MemComposition | DiskRead | DiskWrite
+        | DiskReadOps | DiskWriteOps | DiskQueue | DiskMedia | DiskFixed | DiskRoles | DiskTemp
+        | VolMap | VolFree | VolTotal | NicLink | NicDefault | TcpSent | NetOnline | NetMetered
+        | GpuDedicated | GpuDedicatedTotal | GpuTemp | GpuFan | GpuPower | ThermalReason
+        | PowerMode | PowerSource | SessionSignin | SessionLastStart | UpdateRestartPending
+        | ProcList | ProcCpu | ProcMaxThreadCpu | ProcWsPrivate | ProcCommit | ProcHandles
+        | ProcThreads | ProcIo | ProcDisk | ProcNet | ProcGpu | ProcStarted | WinHung
+        | WinFocus | SvcPids | EvUpdate | EvDefender | EvLowCommit | EvFwLimit | EvThermal => {
+            return None;
+        }
+    })
+}
+
 /// One cell of the foot strip (`system.md` 8.4).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Reading {
@@ -753,7 +773,11 @@ pub(crate) fn readings(snapshot: Option<&Snapshot>, texts: &Texts) -> [Reading; 
     });
     let gpu = snapshot
         .and_then(|snapshot| snapshot.gpus.data.value())
-        .and_then(|gpus| busiest(gpus.iter().map(|gpu| gpu.load.value().copied())));
+        .and_then(|gpus| {
+            // A processor for AI is in the same list.
+            let cards = gpus.iter().filter(|gpu| gpu.kind == GpuKind::Gpu);
+            busiest(cards.map(|gpu| gpu.load.value().copied()))
+        });
     let network = snapshot
         .and_then(|snapshot| snapshot.nics.data.value())
         .and_then(|nics| {

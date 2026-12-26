@@ -58,6 +58,9 @@ pub(super) struct Amounts {
     pub(super) io: Option<f64>,
     /// Bytes per second that really go to the disks and come from them.
     pub(super) disk: Option<f64>,
+    /// The parts of it.
+    pub(super) disk_read: Option<f64>,
+    pub(super) disk_written: Option<f64>,
     /// Bytes per second.
     pub(super) net: Option<f64>,
     /// Of a graphics card.
@@ -76,6 +79,8 @@ impl Amounts {
         thread: Some(0.),
         io: Some(0.),
         disk: Some(0.),
+        disk_read: Some(0.),
+        disk_written: Some(0.),
         net: Some(0.),
         gpu: Some(0.),
         memory: Some(0.),
@@ -100,6 +105,8 @@ impl Amounts {
             thread: of(|it| it.thread),
             io: of(|it| it.io),
             disk: of(|it| it.disk),
+            disk_read: of(|it| it.disk_read),
+            disk_written: of(|it| it.disk_written),
             net: of(|it| it.net),
             gpu: of(|it| it.gpu),
             memory: self.memory,
@@ -115,6 +122,8 @@ impl Amounts {
             thread: row.max_thread_cpu.value().map(share),
             io: windows_parts::io(row),
             disk: row.disk.value().map(|rate| f64::from(rate.total())),
+            disk_read: row.disk.value().map(|rate| f64::from(rate.read)),
+            disk_written: row.disk.value().map(|rate| f64::from(rate.write)),
             net: row.net.value().map(|rate| f64::from(rate.total())),
             gpu: row.gpu.value().map(|using| share(&using.load)),
             memory: (row.class != ProcClass::MemoryCompression).then_some(row.ws_private as f64),
@@ -133,6 +142,8 @@ impl Amounts {
         sum(&mut self.load, other.load);
         sum(&mut self.io, other.io);
         sum(&mut self.disk, other.disk);
+        sum(&mut self.disk_read, other.disk_read);
+        sum(&mut self.disk_written, other.disk_written);
         sum(&mut self.net, other.net);
         sum(&mut self.gpu, other.gpu);
         sum(&mut self.memory, other.memory);

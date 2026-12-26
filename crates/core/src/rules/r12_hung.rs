@@ -25,6 +25,8 @@ struct HungApp {
     /// The window that has not answered for the longest time.
     since: Mono,
     minimized: bool,
+    /// It has been in the list of apps.
+    was_listed: bool,
 }
 
 impl HungRule {
@@ -33,6 +35,7 @@ impl HungRule {
 
     pub(super) fn tick(&mut self, now: &Now<'_>) -> Option<Candidate> {
         self.read(now);
+        self.forget_closed(now);
         let found: Vec<(&HungApp, Span)> = self
             .apps
             .iter()
@@ -46,6 +49,20 @@ impl HungRule {
             Some(app) if found.len() == 1 => Some(named(now, first, span, &app)),
             _ => many(now, &found),
         }
+    }
+
+    /// Nobody waits any more for an app that has closed. The windows are read less often than the
+    /// apps, so they can still say that it hangs.
+    fn forget_closed(&mut self, now: &Now<'_>) {
+        let Some(table) = now.frame.apps.get() else {
+            return;
+        };
+        self.apps.retain_mut(|app| {
+            let is_listed = table.group(app.group).is_some();
+            let has_closed = app.was_listed && !is_listed;
+            app.was_listed |= is_listed;
+            !has_closed
+        });
     }
 
     fn read(&mut self, now: &Now<'_>) {
@@ -74,6 +91,7 @@ impl HungRule {
                     hung: Condition::patient(clock.before),
                     since: window.since,
                     minimized: window.minimized,
+                    was_listed: false,
                 });
             }
         }

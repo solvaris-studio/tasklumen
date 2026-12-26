@@ -9,6 +9,10 @@ use tasklumen_core::model::{Media, PowerMode, SignalId, Title, Why};
 const BROWSER: &str = "Northwind Browser";
 const IN_FRONT: &str = "Quillbrook Writer";
 const WORKER: &str = "Saltmarsh Backup";
+const TWELVE: [&str; 12] = [
+    "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper",
+    "Kapok", "Larch",
+];
 
 #[test]
 fn many_tabs_fill_a_small_pc() {
@@ -97,10 +101,7 @@ fn nobody_offers_to_close_the_app_that_the_user_works_in() {
 #[test]
 fn many_small_apps_take_the_processor_together() {
     let mut pc = Pc::laptop();
-    for name in [
-        "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper",
-        "Kapok", "Larch",
-    ] {
+    for name in TWELVE {
         pc.app(name).cpu = 0.07;
     }
     let story = Story::of("Twelve apps with 7% each", pc, 60);
@@ -111,6 +112,57 @@ fn many_small_apps_take_the_processor_together() {
     assert_eq!(
         story.sentence(),
         "The processor is 88% busy. 11 apps share most of the work."
+    );
+}
+
+#[test]
+fn a_crowd_near_the_limit_does_not_come_and_go() {
+    /// All apps together make this part of a load of 90%.
+    fn make(pc: &mut Pc, part: f64) {
+        for name in TWELVE {
+            pc.app(name).cpu = 0.;
+        }
+        let each = (part * 0.9 - pc.load_of_apps()) / 12.;
+        for name in TWELVE {
+            pc.app(name).cpu = each;
+        }
+    }
+    const TOLD: &str = "0 verdict-checking, 3 cpu-many early, 15 cpu-many";
+    let mut pc = Pc::laptop();
+    pc.cpu = Some(0.9);
+    make(&mut pc, 0.83);
+    let mut story = Story::of("90%, and the apps make about 80% of it", pc, 40);
+    for second in (50..=120).step_by(10) {
+        let part = if second % 20 == 10 { 0.77 } else { 0.83 };
+        make(&mut story.pc, part);
+        story.until(second);
+    }
+    assert_eq!(story.told(), TOLD);
+
+    make(&mut story.pc, 0.65);
+    story.until(140);
+    let told = story.told();
+    assert!(
+        told.starts_with(TOLD) && told.ends_with(" cpu-busy"),
+        "{told}"
+    );
+    // To come back it has to reach the first limit again.
+    make(&mut story.pc, 0.77);
+    story.until(170);
+    assert_eq!(story.told(), told);
+    make(&mut story.pc, 0.83);
+    story.until(190);
+    assert!(story.told().ends_with(" cpu-many"), "{}", story.told());
+}
+
+#[test]
+fn a_load_that_no_app_makes_is_not_shared_by_all_of_them() {
+    let mut pc = Pc::laptop();
+    pc.cpu = Some(0.9);
+    let story = Story::of("90%, and the apps together make 5%", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 cpu-busy early, 15 cpu-busy"
     );
 }
 
@@ -186,6 +238,56 @@ fn without_the_service_the_app_only_appears_to_be_the_one() {
     let app = pc.app(WORKER);
     (app.io, app.disk) = (800e6, 80e6);
     let story = Story::of("The same, but most of it comes from memory", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 disk-busy early, 15 disk-busy"
+    );
+}
+
+#[test]
+fn an_app_is_not_blamed_for_a_disk_that_it_hardly_uses() {
+    // The whole of it, and the parts on the disk of Windows and on the other one.
+    let two_disks = |whole: f64, here: f64, there: f64| {
+        let mut pc = Pc::desktop();
+        pc.disks[0].is_busy(40.);
+        (pc.disks[0].bytes, pc.disks[1].bytes) = (Some(here), Some(there));
+        let app = pc.app(WORKER);
+        (app.io, app.disk) = (whole, whole);
+        pc
+    };
+    let pc = two_disks(200e6, 100e6, 100e6);
+    let story = Story::of("A copy from one disk to the other", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 disk-busy-likely early, 15 disk-busy-likely"
+    );
+
+    let mut pc = two_disks(500e6, 1e6, 500e6);
+    let other = pc.app(BROWSER);
+    (other.io, other.disk) = (1e6, 1e6);
+    let story = Story::of("1 MB/s here, and 500 MB/s on the other disk", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 disk-busy early, 15 disk-busy"
+    );
+
+    // Together that is five times what this disk moves, but it reads all that is read here.
+    let mut pc = two_disks(250e6, 50e6, 200e6);
+    (pc.disks[0].read_part, pc.disks[1].read_part) = (1., 0.);
+    pc.app(WORKER).read_part = 0.2;
+    let story = Story::of("Unpacking from this disk to a faster one", pc, 60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 disk-busy-likely early, 15 disk-busy-likely"
+    );
+
+    // Not much more than this disk moves, but the disk reads and the app only writes.
+    let mut pc = two_disks(120e6, 50e6, 120e6);
+    (pc.disks[0].read_part, pc.disks[1].read_part) = (1., 0.);
+    pc.app(WORKER).read_part = 0.;
+    let other = pc.app(BROWSER);
+    (other.io, other.disk, other.read_part) = (50e6, 50e6, 1.);
+    let story = Story::of("One app reads here, and another writes elsewhere", pc, 60);
     assert_eq!(
         story.told(),
         "0 verdict-checking, 3 disk-busy early, 15 disk-busy"

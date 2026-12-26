@@ -11,6 +11,11 @@ const BY_TIME: Duration = Duration::from_millis(900);
 /// The second list comes 150 ms after the first one. Over a shorter time nothing can be said.
 const BY_CYCLES: Duration = Duration::from_millis(135);
 
+/// Whether this time is long enough to say something about it. If it is not, the last shares stay.
+pub(super) fn is_enough(wall: Duration, busy: Sig<Ratio>) -> bool {
+    wall >= BY_TIME || (wall >= BY_CYCLES && busy.value().is_some())
+}
+
 /// What one process used between two lists. `None`: the counter went backwards.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Used {

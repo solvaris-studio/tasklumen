@@ -15,7 +15,7 @@ use gpui_kit::{
 use std::sync::Arc;
 use tasklumen_core::history::HistoryControl;
 pub use tasklumen_core::model::Page;
-use tasklumen_core::model::{Actions, Consumer, PerfView, ProbeSource, Speed};
+use tasklumen_core::model::{Actions, Consumer, GroupId, PerfView, ProbeSource, Speed};
 use tasklumen_i18n::Texts;
 
 /// What the app wants to hear about the start.
@@ -71,6 +71,8 @@ pub struct MainView {
     question: Option<processes::Target>,
     /// What came of the last action, under the commands.
     note: Option<String>,
+    /// Who the note says was asked to close, and the app if that is all of it.
+    asked: Option<(processes::Target, Option<GroupId>)>,
     /// What came of the click on the main button of Now.
     said: Option<now::Said>,
     /// The last new finding, and the words that the screen reader told of it.
@@ -349,6 +351,7 @@ impl MainView {
             actions,
             question: None,
             note: None,
+            asked: None,
             said: None,
             finding_told: None,
             aloud: gpui_kit::SharedString::default(),

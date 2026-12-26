@@ -215,6 +215,33 @@ fn a_late_list_gives_the_same_load_as_two_in_time() {
     }
 }
 
+/// While the PC is very busy a list can come late, and the next one in time again, right after it.
+#[test]
+fn a_list_right_after_another_takes_no_share_away() {
+    let mut story = Story::new();
+    // 30 % of two processors, until 7 s.
+    let busy = |now: u64| worker(8, 0, now.min(7000) * 6 / 10);
+    story.list(5000, vec![busy(5000)]);
+    let late = story.list(6990, vec![busy(6990)]);
+    assert_eq!(cpu(&late, 8), Sig::Value(30.));
+    let young = |worked| worker(12, 6995, worked);
+    let soon = story.list(7000, vec![busy(7000), young(5)]);
+    assert_eq!(cpu(&soon, 8), Sig::Value(30.));
+    // Nothing was ever measured of this one.
+    assert_eq!(cpu(&soon, 12), MISSING);
+    // The processor was not read with this list, so nobody knows how much there was to share.
+    let alone = procs(7700, vec![busy(7700), young(105)]);
+    let alone = story.take(7700, alone);
+    assert_eq!(
+        [cpu(&alone, 8), cpu(&alone, 12)],
+        [Sig::Value(30.), MISSING]
+    );
+    // This one is compared with the list of 6.99 s. No work is lost, and none counts twice.
+    let next = story.list(7990, vec![busy(7990), young(205)]);
+    let expected = [Sig::Value(0.3), Sig::Value(10.25)];
+    assert_eq!([cpu(&next, 8), cpu(&next, 12)], expected);
+}
+
 #[test]
 fn a_list_that_failed_is_left_out_of_the_comparison() {
     let mut story = Story::new();

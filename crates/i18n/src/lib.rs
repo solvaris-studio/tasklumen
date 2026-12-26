@@ -24,8 +24,8 @@ pub use units::Units;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
 use std::{borrow::Cow, sync::Arc};
 use tasklumen_core::language;
-use tasklumen_core::model::Title;
-use tasklumen_core::rules::{Arg, Args, VariantId};
+use tasklumen_core::model::{SignalId, Title};
+use tasklumen_core::rules::{Arg, Args, ReasonId, VariantId, Verdict};
 use tasklumen_core::shown;
 use unic_langid::LanguageIdentifier;
 
@@ -304,6 +304,34 @@ impl Texts {
         let mut sentence = Sentence::parse(&text);
         sentence.begin_paragraphs_with(RTL_MARK);
         sentence
+    }
+
+    /// The line below the sentence. If readings are missing, it names them. `None`: there is no
+    /// reason, or nobody can name a reading that is missing.
+    pub fn reason(&self, verdict: &Verdict) -> Option<Sentence> {
+        let proof = verdict.proof.as_ref()?;
+        let id = proof.reason.name();
+        if proof.reason != ReasonId::UnsureMissing {
+            return Some(self.marked(id, &proof.args));
+        }
+        let central = Verdict::CENTRAL.iter();
+        let missing = central.filter(|signal| verdict.missing.contains(signal));
+        let names = missing.filter_map(|signal| {
+            let name = match signal {
+                SignalId::CpuTotal => "reading-processor",
+                SignalId::MemAvailable => "reading-memory",
+                SignalId::DiskActive => "reading-disk",
+                _ => return None,
+            };
+            self.format(name, &FluentArgs::new())
+        });
+        let names = names.reduce(|first, second| {
+            let mut both = FluentArgs::new();
+            both.set("first", first);
+            both.set("second", second);
+            self.format("list-join", &both).unwrap_or_default()
+        })?;
+        Some(self.marked_with(id, &proof.args, &[("names", Value::Text(names))]))
     }
 
     /// A name that somebody else chose, fit to show: see [`shown`]. If there is nothing to see in it,

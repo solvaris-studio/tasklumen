@@ -89,6 +89,11 @@ pub(super) struct World {
     /// The time of the list with which the next one is compared, and of the newest one.
     compared: Option<u64>,
     list: Option<u64>,
+    /// The time of the list with which the shares of the processors are measured next, and when the
+    /// processors were read for it.
+    base: Option<(u64, Option<u64>)>,
+    /// From when to when the shares that are shown were measured.
+    shared: Option<(u64, u64)>,
     /// How many values were shown, all of them right, and how many were missing.
     pub(super) right: usize,
     pub(super) missing: usize,
@@ -103,6 +108,8 @@ impl World {
             read: [0; SOURCES],
             compared: None,
             list: None,
+            base: None,
+            shared: None,
             right: 0,
             missing: 0,
         }
@@ -152,6 +159,8 @@ impl World {
         self.naps.push((last, hours * 3_600_000));
         self.compared = None;
         self.list = None;
+        self.base = None;
+        self.shared = None;
         self.now = last + 1;
         self.now()
     }
@@ -172,10 +181,13 @@ impl World {
                 *at = Some((*last, step.fails >> place & 1 == 1));
             }
         }
+        let processors = at[Source::Cpu as usize];
+        let processors = processors.and_then(|(at, fails)| (!fails).then_some(at));
         if let Some((at, false)) = at[Source::Procs as usize]
             && self.list < Some(at)
         {
             self.compared = self.list.replace(at);
+            self.share(at, processors);
         }
         let this = &*self;
         macro_rules! reading {
@@ -220,6 +232,19 @@ impl World {
             ports: reading!(Ports, |at| this.ports(at)),
             ..Default::default()
         }
+    }
+
+    /// A new list came. If too little time has passed for new shares, the last ones stay.
+    fn share(&mut self, list: u64, processors: Option<u64>) {
+        if let Some((from, before)) = self.base {
+            let is_known = before.is_some() && before < processors;
+            let wall = list - from;
+            if wall < 135 || (wall < 900 && !is_known) {
+                return;
+            }
+            self.shared = Some((from, list));
+        }
+        self.base = Some((list, processors));
     }
 
     fn procs(&self, at: u64) -> RawProcs {
@@ -407,7 +432,6 @@ impl World {
             return;
         };
         assert_eq!(procs.rows.len(), self.alive(list).count());
-        let wall = self.compared.map_or(0, |before| list - before);
         let mut sum = 0.;
         for (_, life) in self.alive(list) {
             let row = procs.get(self.id(life)).unwrap();
@@ -420,14 +444,20 @@ impl World {
             let bytes = life.bytes as f64 * 1000.;
             let cpu = row.cpu.value().map(|cpu| f64::from(cpu.get()));
             sum += cpu.unwrap_or(0.);
-            // One that has just started did less than it would do in the whole time.
-            let is_old = self.compared.is_some_and(|before| life.start <= before);
-            if is_old && wall >= 900 {
-                seen.ratio(row.cpu, share);
-            } else if is_old {
-                // Over a short time, nobody can say what those did that are not in the list.
-                assert!(cpu.is_none_or(|cpu| cpu >= share * 0.999));
+            match self.shared.filter(|(_, until)| life.start <= *until) {
+                Some((from, until)) => {
+                    // One that started in this time did less than it would do in all of it.
+                    let ran = (until - life.start.max(from)) as f64 / (until - from) as f64;
+                    if until - from >= 900 {
+                        seen.ratio(row.cpu, share * ran);
+                    } else {
+                        // Over a short time, nobody can say what those did that are not in the list.
+                        assert!(cpu.is_none_or(|cpu| cpu >= share * ran * 0.999));
+                    }
+                }
+                None => assert_eq!(cpu, None, "nothing was measured of it"),
             }
+            let is_old = self.compared.is_some_and(|before| life.start <= before);
             let io = row.io_rate.map(|io| [io.read, io.write, io.other]);
             let disk = row.disk.map(|disk| [disk.read, disk.write, 0.]);
             for (rates, write) in [(io, 2.), (disk, 1.)] {

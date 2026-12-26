@@ -66,6 +66,30 @@ All notable changes are listed here. The format follows
   less after an hour. Measured on one PC for five minutes before and after the change; the hour is calculated.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- While the PC is very busy, the picture on Now and the column Processor of Processes no longer go empty for a
+  moment when two readings come close together, and the sentence no longer says for that reason that it
+  cannot see which app is using the most.
+- When the app that the sentence on Now names has closed, the sentence says at once that this was a moment ago.
+  For some seconds it said that all the other apps share the work. The button under it also stays when the
+  app was asked to close from there.
+- On Processes, the line "Asked. … may be waiting for your answer." says that the app has closed once it has.
+- In a chart on Now, the line for a processor that is held back says "Normal speed", and the one for lost network
+  packets "Unreliable from here". Both said "Very busy from here".
+- When the processor, the memory or the disk cannot be read, the line under the sentence names it, on Now, in
+  the quick view, for a screen reader and in `tl why`. It said "Missing: {$names}."
+- "Graphics" under the sentence shows the graphics card alone. It also counted a processor for AI (NPU), and
+  showed a dash when only that one could not be read.
+- An app that copies on another disk is no longer named as the one that keeps the disk of Windows busy. The name
+  stays with a copy from one of the two to the other, also if it writes much more there than it reads here, as
+  when it unpacks.
+- When you end an app that is not responding, the sentence ends at once. For about five seconds it said "1 app is
+  not responding", without a name.
+- That several apps "share most of the work" no longer changes to and fro with "Right now we can't see which app is using
+  the most" while the apps together make about 80% of the load.
+- The note that an app uses the full graphics card, which is normal for games and video work, stays while you look
+  at Tasklumen. After ten minutes there it goes away, and you are not asked to close the app.
+- After a reading that came late, the next one no longer follows within milliseconds. A disk could look fully busy
+  over so short a time.
 - On Users and Details, the total of a column that cannot be read is a dash. It was 0.
 - On Details, the number in the search field counts the rows that this page found. It counted those of
   Processes.
