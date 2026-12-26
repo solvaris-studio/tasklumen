@@ -194,7 +194,7 @@ mod tests {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     use tasklumen_ipc::win::error::WinError;
-    use tasklumen_ipc::win::testing::NormalUser;
+    use tasklumen_ipc::win::testing::{NormalUser, only_for_administrators};
     use windows::Win32::Foundation::ERROR_NOT_FOUND;
     use windows::Win32::System::Threading::{CREATE_NO_WINDOW, PROCESS_TERMINATE};
 
@@ -276,29 +276,46 @@ mod tests {
         assert_eq!(within(LONG, |_| Ok(Some(12))).unwrap(), Some(12));
     }
 
+    /// Whether we, and whether the user can keep the files of a copy in this folder.
+    fn who_can(user: &Process, folder: &Path) -> [bool; 2] {
+        let token = user.token(TOKEN_DUPLICATE).unwrap().to_act_with().unwrap();
+        let user_can = with_token(&token, || takes_our_files(folder)).unwrap();
+        [takes_our_files(folder), user_can]
+    }
+
     #[test]
     fn a_folder_of_the_administrators_is_not_for_the_user() {
         let user = NormalUser::new("cmd.exe");
-        let own = tempfile::tempdir().unwrap();
-        assert_eq!(only_we_can_write(user.process(), own.path()), Ok(false));
-        // Without administrator rights we cannot write there either.
-        let facts = Token::of_this_process().unwrap().facts().unwrap();
+        let user = user.process();
+        // Without administrator rights we are only the user.
+        let elevated = Token::of_this_process().unwrap().facts().unwrap().elevated;
         let programs = folders::program_files().unwrap();
-        let only_we = only_we_can_write(user.process(), &programs);
-        assert_eq!(only_we, Ok(facts.elevated));
+        assert_eq!(who_can(user, &programs), [elevated, false]);
+        assert_eq!(only_we_can_write(user, &programs), Ok(elevated));
 
-        // Everybody can make files in this one, but the settings belong to the administrators.
+        let own = tempfile::tempdir().unwrap();
         let settings = own.path().join(file::SETTINGS);
+        assert_eq!(who_can(user, own.path()), [true, true]);
         std::fs::write(&settings, "{}").unwrap();
-        assert_eq!(only_we_can_write(user.process(), own.path()), Ok(false));
-        let changed = Command::new(folders::system32().unwrap().join("icacls.exe"))
-            .arg(&settings)
-            .args(["/inheritance:r", "/grant", "*S-1-5-32-544:F"])
+        assert_eq!(who_can(user, own.path()), [true, true]);
+        assert_eq!(only_we_can_write(user, own.path()), Ok(false));
+
+        // The user can still make files there, but the settings are for the administrators.
+        let before = rights_of(&settings);
+        only_for_administrators(&settings).unwrap();
+        let after = rights_of(&settings);
+        let who = who_can(user, own.path());
+        assert_eq!(who, [elevated, false], "{before}, then {after}");
+        assert_eq!(only_we_can_write(user, own.path()), Ok(elevated));
+    }
+
+    /// In the words of Windows, for a test that fails.
+    fn rights_of(file: &Path) -> String {
+        let icacls = Command::new(folders::system32().unwrap().join("icacls.exe"))
+            .arg(file)
             .creation_flags(CREATE_NO_WINDOW.0)
             .output()
             .unwrap();
-        assert!(changed.status.success(), "{changed:?}");
-        let only_we = only_we_can_write(user.process(), own.path());
-        assert_eq!(only_we, Ok(facts.elevated));
+        String::from_utf8_lossy(&icacls.stdout).into_owned()
     }
 }

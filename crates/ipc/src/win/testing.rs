@@ -3,7 +3,7 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use super::error::{Result, WinError};
+use super::error::{Context, Result, WinError};
 use super::folders::system32;
 use super::handle::{own, raw};
 use super::place::leads_to;
@@ -29,10 +29,11 @@ use windows::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PROCESS_ABORTED, HANDLE,
 };
 use windows::Win32::Security::{
-    CreateRestrictedToken, GetSecurityDescriptorDacl, LUA_TOKEN, SID_AND_ATTRIBUTES,
-    SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DEFAULT_DACL,
-    TOKEN_DUPLICATE, TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_OWNER, TOKEN_QUERY,
-    TokenDefaultDacl, TokenIntegrityLevel, TokenOwner,
+    CreateRestrictedToken, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, LUA_TOKEN,
+    SID_AND_ATTRIBUTES, SetFileSecurityW, SetTokenInformation, TOKEN_ADJUST_DEFAULT,
+    TOKEN_ASSIGN_PRIMARY, TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_INFORMATION_CLASS,
+    TOKEN_MANDATORY_LABEL, TOKEN_OWNER, TOKEN_QUERY, TokenDefaultDacl, TokenIntegrityLevel,
+    TokenOwner,
 };
 use windows::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode,
@@ -160,6 +161,17 @@ pub fn running(program: &Path) -> Vec<Process> {
     let is_it = |process: &Process| process.image().is_ok_and(|image| leads_to(&image, program));
     let found = named(name).unwrap().into_iter().filter_map(open);
     found.filter(is_it).collect()
+}
+
+/// From now on nobody but an administrator can read or change this file. What it had before, inherited
+/// or its own, is gone.
+pub fn only_for_administrators(file: &Path) -> Result<()> {
+    let access = LocalSd::new("D:P(A;;FA;;;BA)")?;
+    let file = Wide::new(file)?;
+    // SAFETY: the path ends with a 0, and the security descriptor outlives the call.
+    unsafe { SetFileSecurityW(file.pcwstr(), DACL_SECURITY_INFORMATION, access.psd()) }
+        .ok()
+        .context("protect a file")
 }
 
 /// Our own without the rights of an administrator.
