@@ -135,7 +135,7 @@ pub(crate) fn page_with(
     shown
 }
 
-fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) -> Shown {
+pub(crate) fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) -> Shown {
     let units = texts.units();
     let ranges = RANGES
         .iter()
