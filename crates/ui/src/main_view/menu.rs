@@ -385,11 +385,17 @@ impl MainView {
                 row
             };
             if enabled {
-                shapes::entry(row, around)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.perform(entry, window, cx);
-                    }))
-                    .into_any_element()
+                // In a contrast theme the chosen one is filled already, and the look of the pointer
+                // would hide its frame.
+                let row = if is_chosen && around.contrast.is_some() {
+                    row
+                } else {
+                    shapes::entry(row, around)
+                };
+                row.on_click(cx.listener(move |this, _, window, cx| {
+                    this.perform(entry, window, cx);
+                }))
+                .into_any_element()
             } else {
                 row.into_any_element()
             }

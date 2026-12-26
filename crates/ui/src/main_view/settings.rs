@@ -5,7 +5,7 @@
 use super::{
     MainView,
     pages::{M, button, button_face},
-    shapes::{self, Shapes as _},
+    shapes::{self, Drawn as _, Shapes as _},
     stops::Stop as _,
 };
 use crate::direction::{Sides as _, h_flex};
@@ -71,10 +71,10 @@ pub(super) fn row(row: &Row, first: bool, control: AnyElement, palette: &Palette
 }
 
 /// The icon of "End task", before the words of a button that deletes.
-fn danger(colour: gpui_kit::Hsla) -> Icon {
+fn danger(colour: gpui_kit::Hsla, palette: &Palette) -> Icon {
     Icon::new(IconName::CircleX)
         .size(px(16.))
-        .text_color(colour)
+        .ink_inside(colour, palette)
 }
 
 /// The frame of a segmented control: a rule between its choices.
@@ -132,6 +132,10 @@ pub(super) fn segment(
                     .bg(palette.accent),
             )
         })
+        // In a contrast theme it keeps a shape when nobody can change it.
+        .when(chosen && !usable && palette.contrast.is_some(), |face| {
+            face.child(shapes::framed(1., palette.ink_off))
+        })
         .child(name);
     // The chosen one too, so that the keyboard stays where it is after a choice.
     let face = if usable {
@@ -172,6 +176,32 @@ pub(super) fn switch(on: bool, palette: &Palette) -> gpui_kit::Div {
                     (false, None) => palette.layer,
                     (false, Some(_)) => palette.ink,
                 }),
+        )
+}
+
+/// A switch that says its state and cannot be used: grey, like a button that cannot be pressed. In a
+/// contrast theme all of it is an outline, so that it also differs on a chosen row, where grey takes
+/// the text of highlight like everything else.
+pub(super) fn locked_switch(on: bool, palette: &Palette) -> gpui_kit::Div {
+    if palette.contrast.is_none() {
+        return switch(on, palette).bg(palette.rule);
+    }
+    h_flex()
+        .w(px(40.))
+        .h(px(20.))
+        .flex_none()
+        .rounded(px(10.))
+        .px(px(4.))
+        .border_1()
+        .border_color(palette.ink_off)
+        .when(on, |track| track.justify_flex_end())
+        .when(!on, |track| track.justify_flex_start())
+        .child(
+            div()
+                .size(px(12.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(palette.ink_off),
         )
 }
 
@@ -340,11 +370,14 @@ impl MainView {
         let all = button_face("settings-all", usable, false, palette)
             .aria_label(word("settings-delete-all"))
             .gap(px(8.))
-            .child(danger(if usable {
-                palette.critical
-            } else {
-                palette.ink_off
-            }))
+            .child(danger(
+                if usable {
+                    palette.critical
+                } else {
+                    palette.ink_off
+                },
+                palette,
+            ))
             .child(word("settings-delete-all"));
         let deletes = if usable {
             vec![
@@ -630,9 +663,7 @@ impl MainView {
                 }))
                 .into_any_element()
         } else {
-            // Grey, like a button that cannot be pressed.
-            switch(group.on, palette)
-                .bg(palette.rule)
+            locked_switch(group.on, palette)
                 .id(SWITCH)
                 .debug_selector(|| SWITCH.into())
                 .into_any_element()
@@ -967,7 +998,7 @@ impl MainView {
             .aria_label(question.go.clone())
             .h(px(36.))
             .gap(px(8.))
-            .child(danger(palette.critical))
+            .child(danger(palette.critical, palette))
             .child(question.go)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.answer_about_history(true, window, cx);

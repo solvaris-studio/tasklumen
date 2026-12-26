@@ -286,3 +286,38 @@ fn a_question_that_goes_leaves_the_keyboard_to_the_one_on_top_of_it(cx: &mut Tes
     assert!(!asks(&view, cx));
     assert!(question_has_the_keyboard(&view, cx));
 }
+
+/// What is chosen keeps a shape while nobody can change it, and the question has only what Windows
+/// gives (`system.md` 3.4).
+#[gpui_kit::test]
+fn a_contrast_theme_shows_the_group_and_the_question(cx: &mut TestAppContext) {
+    use super::contrast::{examples, has_only_colours_of_windows, lines_around, show};
+    let fake = Fake::with(false, CrashChoice::Never);
+    let source = sim(Story::Calm);
+    let (view, cx) = open(fake.clone(), &source, cx);
+    run_until(&source, 2);
+    cx.simulate_resize(size(px(1120.), px(2900.)));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(Page::Settings, window, cx)));
+    draw(cx);
+    for colors in examples() {
+        show(Some(colors), cx);
+        has_only_colours_of_windows(&colors, "the group without a server", cx);
+        let gray = (colors.gray_text, 1.);
+        let chosen = lines_around("settings-crashes-0", cx);
+        assert!(chosen.contains(&gray), "{chosen:?}");
+        let other = lines_around("settings-crashes-1", cx);
+        assert!(!other.contains(&gray), "{other:?}");
+
+        fake.change(|now| now.has_server = true);
+        draw(cx);
+        has_only_colours_of_windows(&colors, "the group", cx);
+        ask(&fake, &view, cx);
+        has_only_colours_of_windows(&colors, "the question", cx);
+        let report = lines_around("crash-report", cx);
+        assert!(report.contains(&(colors.window_text, 1.)), "{report:?}");
+        press("crash-delete", cx);
+        fake.change(|now| now.has_server = false);
+        draw(cx);
+    }
+    show(None, cx);
+}

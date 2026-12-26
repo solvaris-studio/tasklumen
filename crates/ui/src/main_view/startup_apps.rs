@@ -6,7 +6,7 @@
 use super::{
     MainView,
     pages::M,
-    settings::switch,
+    settings::{locked_switch, switch},
     shapes::{self, Shapes as _},
     stops::frame,
 };
@@ -306,6 +306,8 @@ impl MainView {
         let on = row.on == Some(true);
         let track = if row.locked.is_none() {
             switch(on, palette)
+        } else if palette.contrast.is_some() {
+            locked_switch(on, palette)
         } else {
             // It shows the state, and the tooltip says why it cannot be used.
             h_flex()

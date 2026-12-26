@@ -24,12 +24,14 @@ All notable changes are listed here. The format follows
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
   numbers that change every second, and nothing while another window is in front.
 - In a contrast theme of Windows the window takes its colours from Windows: grounds, text, lines, links,
-  disabled text, and a frame in the colour of highlight around the selected page and row.
-- In a contrast theme of Windows every state is a shape. The selected row, the chosen range and the entry
-  under the pointer are filled with highlight and take its text, quiet columns and bars are outlines, the
-  one that the sentence names is solid, and there are no shadows and no grid lines. The search field, the
-  scroll bars and the hints now have the colours of the window in every theme, and the logo has its light
-  only while something slows the PC down.
+  disabled text, and a frame in the colour of highlight around the open page.
+- In a contrast theme of Windows every state is a shape. The selected row, the chosen range, and a button or
+  an entry of a menu under the pointer are filled with highlight and take its text. Quiet columns and bars
+  are outlines, free memory is only a line at its height, and the column that the sentence names is solid.
+  A switch that cannot be used is a gray outline, and there are no shadows and no grid lines.
+- In every theme the search field, the scroll bars and the hints now have the colours of the window, and the
+  hints have the corners of its buttons. A text field in use has a line of 2 pixels, and the logo has its
+  light only while something slows the PC down.
 - A screen reader says a question as an alert, with its reason, and the name of every button in it. On
   Now it finds the picture as a figure whose columns say the app and the amount, and which of them the
   sentence names, and the main button and the link under the reason by their words.

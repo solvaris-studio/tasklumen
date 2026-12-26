@@ -352,11 +352,11 @@ impl QuickView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let face = div()
+            .id("quick-button")
             .face(!button.outlined, palette)
-            .pointed_face(None, palette);
+            .pointed_button(None, palette);
         let pressed = button.clone();
-        face.id("quick-button")
-            .debug_selector(|| "quick-button".to_owned())
+        face.debug_selector(|| "quick-button".to_owned())
             .mt(px(GAP))
             .h(px(BUTTON))
             .max_w_full()

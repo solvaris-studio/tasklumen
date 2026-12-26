@@ -1058,7 +1058,7 @@ pub(super) fn button_face(
     }
     let ground = (!main).then_some(palette.well);
     face.face(main, palette)
-        .pointed_face(ground, palette)
+        .pointed_button(ground, palette)
         .cursor_pointer()
         .stop(palette)
 }

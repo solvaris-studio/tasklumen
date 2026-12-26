@@ -160,7 +160,7 @@ impl MainView {
             .w(px(MEMORY))
             .flex_none()
             .h_full()
-            .bg(palette.well)
+            .band(palette)
             .child(total(word("users-memory"), table.totals[1].clone(), VALUE))
             .child(
                 div()

@@ -568,6 +568,7 @@ impl MainView {
                             .pe(px(4.))
                             .gap(px(8.))
                             .rounded(px(4.))
+                            .id("find-field")
                             .field(focused, palette)
                             .text_color(palette.ink_2)
                             .child(Icon::new(icon).small())

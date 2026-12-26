@@ -975,11 +975,11 @@ impl MainView {
         if let Some(button) = &block.button {
             let Button { action, app, .. } = *button;
             let face = div()
+                .id("now-button")
                 .face(!button.outlined, palette)
-                .pointed_face(None, palette);
+                .pointed_button(None, palette);
             words = words.child(
-                face.id("now-button")
-                    .debug_selector(|| "now-button".to_owned())
+                face.debug_selector(|| "now-button".to_owned())
                     .role(Role::Button)
                     .aria_label(button.label.clone())
                     .mt(px(gaps.button))
@@ -1145,7 +1145,10 @@ fn picture(
     let (small, value) = (tokens.role("small"), tokens.role("value-l"));
     let fill = |lit: bool, hollow: bool| {
         let column = div().w(px(9.));
-        if hollow || outlined {
+        if hollow && palette.contrast.is_some() {
+            // The other quiet columns are outlines there, so what is free has only its cap.
+            column.capped(palette.column, palette)
+        } else if hollow || outlined {
             column.border_1().border_color(if lit {
                 palette.ink_2
             } else {

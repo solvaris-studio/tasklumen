@@ -5,8 +5,8 @@
 use super::stops::ring;
 use crate::theme::Palette;
 use gpui_kit::{
-    AnyView, App, Div, Hsla, InteractiveElement, ParentElement, Pixels, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled, Window,
+    AnyView, App, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, Window, canvas,
     component::{ActiveTheme as _, tooltip::Tooltip},
     div, px, transparent_black,
 };
@@ -27,17 +27,28 @@ pub(super) trait Shapes: Sized {
     /// highlight, which is a child, so that it leaves the frame of the keyboard alone. It comes after
     /// what lies inside. Without a ground, our own themes show nothing.
     fn pointed(self, ground: Option<Hsla>, palette: &Palette) -> Self;
-    /// Under the pointer: a button, an entry of a menu. In a contrast theme it is filled with
-    /// highlight, and its words take the text of highlight.
-    fn pointed_face(self, ground: Option<Hsla>, palette: &Palette) -> Self;
+    /// Under the pointer: an entry of a menu, a button of the title bar. In a contrast theme it is
+    /// filled with highlight, and its words take the text of highlight. Without an id the library
+    /// would not know the pointer when it lays out the words.
+    fn pointed_face(self, ground: Option<Hsla>, palette: &Palette) -> Self
+    where
+        Self: StatefulInteractiveElement;
+    /// The same for a button of a page. The main one is filled at rest too, so in a contrast theme
+    /// a line inside the edge says where the pointer is.
+    fn pointed_button(self, ground: Option<Hsla>, palette: &Palette) -> Self
+    where
+        Self: StatefulInteractiveElement;
     /// The open page or device.
     fn open_page(self, is_open: bool, palette: &Palette) -> Self;
     /// The ground and the words of the chosen row, with the colours of `Palette::chosen`.
     fn chosen_row(self, is_chosen: bool, palette: &Palette) -> Self;
     /// The band of the sorted column: a line at each of its sides in a contrast theme.
     fn band(self, palette: &Palette) -> Self;
-    /// A text field, in use or not (`system.md` 5.2).
-    fn field(self, is_in_use: bool, palette: &Palette) -> Self;
+    /// A text field, in use or not (`system.md` 5.2). Without an id its line would not follow the
+    /// pointer.
+    fn field(self, is_in_use: bool, palette: &Palette) -> Self
+    where
+        Self: StatefulInteractiveElement;
 }
 
 impl<E: InteractiveElement + ParentElement + Styled> Shapes for E {
@@ -52,16 +63,37 @@ impl<E: InteractiveElement + ParentElement + Styled> Shapes for E {
         }
     }
 
-    fn pointed_face(self, ground: Option<Hsla>, palette: &Palette) -> Self {
+    fn pointed_face(self, ground: Option<Hsla>, palette: &Palette) -> Self
+    where
+        Self: StatefulInteractiveElement,
+    {
         match (palette.contrast, ground) {
-            (Some(colors), _) => self.hover(|style| {
-                style
-                    .bg(colors.highlight)
-                    .border_color(colors.highlight)
-                    .text_color(colors.highlight_text)
-            }),
+            (Some(colors), _) => self
+                .hover(|style| {
+                    style
+                        .bg(colors.highlight)
+                        .border_color(colors.highlight)
+                        .text_color(colors.highlight_text)
+                })
+                .child(words_with_their_ground()),
             (None, Some(ground)) => self.hover(|style| style.bg(ground)),
             (None, None) => self,
+        }
+    }
+
+    fn pointed_button(self, ground: Option<Hsla>, palette: &Palette) -> Self
+    where
+        Self: StatefulInteractiveElement,
+    {
+        let face = self.pointed_face(ground, palette);
+        match palette.contrast {
+            Some(colors) => face.group(POINTED).child(
+                framed(1., transparent_black())
+                    .inset(px(2.))
+                    .rounded(px(2.))
+                    .group_hover(POINTED, |style| style.border_color(colors.highlight_text)),
+            ),
+            None => face,
         }
     }
 
@@ -112,7 +144,10 @@ impl<E: InteractiveElement + ParentElement + Styled> Shapes for E {
             .child(side().right(px(-6.)))
     }
 
-    fn field(self, is_in_use: bool, palette: &Palette) -> Self {
+    fn field(self, is_in_use: bool, palette: &Palette) -> Self
+    where
+        Self: StatefulInteractiveElement,
+    {
         let field = self.bg(palette.layer).border_1();
         if is_in_use {
             // The border and 1 px around it.
@@ -211,8 +246,26 @@ pub(super) fn bar(top: f32, colour: Hsla) -> Div {
         .bg(colour)
 }
 
+/// The library takes the ground under the pointer when it paints, and the colour of the words from
+/// the frame before. A pointer that moves changes both. What comes to a pointer that stands still,
+/// such as a menu that opens there or a list that scrolls, would have its words in the colour for
+/// another ground until something else draws. So if the two differ, one more frame is asked for, and
+/// in that one they agree.
+fn words_with_their_ground() -> impl IntoElement {
+    canvas(
+        |_, window, _| window.text_style().color,
+        |_, laid_out, window, _| {
+            if window.text_style().color != laid_out {
+                window.request_animation_frame();
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 /// A frame inside the edge of what contains it, that takes no room.
-fn framed(thick: f32, colour: Hsla) -> Div {
+pub(super) fn framed(thick: f32, colour: Hsla) -> Div {
     div()
         .absolute()
         .inset_0()

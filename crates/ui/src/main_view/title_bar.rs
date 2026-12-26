@@ -186,6 +186,8 @@ impl MainView {
             .pe(px(6.))
             .gap(px(8.))
             .rounded(px(4.))
+            .id("search-field")
+            .debug_selector(|| "search-field".into())
             .field(focused, palette)
             .text_color(palette.ink_2)
             .child(Icon::new(IconName::Search).small())
