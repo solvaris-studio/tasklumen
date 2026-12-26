@@ -80,6 +80,12 @@ All notable changes are listed here. The format follows
 - Opened with Ctrl+Shift+Esc or from the Start menu, Tasklumen has high priority only until its window is there.
   Before, it kept it until it ended. A high priority that you chose yourself stays.
 - `tl why` no longer says that Tasklumen is not running when another version runs or it does not answer.
+- A download can be checked without an account on GitHub: each release has the statement of where its files
+  come from as a file, `tasklumen-attestation.json`. [Install, check and
+  remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) says how, and what to do if
+  Windows or an antivirus program objects. The README and each release now say before the download that
+  Tasklumen will probably not start if Smart App Control is on, and that nobody has tested it on Windows 10
+  yet. `tl` without a command lists its commands and ends with 0.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

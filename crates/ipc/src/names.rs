@@ -218,7 +218,9 @@ pub mod exit {
     /// gone ends with [`OK`], also if settings and history stay.
     pub const NOT_REMOVED: u32 = 14;
 
-    /// Setup: it failed, and everything is as it was before.
+    /// Setup: it failed, and almost always everything is as it was before. If the way back failed
+    /// too, or the new version is in place and something around it is not done, the next setup
+    /// goes on there.
     pub const FAILED_AND_UNDONE: u32 = 1;
     /// Setup: another copy of Tasklumen is in use.
     pub const IN_USE: u32 = 2;
