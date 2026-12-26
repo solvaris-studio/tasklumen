@@ -72,7 +72,7 @@ A release has to meet these on a real PC:
 | Start until real data is on the screen | 0.5 s (median of 10) |
 | Processor use with the window open | 1% of the whole processor |
 | Processor use in the tray | 0.1% |
-| Change of page | 50 ms |
+| Change of page | 50 ms (median) |
 | Memory over 100 minutes | no steady growth after the first hour, in which the history fills |
 
 Up to beta 8 this table asked for 8 hours of memory. For 1.0.0 it was a run of 106 minutes. A run of a beta

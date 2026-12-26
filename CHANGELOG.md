@@ -94,7 +94,7 @@ minutes). The window was minimized from minute 14 to 62. What happens over days 
 
 - Setup for everybody works on a PC where it could not stop the service that it had just tried, because Windows
   refused ("open a process: error 5"). All betas have this fault. If one of them stopped there, start this setup:
-  it goes on where that one stopped.
+  it removes what that one left and installs this version.
 - "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
   history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
   start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
