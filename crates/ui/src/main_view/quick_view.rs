@@ -439,14 +439,16 @@ impl Render for QuickView {
             let (ranges, actions) = clicks(spans, links);
             let spans = lit_paragraph(spans, words.strong, palette.rule_strong, light);
             let view = cx.weak_entity();
-            InteractiveText::new(("quick-sentence", at), spans).on_click(
-                ranges,
-                move |which, window, cx| {
-                    let _ = view.update(cx, |this, cx| {
-                        this.carry_out(actions[which], None, window, cx);
-                    });
-                },
-            )
+            spans.interactive(|spans| {
+                InteractiveText::new(("quick-sentence", at), spans).on_click(
+                    ranges,
+                    move |which, window, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.carry_out(actions[which], None, window, cx);
+                        });
+                    },
+                )
+            })
         });
         let sentence: Vec<_> = sentence.collect();
         let block = &shown.block;

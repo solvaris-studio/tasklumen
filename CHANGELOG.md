@@ -54,6 +54,9 @@ All notable changes are listed here. The format follows
   less after an hour. Measured on one PC for five minutes before and after the change; the hour is calculated.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- In Hebrew the words that the sentence marks have their lines under them, also a name in Latin letters
+  or a number among them. The same goes for a Hebrew name in the list of Processes or in Ctrl+K whose letters
+  match what you typed.
 - The name of an app, a process, a service, a device or a user is always shown on one line, without
   characters that cannot be seen or that turn the direction of the text around them: in the window, in what
   you copy, and in the answers of `tl`. Of a name with more than 64 characters the middle is left out, and

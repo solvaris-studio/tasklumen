@@ -12,8 +12,8 @@ use crate::{
 };
 use gpui_kit::{
     Context, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, StyledText,
-    UnderlineStyle, Window, canvas,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, UnderlineStyle, Window,
+    canvas,
     component::{Icon, Sizable as _, tooltip::Tooltip, v_flex},
     div, px, uniform_list,
 };
@@ -1009,7 +1009,7 @@ fn found(
             )
         })
         .collect::<Vec<_>>();
-    StyledText::new(name.to_owned()).with_highlights(marks)
+    super::marked::marked(name, marks)
 }
 
 /// A small button. The main one is filled with the accent colour; a disabled one does nothing.

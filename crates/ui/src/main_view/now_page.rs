@@ -5,7 +5,9 @@
 use super::{
     MainView,
     evidence::{self, Line, Place, Table},
-    lit_paragraph, on,
+    lit_paragraph,
+    marked::Marked,
+    on,
     pages::list_width,
     paragraph,
     stops::{self, Stop as _},
@@ -20,7 +22,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
     ParentElement as _, Role, ScrollStrategy, StatefulInteractiveElement as _, Styled as _,
-    StyledText, TextRun, Window,
+    TextRun, Window,
     component::{tooltip::Tooltip, v_flex},
     div, font, px,
 };
@@ -551,7 +553,7 @@ impl MainView {
     fn words_that_lead(
         &self,
         id: (&'static str, usize),
-        words: StyledText,
+        words: Marked,
         spans: &[Span],
         (ranges, actions): (Vec<std::ops::Range<usize>>, Vec<ActionId>),
         stop: &mut usize,
@@ -580,11 +582,13 @@ impl MainView {
         });
         let stops: Vec<_> = stops.flatten().collect();
         let view = cx.weak_entity();
-        let words = InteractiveText::new(id, words).on_click(ranges, move |which, window, cx| {
-            // The window can be gone, and then there is nothing to open.
-            let _ = view.update(cx, |this, cx| {
-                this.carry_out_now(actions[which], None, window, cx);
-            });
+        let words = words.interactive(|words| {
+            InteractiveText::new(id, words).on_click(ranges, move |which, window, cx| {
+                // The window can be gone, and then there is nothing to open.
+                let _ = view.update(cx, |this, cx| {
+                    this.carry_out_now(actions[which], None, window, cx);
+                });
+            })
         });
         div()
             .relative()

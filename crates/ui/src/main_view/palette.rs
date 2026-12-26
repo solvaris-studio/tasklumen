@@ -1,7 +1,7 @@
 //! The command palette on the screen (`system-pages.md` 2.7): Ctrl+K, on every page. The keys stay in
 //! the field: Up and Down choose, Enter carries out, Esc closes and the focus goes back.
 
-use super::{MainView, title_bar};
+use super::{MainView, marked::marked, title_bar};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
@@ -12,7 +12,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, HighlightStyle,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, ScrollStrategy,
-    StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle, Window,
+    StatefulInteractiveElement as _, Styled as _, UnderlineStyle, Window,
     component::{
         Icon, IconName, Sizable as _,
         input::{Enter, Escape, Input, InputEvent, InputState, MoveDown, MoveUp},
@@ -447,7 +447,7 @@ impl MainView {
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .child(StyledText::new(entry.words.clone()).with_highlights(marks)),
+                    .child(marked(entry.words.clone(), marks)),
             )
             .children(entry.fact.clone().map(|fact| {
                 div()
