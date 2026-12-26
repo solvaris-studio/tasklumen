@@ -1300,6 +1300,7 @@ mod find;
 mod first_run;
 mod foreign_names;
 mod keyboard;
+mod marked;
 mod minute;
 mod now;
 mod quick_view;

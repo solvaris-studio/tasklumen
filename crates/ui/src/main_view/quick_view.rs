@@ -520,14 +520,16 @@ impl Render for QuickView {
                 ));
             }
             let view = cx.weak_entity();
-            let spans = InteractiveText::new(("quick-sentence", at), spans).on_click(
-                ranges,
-                move |which, window, cx| {
-                    let _ = view.update(cx, |this, cx| {
-                        this.carry_out(actions[which], None, window, cx);
-                    });
-                },
-            );
+            let spans = spans.interactive(|spans| {
+                InteractiveText::new(("quick-sentence", at), spans).on_click(
+                    ranges,
+                    move |which, window, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            this.carry_out(actions[which], None, window, cx);
+                        });
+                    },
+                )
+            });
             div().relative().w_full().child(spans).children(stops)
         });
         let sentence: Vec<_> = sentence.collect();

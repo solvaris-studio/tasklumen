@@ -14,8 +14,8 @@ use crate::{
 };
 use gpui_kit::{
     Context, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, StyledText,
-    UnderlineStyle, Window, canvas,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, UnderlineStyle, Window,
+    canvas,
     component::{Icon, Sizable as _, v_flex},
     div, px, uniform_list,
 };
@@ -961,8 +961,9 @@ impl MainView {
         if self.note != self.texts.text("now-asked", &name) {
             self.asked = None;
         } else if !now::is_open(self.latest().as_deref(), *app, &target.ids) {
-            self.note = self.texts.text("now-closed", &name);
+            let note = self.texts.text("now-closed", &name);
             self.asked = None;
+            self.set_note(note);
         }
     }
 
@@ -1053,7 +1054,7 @@ fn found(
             )
         })
         .collect::<Vec<_>>();
-    StyledText::new(name.to_owned()).with_highlights(marks)
+    super::marked::marked(name, marks)
 }
 
 /// A small button. The main one is filled with the accent colour; a disabled one does nothing.

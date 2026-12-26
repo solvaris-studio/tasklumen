@@ -3,6 +3,7 @@
 
 use super::{
     MainView,
+    marked::{has_rtl, stretches},
     pages::{PAGES, same},
     reach::{Reach as _, kept, show, take_wanted},
 };
@@ -11,7 +12,8 @@ use gpui_kit::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, ClickEvent, Context, Div, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement as _, PaintQuad, ParentElement as _, Pixels, Role,
     ScrollHandle, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
-    TextLayout, Window, accesskit::Action, canvas, div, point, px, quad, size, transparent_black,
+    TextAlign, TextLayout, Window, accesskit::Action, canvas, div, point, px, quad, size,
+    transparent_black,
 };
 use std::{cell::Cell, ops::Range, rc::Rc};
 use tasklumen_core::model::Page;
@@ -183,7 +185,7 @@ pub(super) fn word(
                     if !has_focus.is_focused(window) || !window.last_input_was_keyboard() {
                         return Vec::new();
                     }
-                    let parts = parts(&layout, &range);
+                    let parts = parts(&layout, window.text_style().text_align, &range);
                     if let Some(whole) = parts.iter().copied().reduce(|a, b| a.union(&b)) {
                         window.request_autoscroll(whole);
                     }
@@ -200,8 +202,22 @@ pub(super) fn word(
         .into_any_element()
 }
 
-/// Where these letters stand, one frame for each line.
-fn parts(layout: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+/// Where these letters stand, one frame for each line. Among letters from right to left the words can
+/// stand apart also in one line, and then each part has its frame.
+fn parts(layout: &TextLayout, align: TextAlign, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+    let around = px(AWAY + THICK);
+    // Below the line, so that the frame does not cross the foot of a "y".
+    let frame = |left: Pixels, right: Pixels, top: Pixels, height: Pixels| Bounds {
+        origin: point(left - around, top),
+        size: size(right - left + around * 2., height + around),
+    };
+    if has_rtl(&layout.text()) {
+        let parts = stretches(layout, align, range).into_iter();
+        return parts
+            .map(|part| part.place)
+            .map(|at| frame(at.left(), at.right(), at.top(), at.size.height))
+            .collect();
+    }
     let (Some(from), Some(to)) = (
         layout.position_for_index(range.start),
         layout.position_for_index(range.end),
@@ -209,30 +225,13 @@ fn parts(layout: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
         return Vec::new();
     };
     let (text, line) = (layout.bounds(), layout.line_height());
-    let around = px(AWAY + THICK);
     let mut found = Vec::new();
     let mut top = from.y;
-    // From right to left a line begins at the right edge of the text. A name in Latin letters
-    // inside it still runs from left to right, so the two ends of a line are sorted.
-    let (begin, end) = if crate::direction::is_rtl() {
-        (text.right(), text.left())
-    } else {
-        (text.left(), text.right())
-    };
     while top <= to.y {
-        let first = if top == from.y { from.x } else { begin };
-        let last = if top == to.y { to.x } else { end };
-        let (left, right) = if first <= last {
-            (first, last)
-        } else {
-            (last, first)
-        };
+        let left = if top == from.y { from.x } else { text.left() };
+        let right = if top == to.y { to.x } else { text.right() };
         if right > left {
-            found.push(Bounds {
-                origin: point(left - around, top),
-                // Below the line, so that the frame does not cross the foot of a "y".
-                size: size(right - left + around * 2., line + around),
-            });
+            found.push(frame(left, right, top, line));
         }
         top += line;
     }

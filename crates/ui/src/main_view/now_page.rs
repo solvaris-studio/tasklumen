@@ -8,6 +8,7 @@ use super::{
     grid::Reads as _,
     heard::Heard as _,
     lit_paragraph,
+    marked::Marked,
     pages::list_width,
     paragraph,
     shapes::{self, Drawn as _, Shapes as _},
@@ -23,7 +24,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
     ParentElement as _, Role, ScrollStrategy, StatefulInteractiveElement as _, Styled as _,
-    StyledText, TextRun, Window, component::v_flex, div, font, px,
+    TextRun, Window, component::v_flex, div, font, px,
 };
 use tasklumen_core::history::UserMark;
 use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, RowRef, Snapshot};
@@ -537,7 +538,7 @@ impl MainView {
     fn words_that_lead(
         &self,
         id: (&'static str, usize),
-        words: StyledText,
+        words: Marked,
         spans: &[Span],
         (ranges, actions): (Vec<std::ops::Range<usize>>, Vec<ActionId>),
         stop: &mut usize,
@@ -570,11 +571,13 @@ impl MainView {
         });
         let stops: Vec<_> = stops.flatten().collect();
         let view = cx.weak_entity();
-        let words = InteractiveText::new(id, words).on_click(ranges, move |which, window, cx| {
-            // The window can be gone, and then there is nothing to open.
-            let _ = view.update(cx, |this, cx| {
-                this.carry_out_now(actions[which], None, window, cx);
-            });
+        let words = words.interactive(|words| {
+            InteractiveText::new(id, words).on_click(ranges, move |which, window, cx| {
+                // The window can be gone, and then there is nothing to open.
+                let _ = view.update(cx, |this, cx| {
+                    this.carry_out_now(actions[which], None, window, cx);
+                });
+            })
         });
         div()
             .relative()

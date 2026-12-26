@@ -4,6 +4,7 @@
 use super::{
     MainView,
     grid::Reads as _,
+    marked::marked,
     reach::Reach as _,
     shapes::{self, Drawn as _, Shapes as _},
     title_bar,
@@ -18,7 +19,7 @@ use crate::{
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, HighlightStyle,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Role, ScrollStrategy,
-    StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle, Window,
+    StatefulInteractiveElement as _, Styled as _, UnderlineStyle, Window,
     component::{
         Icon, IconName, Sizable as _,
         input::{Enter, Escape, Input, InputEvent, InputState, MoveDown, MoveUp},
@@ -531,7 +532,7 @@ impl MainView {
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .child(StyledText::new(entry.words.clone()).with_highlights(marks)),
+                    .child(marked(entry.words.clone(), marks)),
             )
             .children(entry.fact.clone().map(|fact| {
                 div()

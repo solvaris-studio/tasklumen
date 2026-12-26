@@ -6,7 +6,7 @@ use crate::{
 use gpui_kit::{
     AppContext as _, Context, Entity, FocusHandle, FontWeight, HighlightStyle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
-    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task, UnderlineStyle,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, UnderlineStyle,
     UniformListScrollHandle, Window, accesskit,
     component::{
         ActiveTheme as _,
@@ -15,6 +15,7 @@ use gpui_kit::{
     },
     div, px,
 };
+use marked::{Marked, marked};
 use std::sync::Arc;
 use tasklumen_core::history::HistoryControl;
 pub use tasklumen_core::model::Page;
@@ -671,7 +672,7 @@ fn to_rows<A: gpui_kit::Action>(
 
 /// One paragraph of the sentence. The subject, the word for a resource and the name of an app are
 /// strong; a resource also has a thin line (`system.md` 7).
-fn paragraph(spans: &[tasklumen_i18n::Span], strong: FontWeight, line: Hsla) -> StyledText {
+fn paragraph(spans: &[tasklumen_i18n::Span], strong: FontWeight, line: Hsla) -> Marked {
     lit_paragraph(spans, strong, line, None)
 }
 
@@ -681,7 +682,7 @@ fn lit_paragraph(
     strong: FontWeight,
     line: Hsla,
     light: Option<(Hsla, f32)>,
-) -> StyledText {
+) -> Marked {
     let mut text = String::new();
     let mut highlights = Vec::new();
     for span in spans {
@@ -710,7 +711,7 @@ fn lit_paragraph(
             ));
         }
     }
-    StyledText::new(text).with_highlights(highlights)
+    marked(text, highlights)
 }
 
 /// For the tests: the sentence as it stands on the screen.
@@ -731,6 +732,7 @@ mod grid;
 mod heard;
 mod keys;
 mod look_back;
+mod marked;
 mod menu;
 mod minute;
 mod now_page;
