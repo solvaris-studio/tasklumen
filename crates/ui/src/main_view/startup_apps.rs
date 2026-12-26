@@ -118,7 +118,7 @@ impl MainView {
         match self.actions.switch_startup(item.source, &item.entry, on) {
             Ok(()) => self.startup.has_switched(key, on),
             Err(why) => {
-                let app = Value::Text(item.name.to_string());
+                let app = Value::Text(self.texts.name(&item.name).into_owned());
                 let text = match why {
                     Refused::NotFound => "startup-gone",
                     _ => "startup-refused",

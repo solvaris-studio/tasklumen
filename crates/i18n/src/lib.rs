@@ -22,8 +22,10 @@ pub use sentence::{Sentence, Span};
 pub use units::Units;
 
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
+use std::{borrow::Cow, sync::Arc};
 use tasklumen_core::model::Title;
 use tasklumen_core::rules::{Arg, Args, VariantId};
+use tasklumen_core::shown;
 use unic_langid::LanguageIdentifier;
 
 const EN_VERDICTS: &str = include_str!("../texts/en-verdicts.ftl");
@@ -150,10 +152,12 @@ fn has_rtl_letters(text: &str) -> bool {
 
 /// Every text of one language.
 pub struct Texts {
-    bundle: FluentBundle<FluentResource>,
+    bundle: Arc<FluentBundle<FluentResource>>,
     units: Units,
     /// The language reads from right to left, so values and paragraphs get their marks.
     rtl: bool,
+    /// See [`Texts::with_whole_names`].
+    whole_names: bool,
 }
 
 impl Texts {
@@ -215,9 +219,21 @@ impl Texts {
             bundle.add_resource_overriding(resource(text));
         }
         Self {
-            bundle,
+            bundle: Arc::new(bundle),
             units: language.units,
             rtl,
+            whole_names: false,
+        }
+    }
+
+    /// The same texts for what a program reads, such as JSON or a saved copy: of a long name nothing
+    /// is left out there. It still stands on one line, without what nobody sees.
+    pub fn with_whole_names(&self) -> Self {
+        Self {
+            bundle: self.bundle.clone(),
+            units: self.units,
+            rtl: self.rtl,
+            whole_names: true,
         }
     }
 
@@ -288,7 +304,11 @@ impl Texts {
     pub fn marked_with(&self, id: &str, args: &Args, more: &[(&str, Value)]) -> Sentence {
         let mut values = FluentArgs::new();
         for (name, value) in more {
-            values.set(*name, self.fluent(value));
+            let value = match value {
+                Value::Text(text) => Value::Text(sentence::value(text)),
+                number => number.clone(),
+            };
+            values.set(*name, self.fluent(&value));
         }
         for (name, arg) in args.iter() {
             let value = match arg {
@@ -306,10 +326,25 @@ impl Texts {
         sentence
     }
 
+    /// A name that somebody else chose, fit to show: see [`shown`]. If there is nothing to see in it,
+    /// it says that.
+    pub fn name<'a>(&self, raw: &'a str) -> Cow<'a, str> {
+        let name = if self.whole_names {
+            shown::line(raw)
+        } else {
+            shown::name(raw)
+        };
+        if name.is_empty() {
+            let words = self.text("title-nothing-to-see", &[]);
+            return Cow::Owned(words.unwrap_or_else(|| "?".to_owned()));
+        }
+        name
+    }
+
     /// The name of a group, as people see it.
     pub fn title(&self, title: &Title) -> String {
         match title {
-            Title::Name(name) | Title::ServiceHost(name) => name.to_string(),
+            Title::Name(name) | Title::ServiceHost(name) => self.name(name).into_owned(),
             Title::SharedHost(count) => self
                 .text(
                     "title-shared-host",

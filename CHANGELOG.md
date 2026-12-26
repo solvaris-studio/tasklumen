@@ -56,8 +56,24 @@ All notable changes are listed here. The format follows
 - When the sentence on Now is about the memory, the map of the memory frames the app that it names.
 - On the page Performance the light is on the device that Now is about, also when another one that a rule
   reports stands above it in the list.
+- The last hour of the history, which is kept second by second, needs less memory. Each second held the room
+  for every app on the PC and not only for the rows that are kept: 10.6 KB, and now 0.3 KB. That is about 36 MB
+  less after an hour. Measured on one PC for five minutes before and after the change; the hour is calculated.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- The name of an app, a process, a service, a device or a user is always shown on one line, without
+  characters that cannot be seen or that turn the direction of the text around them: in the window, in what
+  you copy, and in the answers of `tl`. Of a name with more than 64 characters the middle is left out, and
+  the filters and Ctrl+K still find what stands there. The JSON of `tl` and the copy that Settings saves have
+  the whole name. Names in Hebrew, Arabic, Persian and the scripts of India keep the joiners between their
+  letters. If a name has nothing to see, Tasklumen says so.
+- The question before a single process is ended shows its PID, because two programs can have the same name.
+- On Startup apps, two entries that start the same command have a switch of their own each. Before, a click
+  on one could show the other as switched too.
+- In the table that Settings saves, a name that looks like a formula stays a text also in a spreadsheet that
+  splits at semicolons. Several findings in one row now stand with " / " between them.
+- Find answers quickly for a port with thousands of connections. It shows the first 500, and at least one
+  of every program, and says how many more there are.
 - A program that gives its windows the name of another app for the taskbar is no longer counted as a part of
   that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
 - A program is an app in the list also if its window is called like the ones that Windows shows around a Store

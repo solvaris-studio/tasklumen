@@ -210,8 +210,16 @@ mod tests {
             .unwrap();
         let user = Sid::SYSTEM;
         let mark = crate::hex::encode(&crate::win::random::bytes::<8>().unwrap());
-        EventLog::open()
-            .unwrap()
+        // For a moment after a new source, Windows can refuse to open it.
+        let mut log = EventLog::open();
+        for _ in 0..50 {
+            if log.is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            log = EventLog::open();
+        }
+        log.unwrap()
             .write(Event::Grant, &[("requester", &user), ("mark", &mark)], None)
             .unwrap();
         let query = format!(

@@ -241,3 +241,42 @@ fn the_simulated_pc_answers_and_the_selection_is_kept_by_its_key() {
     assert_eq!(chosen.len(), 1);
     assert_eq!(chosen[0].key, keys[0]);
 }
+
+#[test]
+fn two_entries_with_the_same_command_are_two_entries() {
+    let texts = Texts::english();
+    let twin = |entry: &str, source| StartupItem {
+        entry: entry.into(),
+        command: "C:\\sync.exe".into(),
+        ..item(
+            "Harbor Sync",
+            Sig::Value(true),
+            Sig::Value(Impact::Low),
+            source,
+        )
+    };
+    // Two values of one registry key, and two shortcuts in one folder.
+    for (source, names) in [
+        (StartupSource::UserRun, ["Sync", "Sync at sign-in"]),
+        (StartupSource::UserFolder, ["Sync.lnk", "Sync (2).lnk"]),
+    ] {
+        let mut asked = answered(names.map(|name| twin(name, source)).into());
+        let both = keys(&asked, &texts);
+        assert_eq!(both.len(), 2);
+        assert_ne!(both[0], both[1]);
+
+        // A click on the second switches the second, and the first stays as it is.
+        let second = key(&twin(names[1], source));
+        let (item, on) = asked.turn(&second).expect("it can be switched");
+        assert_eq!((&*item.entry, on), (names[1], false));
+        asked.has_switched(second.clone(), false);
+        asked.selected = Some(second);
+        let Page::Table { groups, .. } = page(&asked, &texts) else {
+            panic!("a table");
+        };
+        let rows: Vec<&Row> = groups.iter().flat_map(|group| &group.rows).collect();
+        let on: Vec<_> = rows.iter().map(|row| row.on).collect();
+        assert_eq!(on, [Some(true), Some(false)]);
+        assert_eq!(rows.iter().filter(|row| row.selected).count(), 1);
+    }
+}
