@@ -658,6 +658,7 @@ settings-updates-newer = Ha salido la versión { $version }. Su programa de inst
 settings-updates-scoop = Ha salido la versión { $version }. Scoop actualiza esta copia: scoop update tasklumen
 settings-updates-unverified = No se pudo verificar la información de la actualización, así que no se guardó nada.
 settings-updates-unconfirmed = No se pudo confirmar que esta sea la versión más reciente.
+settings-updates-unpublished = Ahora mismo no hay información de actualizaciones en GitHub. Tasklumen volverá a preguntar más tarde.
 settings-updates-unreachable = No se pudo conectar con GitHub. Tasklumen volverá a preguntar más tarde.
 settings-updates-now = Buscar ahora
 settings-updates-here = Ha salido la versión { $version }, y esta copia puede instalarla.

@@ -30,8 +30,8 @@ tasklumen-release new-key release.key
 tasklumen-release new-key recovery.key
 ```
 
-Both public halves go into `crates/update/src/keys.rs`, the only place for them. **There are none yet.**
-Until then every copy refuses every update and says so.
+Both public halves are in `crates/update/src/keys.rs`, the only place for them. Whoever changes them there
+does not merge it before the maintainer has compared both with the output of `new-key`.
 
 ## One release
 
@@ -58,8 +58,7 @@ there, set `TASKLUMEN_EPOCH` and `TASKLUMEN_SEQ` to the numbers in `order.toml` 
    come from too, but from `main` and not from a tag, so the script below does not take them.
 3. Push the tag `v1.4.0` for that commit of `main`. The workflow stops for a commit that is not on `main`. It
    builds everything on machines of GitHub, tests setup, and says where each file comes from.
-   - While `keys.rs` has no keys, it publishes the release. That is all.
-   - With keys, the release stays a draft, and the rest is up to the maintainer.
+   The release stays a draft, because `keys.rs` has keys, and the rest is up to the maintainer.
 4. On the PC of the maintainer, in a clean checkout of the tag:
 
    ```powershell
@@ -93,14 +92,13 @@ tasklumen-release check packages --over tasklumen-1.3.0-x64-installed-1.6.pkg
 ### Texts that change with 1.0.0
 
 1.0.0 is the first version with keys and also the first one that is no beta. From then on, what these files
-say about a beta, about keys, or about updates that do not come by themselves is wrong.
+say about a beta or about updates that do not come by themselves is wrong.
 
 - **In the pull request of the version**, because the tag and the notes of the release have them: `README.md`,
   `README.he.md`, `docs/INSTALL.md`, `docs/COMMAND_LINE.md`, `SECURITY.md`, `PRIVACY.md` ("Today"),
-  `ROADMAP.md`, `AGENTS.md`, `.github/ISSUE_TEMPLATE/antivirus_alarm.yml`, and in this folder `download.md`
-  and, with the keys, "There are none yet" above. Setup has to ask about updates from then on:
-  `ASKS_ABOUT_UPDATES` in `apps/setup/src/win/page.rs`. The app itself has to ask those who were never asked,
-  because they come from a beta or have the portable copy. That question is not written yet.
+  `ROADMAP.md`, `AGENTS.md`, `.github/ISSUE_TEMPLATE/antivirus_alarm.yml`, and in this folder `download.md`.
+  Setup asks about updates at a first install. Who was never asked, because the copy comes from a beta or is a
+  portable one, turns the check on in Settings: the app has no question of its own for them yet.
 - **After it is published**, because until then the website offers the version before: `MEASURED` in
   `site/config.mjs`, and in `site/text` the files `en.mjs`, `he.mjs`, `help.en.md`, `help.he.md` and
   `privacy.he.md`.
@@ -127,7 +125,8 @@ The first one runs `sign-release.ps1` against a pretended GitHub in a folder, wi
 Copies ask an address that never changes. So each channel has a GitHub release of its own, with the tag
 `stable` or `beta`, whose files are replaced. These two releases must not be immutable, and they are marked
 as pre-releases, because a link to the latest release must not lead there. Somebody makes them once, by hand,
-before the first release with keys:
+before the first release with keys. Until a release is in its channel, a copy that asks finds nothing there,
+says so in Settings, and asks again a day later:
 
 ```text
 gh release create stable --prerelease --title "Updates: stable" --notes "Copies of Tasklumen look here for new versions."
@@ -200,7 +199,7 @@ the source of an older version, to see what the copies of that version do.
 
 Programs and this tool trust other keys if two public halves, with a blank between them, are in
 `TASKLUMEN_TEST_KEYS` when they are built. Then their product is `tasklumen-test`, so they take no real
-release, and no real copy takes theirs.
+release, and no real copy takes theirs. `cargo xtask package` makes such programs only with `--quick`.
 
 The workflow `Update rehearsal` does this for every change of setup or of the updates. It makes such keys,
 builds an invented 1.0.0 and 1.0.1 with them, installs the published beta, and updates it to the first one

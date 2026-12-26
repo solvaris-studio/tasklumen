@@ -4,8 +4,8 @@
 //!
 //! The answer of the user lies in the settings. Without one there, the answer given to setup
 //! counts: the value [`registry::UPDATE_CHECK`] in the entry of this copy in Settings > Apps.
-//! Without either nothing is asked. A version without keys asks nobody anyway, so the question at
-//! the first run comes with the first version that has keys.
+//! Without either nothing is asked: who has a copy from before setup had this question, or a portable
+//! one, turns the check on in Settings. A build without keys asks nobody at all.
 //!
 //! Only a click on Install downloads the newer version. In the copy that setup installed for all
 //! users, the setup beside this app then checks the package again and puts it in place, after the
@@ -374,8 +374,9 @@ fn answer(in_app: Option<bool>, of_setup: Option<u32>) -> Option<bool> {
     })
 }
 
-/// What Settings says about an answer, and whether it counts as the check of the day: only an
-/// answer that was verified does. After any other the app asks again in an hour.
+/// What Settings says about an answer, and whether it counts as the check of the day. One that was
+/// verified does, and so does "there is no such file": the server was reached, and asking it every
+/// hour would not bring a release sooner. After any other the app asks again in an hour.
 fn found(result: Result<(String, Offer), FetchError>, scoop: bool) -> (Found, bool) {
     let found = match result {
         Ok((version, Offer::Install)) if scoop => Found::Scoop(version),
@@ -384,11 +385,15 @@ fn found(result: Result<(String, Offer), FetchError>, scoop: bool) -> (Found, bo
         Err(FetchError::Release(UpdateError::NoKeys)) => Found::NoKeys,
         Err(FetchError::Release(UpdateError::Expired)) => Found::Unconfirmed,
         Err(FetchError::Release(_)) => Found::Unverified,
+        Err(FetchError::Server(404)) => Found::Unpublished,
         Err(FetchError::Server(_) | FetchError::Windows(_) | FetchError::Cancelled) => {
             Found::Unreachable
         }
     };
-    let answered = matches!(found, Found::Newer(_) | Found::Scoop(_) | Found::Newest);
+    let answered = matches!(
+        found,
+        Found::Newer(_) | Found::Scoop(_) | Found::Newest | Found::Unpublished
+    );
     (found, answered)
 }
 

@@ -14,7 +14,8 @@ use tasklumen_ipc::names::arg;
 /// page says so to the half that has administrator rights.
 pub const UPDATE_CHECK: &str = "--update-check";
 
-/// He does not. Scripts and winget can say this too. Without either word the app asks.
+/// He does not. Scripts and winget can say this too. Without either word there is no answer, and then
+/// the app does not look.
 pub const NO_UPDATE_CHECK: &str = "--no-update-check";
 
 /// Another start of this program has asked Windows for an administrator and got this one. With UAC
@@ -222,6 +223,19 @@ mod tests {
         };
         assert!(silent.is_silent && silent.command == Command::Install(choice));
         assert_eq!(command(""), Command::Install(Choice::default()));
+    }
+
+    /// Nobody saw the question, so nobody has said yes. Without an answer the app asks no server.
+    #[test]
+    fn a_silent_install_does_not_answer_about_updates() {
+        for (word, scope) in [("--user", Scope::User), ("--machine", Scope::Machine)] {
+            let choice = Choice {
+                scope: Some(scope),
+                update_check: None,
+            };
+            let line = format!("--silent {word}");
+            assert_eq!(command(&line), Command::Install(choice), "{line}");
+        }
     }
 
     #[test]

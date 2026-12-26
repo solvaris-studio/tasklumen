@@ -602,6 +602,7 @@ settings-updates-newer = バージョン { $version } が公開されていま�
 settings-updates-scoop = バージョン { $version } が公開されています。Scoop でこのコピーを更新できます: scoop update tasklumen
 settings-updates-unverified = 更新の情報を検証できなかったため、何も保存していません。
 settings-updates-unconfirmed = これが最新バージョンかどうかを確認できませんでした。
+settings-updates-unpublished = 現在、GitHub に更新の情報はありません。Tasklumen は後でもう一度問い合わせます。
 settings-updates-unreachable = GitHub に接続できませんでした。Tasklumen は後でもう一度問い合わせます。
 settings-updates-now = 今すぐ確認
 settings-updates-here = バージョン { $version } が公開されていて、このコピーにインストールできます。

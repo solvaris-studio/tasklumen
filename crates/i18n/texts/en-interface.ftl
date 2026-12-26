@@ -661,6 +661,7 @@ settings-updates-newer = Version { $version } is out. Its setup on the releases 
 settings-updates-scoop = Version { $version } is out. Scoop updates this copy: scoop update tasklumen
 settings-updates-unverified = The update information could not be verified, so nothing was kept of it.
 settings-updates-unconfirmed = Could not confirm that this is the latest version.
+settings-updates-unpublished = There is no update information on GitHub right now. Tasklumen asks again later.
 settings-updates-unreachable = GitHub could not be reached. Tasklumen asks again later.
 settings-updates-now = Check now
 settings-updates-here = Version { $version } is out, and this copy can install it.

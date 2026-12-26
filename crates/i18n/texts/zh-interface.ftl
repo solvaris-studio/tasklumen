@@ -603,6 +603,7 @@ settings-updates-newer = 版本 { $version } 已发布。版本页面上它的�
 settings-updates-scoop = 版本 { $version } 已发布。Scoop 会更新这个副本：scoop update tasklumen
 settings-updates-unverified = 无法验证更新信息，所以没有保存任何内容。
 settings-updates-unconfirmed = 无法确认这是最新版本。
+settings-updates-unpublished = GitHub 上目前没有更新信息。Tasklumen 稍后会再次询问。
 settings-updates-unreachable = 无法连接到 GitHub。Tasklumen 稍后会再次询问。
 settings-updates-now = 立即检查
 settings-updates-here = 版本 { $version } 已发布，这个副本可以安装它。
