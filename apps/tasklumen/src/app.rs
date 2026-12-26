@@ -5,6 +5,7 @@ use crate::{
     tray, uninstall,
 };
 use std::future::Ready;
+use std::io::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
 use tasklumen_core::{
@@ -16,6 +17,7 @@ use tasklumen_ipc::ids::Nonce;
 use tasklumen_ipc::names::{arg, exit};
 use tasklumen_probe::{LiveProbe, ProbeOptions};
 use tasklumen_ui::gpui_kit::{self, QuitMode, WindowingRequest};
+use tasklumen_update::order::Order;
 
 /// What the command line asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -25,7 +27,8 @@ pub(crate) struct Args {
     /// `--page-bench`: once real data is on the screen, turn every page twice, print how long each
     /// change took, then quit.
     pub(crate) page_bench: bool,
-    /// `--selfcheck`: end at once. Setup asks every program, to know that Windows lets it run.
+    /// `--selfcheck`: print the place of this program among the releases, as "1.7", and end at once.
+    /// Setup asks every program, to know that Windows lets it run, and does not read what it prints.
     pub(crate) self_check: bool,
     /// `--replacement-test <nonce>`: ask Windows for its Task Manager once, see whether the
     /// launcher answers, and end. Setup asks this before it replaces Windows Task Manager.
@@ -147,6 +150,9 @@ pub(crate) fn run() {
     marks::reached(Mark::Main);
     let args = Args::parse(std::env::args_os().skip(1));
     if args.self_check {
+        let Order { epoch, seq } = Order::THIS_BUILD;
+        // Only the test of a package reads it. That nobody listens is no reason to fail.
+        let _ = writeln!(std::io::stdout(), "{epoch}.{seq}");
         return;
     }
     if args.uninstall {

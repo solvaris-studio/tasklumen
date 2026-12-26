@@ -241,6 +241,12 @@ foreach ($of in 'stable', 'beta') {
 }
 $highest = (@($now.Values | ForEach-Object { $_.Release.seq }) + $ours.seq | Measure-Object -Maximum).Maximum
 $again = "Sign this version again into a new folder, with -Seq $($highest + 1) -Payloads '$built'"
+# An older version can have the higher number, if it was signed again after the newer one. No number
+# helps it, so this comes first.
+if ($now[$channel]) {
+    $newest = $now[$channel].Release.version
+    if ([semver] $newest -gt [semver] $Version) { throw "$channel has $newest already, which is newer than $Version" }
+}
 # A copy remembers one number for both channels, and refuses another release.json with the same one.
 foreach ($of in $now.Keys) {
     $theirs = $now[$of].Release
@@ -256,10 +262,9 @@ foreach ($of in $now.Keys) {
 if ($now['beta']) {
     $newest = $now['beta'].Release.version
     if ([semver] $newest -gt [semver] $Version) {
-        if ($channel -eq 'beta') { throw "beta has $newest already, which is newer than $Version" }
         $channels = @('stable')
-        Write-Host "beta keeps $newest, which is newer than $Version. It needs a new signature of its own:" -ForegroundColor Yellow
-        Write-Host 'see "Every 60 days" in README.md' -ForegroundColor Yellow
+        Write-Host "beta keeps $newest, which is newer than $Version. Right after this it needs a new" -ForegroundColor Yellow
+        Write-Host 'signature of its own: see "Every 60 days" in README.md' -ForegroundColor Yellow
     }
 }
 foreach ($of in $channels) {
@@ -269,7 +274,7 @@ foreach ($of in $channels) {
 $there = Get-Assets $channel
 foreach ($file in $made) {
     if ($there.Assets.ContainsKey($file.Name) -and -not (Test-Asset $there $file)) {
-        throw "$channel has another file with the name $($file.Name). $again"
+        throw "$channel has another file with the name $($file.Name). If its upload broke off, delete it there and run this again. Otherwise: $again"
     }
 }
 # The draft could have changed since the files were tried.

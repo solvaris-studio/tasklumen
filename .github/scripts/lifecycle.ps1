@@ -8,8 +8,9 @@
 # With -Later, the package of a later version for an installed copy, the installed setup also puts that
 # version in place, as it does after a click on Install in the app. Both versions need the same keys.
 #
-# With -OrderFile, tools/release/order.toml, it checks that the programs have the number that stands
-# there. A package made with --quick has it only if TASKLUMEN_EPOCH and TASKLUMEN_SEQ were set.
+# With -OrderFile, tools/release/order.toml, it checks that setup, the app and the app in the portable
+# ZIP beside setup have the number that stands there. They come from two builds. A package made with
+# --quick has it only if TASKLUMEN_EPOCH and TASKLUMEN_SEQ were set.
 #
 # The per-user copy is installed, checked and removed too, with the command of its entry: once while
 # its app is open, which has to end first, and once while nothing runs.
@@ -68,6 +69,9 @@ function Get-HighestOrder {
     $bytes = [byte[]] (Get-Value $keys.Machine 'MaxSeq')
     if ($bytes.Count -eq 12) { "$([BitConverter]::ToUInt32($bytes, 0)).$([BitConverter]::ToUInt64($bytes, 4))" }
 }
+
+# The number inside an app. It has no console, so only a pipe makes PowerShell wait for it.
+function Get-AppOrder([string] $program) { "$(& $program --selfcheck | Out-String)".Trim() }
 
 # The number in order.toml, written in the same way.
 function Get-ExpectedOrder([string] $file) {
@@ -146,7 +150,14 @@ Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $version) 'CurrentVersion'
 Check ("$(Get-Value $keys.Machine 'InstallDir')".TrimEnd('\') -eq $machine) 'InstallDir'
 if ($OrderFile) {
     $expected = Get-ExpectedOrder $OrderFile
-    Check ((Get-HighestOrder) -eq $expected) "its number is $expected (it is $(Get-HighestOrder))"
+    Check ((Get-HighestOrder) -eq $expected) "the number of setup is $expected (it is $(Get-HighestOrder))"
+    $portable = Join-Path ([IO.Path]::GetTempPath()) "tasklumen-portable-$([guid]::NewGuid())"
+    Expand-Archive ($Setup -replace 'tasklumen-setup-([^\\]+)\.exe$', 'tasklumen-portable-$1.zip') $portable
+    foreach ($program in (Join-Path $app 'tasklumen.exe'), (Join-Path $portable 'tasklumen.exe')) {
+        $number = Get-AppOrder $program
+        Check ($number -eq $expected) "the number of $program is $expected (it is $number)"
+    }
+    Remove-Item $portable -Recurse -Force
 }
 Check ((Get-Value $keys.MachineEntry 'DisplayName') -eq 'Tasklumen') 'entry: DisplayName without a version'
 Check ((Get-Value $keys.MachineEntry 'DisplayVersion') -eq $version) 'entry: DisplayVersion'
