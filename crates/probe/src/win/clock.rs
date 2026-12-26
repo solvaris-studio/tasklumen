@@ -1,13 +1,19 @@
 //! The three clocks of the probe.
 
-use std::{sync::LazyLock, time::Duration};
+use std::{
+    sync::{
+        LazyLock, Once,
+        atomic::{AtomicI64, Ordering},
+    },
+    time::Duration,
+};
 use tasklumen_core::model::Mono;
 use windows::Win32::{
     Foundation::FILETIME,
     System::{
         Performance::{QueryPerformanceCounter, QueryPerformanceFrequency},
         SystemInformation::GetSystemTimePreciseAsFileTime,
-        Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION},
+        Time::{GetTimeZoneInformation, TIME_ZONE_ID_INVALID, TIME_ZONE_INFORMATION},
         WindowsProgramming::QueryUnbiasedInterruptTime,
     },
 };
@@ -59,21 +65,34 @@ impl Clock {
     }
 }
 
-/// Seconds from UTC to the time of this PC now, summer time included.
+/// Seconds from UTC to the time of this PC now, summer time included. If Windows does not say it,
+/// it is the last one that it said, and UTC if it never did.
 pub(crate) fn utc_offset() -> i64 {
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    static SAID: Once = Once::new();
     let mut zone = TIME_ZONE_INFORMATION::default();
     // SAFETY: the structure outlives the call.
     let kind = unsafe { GetTimeZoneInformation(&raw mut zone) };
+    let Some(offset) = offset_of(kind, &zone) else {
+        SAID.call_once(|| log::warn!("Windows does not say the time zone"));
+        return LAST.load(Ordering::Relaxed);
+    };
+    LAST.store(offset, Ordering::Relaxed);
+    offset
+}
+
+/// `None`: Windows could not read the zone, and then nothing in it counts.
+fn offset_of(kind: u32, zone: &TIME_ZONE_INFORMATION) -> Option<i64> {
     // UTC = local time + bias, in minutes.
     let season = match kind {
+        TIME_ZONE_ID_INVALID => return None,
         // TIME_ZONE_ID_STANDARD and TIME_ZONE_ID_DAYLIGHT, which the crate does not name.
         1 => zone.StandardBias,
         2 => zone.DaylightBias,
         _ => 0,
     };
-    i64::from(zone.Bias)
-        .saturating_add(season.into())
-        .saturating_mul(-60)
+    let minutes = i64::from(zone.Bias).saturating_add(season.into());
+    Some(minutes.saturating_mul(-60))
 }
 
 /// Stands still until the test moves it. In milliseconds.
@@ -157,6 +176,19 @@ mod tests {
             time / 2 < time_awake && time_awake < time * 2,
             "{time_awake:?}"
         );
+    }
+
+    #[test]
+    fn a_zone_that_cannot_be_read_is_not_utc() {
+        let zone = TIME_ZONE_INFORMATION {
+            Bias: -120,
+            StandardBias: 0,
+            DaylightBias: -60,
+            ..TIME_ZONE_INFORMATION::default()
+        };
+        let hours = |kind| offset_of(kind, &zone).map(|seconds| seconds / 3600);
+        assert_eq!([0, 1, 2].map(hours), [Some(2), Some(2), Some(3)]);
+        assert_eq!(hours(TIME_ZONE_ID_INVALID), None);
     }
 
     #[test]

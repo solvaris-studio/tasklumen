@@ -3,7 +3,7 @@
 //! They run on threads of Windows, in the middle of its own work. So they may only take a note and
 //! ring a bell, and they must not end their own registration.
 
-use super::{OrWhy, ServiceHandle};
+use super::{OrWhy, ServiceHandle, owned::SleepReports};
 use crate::late::security::{unwatch_security, watch_security};
 use std::{
     ffi::c_void,
@@ -20,18 +20,19 @@ use windows::Win32::{
     Networking::WinSock::{AF_UNSPEC, NL_NETWORK_CONNECTIVITY_HINT},
     System::{
         Power::{
-            EFFECTIVE_POWER_MODE, EFFECTIVE_POWER_MODE_V2, EffectivePowerModeBalanced,
-            EffectivePowerModeBatterySaver, EffectivePowerModeBetterBattery,
-            EffectivePowerModeGameMode, EffectivePowerModeHighPerformance,
-            EffectivePowerModeMaxPerformance, EffectivePowerModeMixedReality,
-            PowerRegisterForEffectivePowerModeNotifications,
-            PowerUnregisterFromEffectivePowerModeNotifications,
+            DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, EFFECTIVE_POWER_MODE, EFFECTIVE_POWER_MODE_V2,
+            EffectivePowerModeBalanced, EffectivePowerModeBatterySaver,
+            EffectivePowerModeBetterBattery, EffectivePowerModeGameMode,
+            EffectivePowerModeHighPerformance, EffectivePowerModeMaxPerformance,
+            EffectivePowerModeMixedReality, PowerRegisterForEffectivePowerModeNotifications,
+            PowerUnregisterFromEffectivePowerModeNotifications, RegisterSuspendResumeNotification,
         },
         Services::{
             PSC_NOTIFICATION_REGISTRATION, SC_EVENT_TYPE, SubscribeServiceChangeNotifications,
             UnsubscribeServiceChangeNotifications,
         },
     },
+    UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_APMRESUMEAUTOMATIC},
 };
 
 /// The function of ours. Windows gets its address, so it stays where it is until nobody can call it
@@ -329,6 +330,59 @@ impl Drop for PowerModeReports {
     }
 }
 
+/// Windows reports that the PC woke up, until this is dropped. A PC that never really sleeps says it
+/// too, although its clocks show nothing.
+///
+/// A window would get a message about it, but every program can send that.
+#[derive(Debug)]
+pub(crate) struct WakeReports {
+    _registration: SleepReports,
+}
+
+impl WakeReports {
+    /// The function is never dropped, because Microsoft does not say whether it can still run after
+    /// the registration has ended. So it should not keep much alive.
+    pub(crate) fn of(report: impl Fn() + Send + Sync + 'static) -> Result<Self, Why> {
+        let receiver = Receiver::new(move |()| report());
+        // Microsoft does not say either how long this has to stay.
+        let how = Box::into_raw(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
+            Callback: Some(sleeps_or_wakes),
+            Context: receiver.address().cast_mut(),
+        }));
+        // SAFETY: with this flag it is the address of such a record. The types fit together, and
+        // after a success neither the record nor the receiver is ever dropped. The registration
+        // belongs to nobody yet.
+        let begun = unsafe {
+            RegisterSuspendResumeNotification(HANDLE(how.cast()), DEVICE_NOTIFY_CALLBACK)
+                .map(|registration| SleepReports::own(registration))
+        };
+        if begun.is_err() {
+            // SAFETY: there is no registration, so nobody reads or calls them. The record comes from
+            // a box.
+            unsafe {
+                receiver.free();
+                drop(Box::from_raw(how));
+            }
+        }
+        Ok(Self {
+            _registration: begun.or_why()?,
+        })
+    }
+}
+
+/// Windows calls it before a sleep, after every one, and again when the user is there.
+unsafe extern "system" fn sleeps_or_wakes(
+    receiver: *const c_void,
+    event: u32,
+    _: *const c_void,
+) -> u32 {
+    if event == PBT_APMRESUMEAUTOMATIC {
+        // SAFETY: it is the address in `WakeReports::of`, which stays valid for ever.
+        unsafe { Receiver::call(receiver, ()) };
+    }
+    0
+}
+
 fn power_mode(mode: EFFECTIVE_POWER_MODE) -> Option<PowerMode> {
     Some(match mode {
         m if m == EffectivePowerModeBatterySaver => PowerMode::Saver,
@@ -349,8 +403,11 @@ mod tests {
         sync::{Arc, mpsc},
         time::Duration,
     };
-    use windows::Win32::System::Services::{
-        OpenSCManagerW, SC_EVENT_DATABASE_CHANGE, SC_MANAGER_ENUMERATE_SERVICE,
+    use windows::Win32::{
+        System::Services::{
+            OpenSCManagerW, SC_EVENT_DATABASE_CHANGE, SC_MANAGER_ENUMERATE_SERVICE,
+        },
+        UI::WindowsAndMessaging::{PBT_APMRESUMESUSPEND, PBT_APMSUSPEND},
     };
 
     #[test]
@@ -389,6 +446,23 @@ mod tests {
             ServiceHandle::own(OpenSCManagerW(None, None, SC_MANAGER_ENUMERATE_SERVICE).unwrap())
         };
         assert!(ServiceReports::of(services, SC_EVENT_DATABASE_CHANGE, || {}).is_ok());
+    }
+
+    /// Nobody can let the PC sleep in a test, so this only plays what Windows calls.
+    #[test]
+    fn each_sleep_is_reported_once_when_it_is_over() {
+        assert!(WakeReports::of(|| {}).is_ok());
+        let (sender, wakes) = mpsc::channel();
+        let receiver = Receiver::new(move |()| {
+            let _ = sender.send(());
+        });
+        for event in [PBT_APMSUSPEND, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND] {
+            // SAFETY: the receiver is still there.
+            unsafe { sleeps_or_wakes(receiver.address(), event, std::ptr::null()) };
+        }
+        // SAFETY: nobody calls it any more.
+        unsafe { receiver.free() };
+        assert_eq!(wakes.iter().count(), 1);
     }
 
     #[test]
