@@ -9,6 +9,7 @@ use crate::system::{Doing, Question};
 use crate::texts::Texts;
 use crate::uninstall::Removed;
 use std::path::Path;
+use tasklumen_core::shown;
 use tasklumen_ipc::names::{PRODUCT, file};
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::error::WinError;
@@ -343,25 +344,16 @@ fn tool(value: &Value) -> String {
 /// On one line, not longer than the window, and without what nobody can see. Some of that turns the
 /// letters after it around, so that a name looks like another one.
 fn clean(text: &str) -> String {
-    let is_visible = |letter: &char| {
-        let is_mark = matches!(
-            letter,
-            '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
-        );
-        !letter.is_control() && !is_mark
-    };
-    text.chars().filter(is_visible).take(MOST_LETTERS).collect()
+    shown::line(text).chars().take(MOST_LETTERS).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fake::version;
+    use tasklumen_ipc::win::language::Language;
     use tasklumen_update::win::proof::NotProven;
     use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND};
-
-    const ENGLISH: u16 = 0x0409;
-    const HEBREW: u16 = 0x040d;
 
     fn error() -> WinError {
         WinError::new("the error of the test", ERROR_ACCESS_DENIED)
@@ -441,7 +433,7 @@ mod tests {
 
     #[test]
     fn every_problem_has_words_in_every_language() {
-        for texts in [ENGLISH, HEBREW].map(Texts::of) {
+        for texts in Language::ALL.map(Texts::of) {
             for problem in problems() {
                 for failed in [
                     Failed::Undone(problem.clone()),
@@ -464,7 +456,8 @@ mod tests {
         // The folder could say who uses this PC, and people send these texts to others.
         for problem in problems() {
             let is_about_a_path = matches!(problem, Problem::NotOurs(_));
-            let message = Message::failed(Texts::of(ENGLISH), Task::Mend, &problem.into());
+            let message =
+                Message::failed(Texts::of(Language::English), Task::Mend, &problem.into());
             let text = format!("{} {}", message.paragraphs(), message.details.unwrap());
             let has_path = text.contains(r"Tasklumen\app-");
             assert!(
@@ -478,7 +471,7 @@ mod tests {
     fn the_repair_line_stands_alone() {
         let stays = Problem::ReplacementStays(OffError::Windows(error()));
         let failed = Failed::Undone(stays);
-        for texts in [ENGLISH, HEBREW].map(Texts::of) {
+        for texts in Language::ALL.map(Texts::of) {
             let message = Message::failed(texts, Task::Remove, &failed);
             assert!(
                 message
@@ -490,13 +483,17 @@ mod tests {
         }
         // Without a wrong value in the registry nobody needs it.
         let refused = Problem::ReplacementRefused(OnError::Undone(error()));
-        let message = Message::failed(Texts::of(ENGLISH), Task::ReplaceOn, &refused.into());
+        let message = Message::failed(
+            Texts::of(Language::English),
+            Task::ReplaceOn,
+            &refused.into(),
+        );
         assert_eq!(message.command, None);
     }
 
     #[test]
     fn the_user_hears_of_what_he_does_not_expect() {
-        let texts = Texts::of(ENGLISH);
+        let texts = Texts::of(Language::English);
         let expected = [Now::TaskManager, Now::Previous(other_tool())];
         let unexpected = [
             Now::PreviousIsGone(other_tool()),
@@ -532,7 +529,7 @@ mod tests {
     fn a_name_from_another_program_fits_into_the_window() {
         let name = format!("a\n\u{202e}\tb{}", "x".repeat(5000));
         let programs = [name];
-        for texts in [ENGLISH, HEBREW].map(Texts::of) {
+        for texts in Language::ALL.map(Texts::of) {
             let asking = question(
                 texts,
                 Question::HeldOpen(Path::new(r"C:\a\tl.exe"), &programs),
@@ -549,7 +546,7 @@ mod tests {
     #[test]
     fn every_question_can_be_answered() {
         let (installed, new) = (version("2.0.0"), version("1.4.0"));
-        for texts in [ENGLISH, HEBREW].map(Texts::of) {
+        for texts in Language::ALL.map(Texts::of) {
             for one in [
                 Question::HeldOpen(Path::new("tl.exe"), &[]),
                 Question::OtherCopy,
