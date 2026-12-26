@@ -19,30 +19,5 @@ tasklumen-ipc.workspace = true
 tasklumen-release = { path = "../tools/release" }
 toml.workspace = true
 
-# A known load on the processor, memory, disk and graphics card, and the same numbers once from our
-# collectors and once from the counters of Windows.
-[target.'cfg(windows)'.dependencies]
-tasklumen-probe = { workspace = true, features = ["engine"] }
-windows = { workspace = true, features = [
-  "Win32_Foundation",
-  "Win32_Graphics_Direct3D",
-  "Win32_Graphics_Direct3D11",
-  "Win32_Graphics_Direct3D_Fxc",
-  "Win32_Graphics_Dxgi",
-  "Win32_Graphics_Dxgi_Common",
-  "Win32_NetworkManagement_IpHelper",
-  "Win32_NetworkManagement_Ndis",
-  "Win32_Networking_WinSock",
-  "Win32_Security",
-  "Win32_Storage_FileSystem",
-  "Win32_System_IO",
-  "Win32_System_Ioctl",
-  "Win32_System_Memory",
-  "Win32_System_Performance",
-  "Win32_System_ProcessStatus",
-  "Win32_System_SystemInformation",
-  "Win32_System_Threading",
-] }
-
 [lints]
 workspace = true

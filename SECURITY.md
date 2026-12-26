@@ -33,5 +33,15 @@ Only the newest version gets security fixes. While Tasklumen is in beta, that is
 - **Administrators.** Anyone with administrator rights can change Tasklumen and everything else on the
   PC.
 
-Some antivirus programs may warn about any new program that is not signed. That is not a vulnerability,
-but a normal issue about it is welcome.
+## Warnings of Windows and of antivirus programs
+
+The files are not signed yet, so SmartScreen warns about them, Smart App Control probably blocks them, and
+an antivirus program may report them. That is not a vulnerability. [Install, check and
+remove](docs/INSTALL.md) says what to do, and for an alarm of an antivirus program there is
+[a form](https://github.com/solvaris-studio/tasklumen/issues/new?template=antivirus_alarm.yml).
+
+## Complaints about a file
+
+Use the private form above too if a file of ours does harm, or if somebody offers a file as Tasklumen that
+is not from our [releases](https://github.com/solvaris-studio/tasklumen/releases). Say where you got it, and
+its SHA-256. We look into every report and answer within 14 days.

@@ -1,0 +1,55 @@
+name: Antivirus alarm
+description: An antivirus program reports, blocks or deletes Tasklumen.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Please get Tasklumen only from the [releases](https://github.com/solvaris-studio/tasklumen/releases) of this repository, and do not turn off your protection. If the SHA-256 of your file is not the one in `SHA256SUMS.txt` of that release, delete the file and use the [private form](https://github.com/solvaris-studio/tasklumen/security/advisories/new) instead.
+  - type: input
+    id: product
+    attributes:
+      label: Antivirus program and its version
+      placeholder: Microsoft Defender, security intelligence 1.4xx.xxx.0
+    validations:
+      required: true
+  - type: input
+    id: detection
+    attributes:
+      label: The name it gives the find
+      description: Exactly as it is written there. The makers search for it.
+      placeholder: Trojan:Win32/Wacatac.B!ml
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Tasklumen
+      placeholder: 0.1.0-beta.8
+    validations:
+      required: true
+  - type: input
+    id: file
+    attributes:
+      label: File, and its SHA-256
+      description: "The name of the file that was reported, and what `Get-FileHash <file>` says. If the file is gone: the one that you downloaded."
+      placeholder: tasklumen-setup-x64.exe, 25ebd6ac...
+    validations:
+      required: true
+  - type: dropdown
+    id: when
+    attributes:
+      label: When did it happen?
+      options:
+        - While downloading
+        - While installing or unpacking
+        - While Tasklumen was running
+        - After I let Tasklumen open in place of Windows Task Manager
+        - During a scan
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: What did the antivirus program do, and is there anything else?
+      description: Issues are public. Remove names of files, programs and people that you do not want to share, also from screenshots.
