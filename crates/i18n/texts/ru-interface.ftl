@@ -711,6 +711,7 @@ settings-updates-newer = Вышла версия { $version }. Её устано
 settings-updates-scoop = Вышла версия { $version }. Scoop обновляет эту копию: scoop update tasklumen
 settings-updates-unverified = Не удалось проверить сведения об обновлении, поэтому ничего не сохранено.
 settings-updates-unconfirmed = Не удалось подтвердить, что это последняя версия.
+settings-updates-unpublished = Сейчас на GitHub нет сведений об обновлениях. Tasklumen спросит позже.
 settings-updates-unreachable = GitHub недоступен. Tasklumen спросит позже.
 settings-updates-now = Проверить сейчас
 settings-updates-here = Вышла версия { $version }, и эта копия может её установить.

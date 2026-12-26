@@ -706,6 +706,7 @@ settings-updates-newer = גרסה { $version } יצאה. ה־setup שלה בדף
 settings-updates-scoop = גרסה { $version } יצאה. Scoop מעדכן את העותק הזה: scoop update tasklumen
 settings-updates-unverified = אי אפשר היה לאמת את המידע על העדכון, ולכן שום דבר ממנו לא נשמר.
 settings-updates-unconfirmed = אי אפשר היה לוודא שזו הגרסה האחרונה.
+settings-updates-unpublished = אין כרגע מידע על עדכונים ב־GitHub. Tasklumen ישאל שוב מאוחר יותר.
 settings-updates-unreachable = אין חיבור ל־GitHub. Tasklumen ישאל שוב מאוחר יותר.
 settings-updates-now = לבדוק עכשיו
 settings-updates-here = גרסה { $version } יצאה, והעותק הזה יכול להתקין אותה.

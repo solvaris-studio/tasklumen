@@ -25,6 +25,10 @@ All notable changes are listed here. The format follows
   to left, and a path keeps its order also if a folder in it has a Hebrew name. The names of programs that
   setup asks you to close are shown on one line, without hidden characters. The new texts were written with
   the help of AI, and corrections are welcome.
+- Tasklumen can update itself. Setup asks at a first install whether it may look once a day for a new version,
+  and Settings has the same switch. A silent install answers nothing, and then Tasklumen does not look. Every
+  copy takes only releases that are signed with our key, and installs one only when you press Install. While
+  GitHub has no signed release, Settings says so.
 - If an update that Settings started does not work, the window of setup says why.
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the

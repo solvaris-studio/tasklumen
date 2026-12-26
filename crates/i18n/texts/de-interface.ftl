@@ -664,6 +664,7 @@ settings-updates-newer = Version { $version } ist erschienen. Ihr Setup auf der 
 settings-updates-scoop = Version { $version } ist erschienen. Scoop aktualisiert diese Kopie: scoop update tasklumen
 settings-updates-unverified = Die Angaben zum Update konnten nicht geprüft werden, daher wurde nichts davon behalten.
 settings-updates-unconfirmed = Es ließ sich nicht bestätigen, dass dies die neueste Version ist.
+settings-updates-unpublished = Auf GitHub gibt es gerade keine Angaben zu Updates. Tasklumen fragt später erneut.
 settings-updates-unreachable = GitHub war nicht erreichbar. Tasklumen fragt später erneut.
 settings-updates-now = Jetzt suchen
 settings-updates-here = Version { $version } ist erschienen, und diese Kopie kann sie installieren.

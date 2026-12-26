@@ -13,7 +13,8 @@
 //!
 //! The names carry no version, so that a link to the newest release stays the same. Whatever is in
 //! `TASKLUMEN_EPOCH`, `TASKLUMEN_SEQ` and `TASKLUMEN_TEST_KEYS` goes into every program. Without the
-//! first two, a package that is not quick gets the numbers of `tools/release/order.toml`.
+//! first two, a package that is not quick gets the numbers of `tools/release/order.toml`. With the
+//! third, only a quick one is made: programs that trust the keys of a test are never a release.
 //!
 //! The notices of the crates inside the programs are written by cargo-about, which a package that
 //! is not quick needs (`cargo install cargo-about --locked`).
@@ -125,6 +126,8 @@ const NOTICES: &str = "third-party-licenses.html";
 /// What `crates/update/src/order.rs` reads.
 const EPOCH: &str = "TASKLUMEN_EPOCH";
 const SEQ: &str = "TASKLUMEN_SEQ";
+/// What `crates/update/src/verify.rs` trusts instead of our keys.
+const TEST_KEYS: &str = "TASKLUMEN_TEST_KEYS";
 
 /// The place of this release among all others, `tools/release/order.toml`.
 #[derive(Debug, Deserialize, PartialEq, Eq)]
@@ -163,7 +166,19 @@ impl Order {
     }
 }
 
+/// Only a quick package, which is no release, may trust the keys of a test. `are_set`: whether the
+/// environment has any, also an empty text.
+fn refuse_test_keys(quick: bool, are_set: bool) -> Result<()> {
+    ensure!(
+        quick || !are_set,
+        "{TEST_KEYS} is set. Programs with the keys of a test are never a release: add --quick, or \
+         remove the variable"
+    );
+    Ok(())
+}
+
 pub(crate) fn run(options: &Options) -> Result<()> {
+    refuse_test_keys(options.quick, std::env::var_os(TEST_KEYS).is_some())?;
     let arch = options.arch.map_or_else(Arch::this, Ok)?;
     let root = workspace()?;
     let out = match &options.out {
@@ -408,6 +423,14 @@ mod tests {
         ] {
             assert!(place(false, set).is_err(), "{set:?}");
             assert!(place(true, set).is_err(), "{set:?}");
+        }
+    }
+
+    #[test]
+    fn programs_with_test_keys_are_never_a_release() {
+        assert!(refuse_test_keys(false, true).is_err());
+        for (quick, are_set) in [(false, false), (true, false), (true, true)] {
+            assert!(refuse_test_keys(quick, are_set).is_ok());
         }
     }
 

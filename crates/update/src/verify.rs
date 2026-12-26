@@ -24,8 +24,8 @@ pub enum KeyRole {
     Recovery,
 }
 
-/// The public keys that this program trusts, from `keys.rs`. While that file has none, no release
-/// is accepted.
+/// The public keys that this program trusts, from `keys.rs`. Without any, no release would be
+/// accepted.
 ///
 /// A build for tests trusts keys of the tests instead, and has another
 /// [`PRODUCT`](crate::release::PRODUCT). They come from `TASKLUMEN_TEST_KEYS` in the environment of
@@ -536,6 +536,23 @@ mod tests {
             assert_ne!(one, two, "then the recovery key recovers nothing");
         }
         assert_eq!(PRODUCT == "tasklumen", TEST_KEYS.is_none());
+    }
+
+    /// Whatever keys this build trusts, these are the ones in the source.
+    #[test]
+    fn the_real_keys_are_two_good_ones_and_not_those_of_a_test() {
+        let public = crate::keys::PUBLIC.expect("copies could not update themselves");
+        let real = [key(public, 0), key(public, 65)];
+        assert_ne!(real[0], real[1], "then the recovery key recovers nothing");
+        for key in &real {
+            assert!(!VerifyingKey::from_bytes(key).unwrap().is_weak());
+            // Everybody can read the secret halves of the examples.
+            assert!(keys().iter().all(|(_, example)| example != key));
+        }
+        let trusted: Vec<_> = KEYS.iter().map(|(role, key)| (*role, *key)).collect();
+        let roles = [KeyRole::Release, KeyRole::Recovery];
+        let real: Vec<_> = roles.into_iter().zip(real).collect();
+        assert_eq!(trusted == real, TEST_KEYS.is_none());
     }
 
     #[test]
