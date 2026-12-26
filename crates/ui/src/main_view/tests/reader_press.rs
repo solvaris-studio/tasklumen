@@ -121,13 +121,18 @@ const QUESTIONS: [(Open, &str); 7] = [
                 closable: true,
                 windows: false,
             };
+            // It lies over the page, not over the window.
+            view.show(Page::Ports);
             view.ask_before_end(target, window, cx);
         },
         "q-end",
     ),
     (|view, window, cx| view.ask_to_stay(window, cx), "stay-quit"),
     (
-        |view, window, cx| view.ask_replacement(window, cx),
+        |view, window, cx| {
+            view.show(Page::Settings);
+            view.ask_replacement(window, cx);
+        },
         "instead-go",
     ),
     (
@@ -137,7 +142,9 @@ const QUESTIONS: [(Open, &str); 7] = [
                 name: "Print Spooler".into(),
                 op: crate::ServiceOp::Stop,
             };
-            view.press_admin(ask, window, cx);
+            // As `press_admin` does on a PC with the service.
+            view.admin_explain = Some(ask);
+            window.focus(&view.question_focus, cx);
         },
         "admin-explain-go",
     ),
