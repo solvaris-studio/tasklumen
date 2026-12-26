@@ -4,7 +4,7 @@
 use super::facts::somebody_is_there;
 use tasklumen_ipc::names::PRODUCT;
 use tasklumen_ipc::win::error::WinError;
-use tasklumen_ipc::win::language::{self, Language, embedded};
+use tasklumen_ipc::win::language::{self, Language, embedded_message};
 use tasklumen_ipc::win::replacement::repair_line;
 use tasklumen_ipc::win::wide::Wide;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -31,7 +31,7 @@ fn text(language: Language, error: WinError) -> String {
     let words = Words::of(language);
     let mut message = error.message();
     if language.is_from_right() {
-        message = embedded(&message);
+        message = embedded_message(&message);
     }
     format!(
         "{}\n\n{}\n{message}\n\n{}\n\n{}",
@@ -110,7 +110,7 @@ impl Words {
                 nothing_opened: "无法打开 Tasklumen，也无法打开 Windows 任务管理器。",
                 windows_says: "Windows 的消息：",
                 repair: "如果再次出现此问题，请以管理员身份打开终端并运行以下命令。之后 Windows \
-                         会重新打开自带的任务管理器：",
+                         会恢复使用自带的任务管理器：",
             },
             Language::Japanese => Self {
                 nothing_opened: "Tasklumen も Windows タスク マネージャーも開けませんでした。",

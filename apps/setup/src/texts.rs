@@ -17,7 +17,7 @@ mod portuguese;
 mod russian;
 mod spanish;
 
-use tasklumen_ipc::win::language::{Language, embedded};
+use tasklumen_ipc::win::language::{Language, embedded, embedded_message};
 
 macro_rules! texts {
     ($($(#[$about:meta])* $name:ident,)*) => {
@@ -190,18 +190,29 @@ impl Texts {
         self.language.is_from_right()
     }
 
-    /// Puts the values into a text.
+    /// Puts the values into a text. A value stays as it is, also if it has a name in braces itself.
     pub fn fill(&self, text: &str, values: &[(&str, &str)]) -> String {
-        let mut text = text.to_owned();
-        for (name, value) in values {
-            let name = format!("{{{name}}}");
-            text = if self.is_from_right() {
-                text.replace(&name, &embedded(value))
-            } else {
-                text.replace(&name, value)
+        let mut filled = String::new();
+        let mut rest = text;
+        while let Some((before, after)) = rest.split_once('{') {
+            filled.push_str(before);
+            let found = after.split_once('}').and_then(|(name, after)| {
+                let (_, value) = values.iter().find(|(one, _)| *one == name)?;
+                Some((name, *value, after))
+            });
+            let Some((name, value, after)) = found else {
+                filled.push('{');
+                rest = after;
+                continue;
             };
+            filled.push_str(&match name {
+                _ if !self.is_from_right() => value.to_owned(),
+                "message" => embedded_message(value),
+                _ => embedded(value),
+            });
+            rest = after;
         }
-        text
+        filled + rest
     }
 }
 
@@ -240,9 +251,44 @@ mod tests {
                 !text.contains("  ") && text.trim() == text,
                 "{language:?}: {name}: {text}"
             );
-            let is_translated = language == Language::English || text != english;
-            assert!(is_translated, "{language:?}: {name} is still English");
         }
+    }
+
+    /// So that no text was forgotten or put into the file of another language. If two languages do
+    /// say something with the same words, name the text and both of them here.
+    #[test]
+    fn no_two_languages_have_the_same_text() {
+        const SAME: [(&str, Language, Language); 0] = [];
+        for (number, one) in Language::ALL.into_iter().enumerate() {
+            for other in Language::ALL.into_iter().skip(number + 1) {
+                let texts = Texts::of(one)
+                    .each()
+                    .into_iter()
+                    .zip(Texts::of(other).each());
+                for ((name, text), (_, of_other)) in texts {
+                    let is_known = SAME.contains(&(name, one, other));
+                    assert_eq!(text == of_other, is_known, "{one:?}, {other:?}: {name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_value_with_braces_stays_as_it_is() {
+        let texts = Texts::of(Language::English);
+        let values = [("programs", "{file} {programs}"), ("file", "{programs}")];
+        let filled = texts.fill("{programs}: {file}, {other} {", &values);
+        assert_eq!(filled, "{file} {programs}: {programs}, {other} {");
+    }
+
+    #[test]
+    fn a_message_of_a_hebrew_windows_has_no_marks() {
+        let texts = Texts::of(Language::Hebrew);
+        let message = "Windows לא יכול לאמת את החתימה.";
+        let filled = texts.fill("{message}", &[("message", message)]);
+        assert_eq!(filled, message);
+        let filled = texts.fill("{message}", &[("message", "Access is denied.")]);
+        assert_eq!(filled, "\u{202a}Access is denied.\u{202c}");
     }
 
     #[test]

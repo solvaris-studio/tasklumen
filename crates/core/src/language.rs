@@ -2,7 +2,7 @@
 //!
 //! The window has its texts in files of their own. The programs around it, which run with
 //! administrator rights or when the window does not open, have a few fixed texts compiled in. All
-//! of them ask here, so that nobody meets two languages.
+//! of them ask here, so that they choose in the same way.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
@@ -79,10 +79,11 @@ impl Language {
 
 /// Chinese in its traditional letters, as in Taiwan, Hong Kong and Macau. Tasklumen has only the
 /// simplified ones, which these readers do not take for their own: the next language of the list
-/// is better.
+/// is better. If the tag names the letters, they count and not the place.
 fn is_traditional_chinese(tag: &str) -> bool {
-    let mut parts = tag.split(['-', '_']);
-    parts.next() == Some("zh") && parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo"))
+    let parts: Vec<_> = tag.split(['-', '_']).collect();
+    let has = |part: &str| parts.contains(&part);
+    parts[0] == "zh" && !has("hans") && ["hant", "tw", "hk", "mo"].into_iter().any(has)
 }
 
 /// A value for a text that is read from right to left, in a dialog of Windows. Between these two
@@ -92,14 +93,24 @@ fn is_traditional_chinese(tag: &str) -> bool {
 /// The marks count only on the line where they are, and Windows breaks a long line where it likes. So
 /// the texts give a path a line of its own.
 ///
-/// A value that begins from the right, such as what a Hebrew Windows says, needs no marks. Nor may a
-/// command have them that somebody copies into a terminal.
+/// A value that begins from the right needs no marks. Nor may a command have them that somebody
+/// copies into a terminal. For a message of Windows there is [`embedded_message`].
 pub fn embedded(value: &str) -> String {
     let first = value.chars().find(|letter| letter.is_alphabetic());
     if first.is_some_and(is_from_right) {
         value.to_owned()
     } else {
         format!("\u{202A}{value}\u{202C}")
+    }
+}
+
+/// The same for what Windows says. A Hebrew sentence can begin with a Latin word, such as "Windows",
+/// so here one letter from the right is enough to leave the text as it is.
+pub fn embedded_message(message: &str) -> String {
+    if message.contains(is_from_right) {
+        message.to_owned()
+    } else {
+        embedded(message)
     }
 }
 
@@ -124,6 +135,8 @@ mod tests {
             ("pt-PT", Language::Portuguese),
             ("RU-ru", Language::Russian),
             ("zh-Hans-SG", Language::Chinese),
+            ("zh-Hans-HK", Language::Chinese),
+            ("zh-Hans-MO", Language::Chinese),
             ("ja", Language::Japanese),
         ] {
             assert_eq!(Language::first_of(&[tag]), language, "{tag}");
@@ -158,8 +171,22 @@ mod tests {
         for value in [r"D:\Dana", r"D:\דנה\Files", "1.4.0", "?"] {
             assert_eq!(embedded(value), format!("\u{202A}{value}\u{202C}"));
         }
-        let message = "הגישה נדחתה. (os error 5)";
-        assert_eq!(embedded(message), message);
+        assert_eq!(embedded("דנה.exe"), "דנה.exe");
+    }
+
+    #[test]
+    fn a_message_of_windows_keeps_the_direction_of_its_language() {
+        for message in [
+            "הגישה נדחתה. (os error 5)",
+            "Windows לא יכול לאמת את החתימה הדיגיטלית של קובץ זה.",
+        ] {
+            assert_eq!(embedded_message(message), message);
+        }
+        let message = "Access is denied. (os error 5)";
+        assert_eq!(
+            embedded_message(message),
+            format!("\u{202A}{message}\u{202C}")
+        );
     }
 
     #[test]

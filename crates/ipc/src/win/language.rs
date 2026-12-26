@@ -3,9 +3,9 @@
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::core::PWSTR;
 
-pub use tasklumen_core::language::{Language, embedded};
+pub use tasklumen_core::language::{Language, embedded, embedded_message};
 
-/// The language in which this user gets the texts of Tasklumen. English if Windows does not say.
+/// The language for the account with which this program runs. English if Windows does not say.
 pub fn of_windows() -> Language {
     Language::first_of(&preferred())
 }

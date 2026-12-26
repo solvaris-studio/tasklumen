@@ -25,6 +25,7 @@ All notable changes are listed here. The format follows
   to left, and a path keeps its order also if a folder in it has a Hebrew name. The names of programs that
   setup asks you to close are shown on one line, without hidden characters. The new texts were written with
   the help of AI, and corrections are welcome.
+- If an update that Settings started does not work, the window of setup says why.
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
   numbers that change every second, and nothing while another window is in front.

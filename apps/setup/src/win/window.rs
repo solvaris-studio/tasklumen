@@ -12,7 +12,8 @@ use tasklumen_ipc::win::error::Result;
 use tasklumen_ipc::win::language;
 use tasklumen_ipc::win::shell::open_inbox;
 
-/// In the language in which this user sees Windows, as the app chooses it.
+/// In the language of the account with which setup runs, chosen as the app chooses it. If another
+/// account approved the question of Windows for an administrator, that is the language of that one.
 pub fn texts() -> &'static Texts {
     Texts::of(language::of_windows())
 }
