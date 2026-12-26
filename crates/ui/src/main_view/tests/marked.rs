@@ -1,15 +1,20 @@
 //! The lines under words, in a text system that puts letters where Windows does: Hebrew from right to
 //! left, and names in Latin letters and numbers inside it from left to right.
 
-use super::super::marked::marked;
-use gpui_kit::{
-    Bounds, Context, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, HighlightStyle,
-    IntoElement, LineLayout, NoopTextSystem, ParentElement as _, Pixels, PlatformTextSystem,
-    Render, RenderGlyphParams, Result, ShapedGlyph, ShapedGlyphs, Size, Styled as _, StyledText,
-    TestAppContext, TestDispatcher, TextRenderingMode, UnderlineStyle, Window, black, div, point,
-    px,
+use super::{
+    super::{marked::marked, stops},
+    draw, reader,
 };
-use std::{borrow::Cow, sync::Arc};
+use crate::theme::Tokens;
+use gpui_kit::{
+    AnyElement, Bounds, Context, DevicePixels, FocusHandle, Font, FontId, FontMetrics, FontRun,
+    GlyphId, HighlightStyle, InteractiveElement as _, InteractiveText, IntoElement, LineLayout, NoopTextSystem,
+    ParentElement as _, Pixels, PlatformTextSystem, Render, RenderGlyphParams, Result,
+    ScaledPixels, ShapedGlyph, ShapedGlyphs, Size, Styled as _, StyledText, TestAppContext,
+    TestDispatcher, TextLayout, TextRenderingMode, UnderlineStyle, Window, base::LayoutDirection,
+    black, component, div, point, px, size,
+};
+use std::{borrow::Cow, ops::Range, sync::Arc};
 
 /// The width of a letter.
 const EM: f32 = 6.;
@@ -103,20 +108,36 @@ fn on_screen(text: &str) -> Vec<usize> {
     runs.flatten().collect()
 }
 
-/// A text with these words marked, as wide as this many letters.
+/// A text with these words marked.
+#[derive(Clone)]
 struct Page {
     text: &'static str,
     words: &'static str,
+    /// So many letters wide.
     width: f32,
     /// At the right edge, as the window in Hebrew has it.
     right: bool,
     /// Without our code, to compare.
     library: bool,
+    place: Place,
+    /// The keyboard is on the words.
+    focus: Option<FocusHandle>,
 }
 
-impl Render for Page {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+/// What the text stands in.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    Sentence,
+    /// A row of Processes: a name that does not fit ends with "…".
+    Processes,
+    /// An entry of Ctrl+K: a name that does not fit is cut at the edge.
+    Palette,
+}
+
+impl Page {
+    fn text(&self) -> (AnyElement, TextLayout, Range<usize>) {
         let from = self.text.find(self.words).unwrap();
+        let range = from..from + self.words.len();
         let line = UnderlineStyle {
             thickness: px(1.),
             color: Some(black()),
@@ -126,14 +147,47 @@ impl Render for Page {
             underline: Some(line),
             ..HighlightStyle::default()
         };
-        let marks = vec![(from..from + self.words.len(), mark)];
-        let text = if self.library {
-            StyledText::new(self.text)
-                .with_highlights(marks)
-                .into_any_element()
+        let marks = vec![(range.clone(), mark)];
+        // Only the words of a sentence can be clicked.
+        let click = self.place == Place::Sentence;
+        let clicked = |text| InteractiveText::new("words", text);
+        if self.library {
+            let text = StyledText::new(self.text).with_highlights(marks);
+            let layout = text.layout().clone();
+            let text = if click {
+                clicked(text).into_any_element()
+            } else {
+                text.into_any_element()
+            };
+            (text, layout, range)
         } else {
-            marked(self.text, marks).into_any_element()
-        };
+            let text = marked(self.text, marks);
+            let layout = text.layout().clone();
+            let text = if click {
+                text.interactive(clicked)
+            } else {
+                text.into_any_element()
+            };
+            (text, layout, range)
+        }
+    }
+}
+
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (text, layout, range) = self.text();
+        let palette = Tokens::get().now(false);
+        let stop = self.focus.as_ref().map(|focus| {
+            stops::word(
+                0,
+                focus,
+                layout,
+                range,
+                String::new(),
+                &palette,
+                |_, _, _| {},
+            )
+        });
         let place = div()
             .ml(px(LEFT))
             .w(px(EM * self.width))
@@ -144,40 +198,123 @@ impl Render for Page {
         } else {
             place
         };
-        div().size_full().child(place.child(text))
+        let row = component::h_flex().debug_selector(|| "row".into());
+        let name = div().debug_selector(|| "name".into());
+        let after = || {
+            div()
+                .debug_selector(|| "after".into())
+                .child("AB")
+                .into_any_element()
+        };
+        // As `pages.rs` and `palette.rs` build them.
+        let inside = match self.place {
+            Place::Sentence => div().relative().child(text).children(stop),
+            Place::Processes => row
+                .gap(px(EM))
+                .min_w_0()
+                .child(name.truncate().child(text))
+                .child(after()),
+            Place::Palette => row
+                .gap(px(EM))
+                .child(
+                    name.flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .child(text),
+                )
+                .child(after()),
+        };
+        div().size_full().child(place.child(inside))
     }
 }
 
-/// The lines under the words: the row, and from which letter to which, counted from the left.
-fn lines(page: Page) -> Vec<(i32, i32, i32)> {
-    let system = Arc::new(BothWays(NoopTextSystem::new()));
-    let mut cx = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, system);
-    let (_, window) = cx.add_window_view(|_, _| page);
-    window.run_until_parked();
-    let mut found = window.update(|window, _| {
-        let scale = window.scale_factor();
-        let lines = window.painted_underlines().into_iter();
-        let lines = lines.map(|line| {
-            let at = line.bounds.map(|side| side.0 / scale);
-            let letter = |x: f32| ((x - LEFT) / EM).round() as i32;
-            let row = (at.origin.y / LINE).floor() as i32;
-            (row, letter(at.left()), letter(at.right()))
-        });
-        lines.collect::<Vec<_>>()
-    });
-    found.sort_unstable();
-    cx.quit();
-    found
+/// The row, and from which letter to which, counted from the left.
+type At = (i32, i32, i32);
+
+struct Drawn {
+    lines: Vec<At>,
+    frames: Vec<At>,
+    /// The row, the name in it and what stands after it.
+    places: Vec<Option<Bounds<Pixels>>>,
+    /// What a screen reader was given.
+    heard: Vec<String>,
 }
 
-fn hebrew(text: &'static str, words: &'static str, width: f32) -> Vec<(i32, i32, i32)> {
-    lines(Page {
+fn drawn(mut page: Page, keyboard: bool) -> Drawn {
+    let system = Arc::new(BothWays(NoopTextSystem::new()));
+    let mut cx = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, system);
+    let way = if page.right {
+        LayoutDirection::Rtl
+    } else {
+        LayoutDirection::Ltr
+    };
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::direction::set(way, cx);
+    });
+    let (_, window) = cx.add_window_view(|window, cx| {
+        if keyboard {
+            let focus = cx.focus_handle();
+            window.focus(&focus, cx);
+            page.focus = Some(focus);
+        }
+        page
+    });
+    reader::in_front(window);
+    window.simulate_keystrokes("a");
+    draw(window);
+    let (mut lines, mut frames) = window.update(|window, _| {
+        let scale = window.scale_factor();
+        // `around`: how far a frame stands from its letters.
+        let at = |bounds: Bounds<ScaledPixels>, around: f32| {
+            let bounds = bounds.map(|side| side.0 / scale);
+            let letter = |x: f32| ((x - LEFT) / EM).round() as i32;
+            let row = (bounds.origin.y / LINE).floor() as i32;
+            let (left, right) = (bounds.left() + around, bounds.right() - around);
+            (row, letter(left), letter(right))
+        };
+        let lines = window.painted_underlines().into_iter();
+        let lines: Vec<_> = lines.map(|line| at(line.bounds, 0.)).collect();
+        let frames = window.painted_quads().into_iter();
+        let frames = frames.filter(|quad| quad.border_widths.top.0 > 0.);
+        let frames: Vec<_> = frames.map(|quad| at(quad.bounds, 3.)).collect();
+        (lines, frames)
+    });
+    lines.sort_unstable();
+    frames.sort_unstable();
+    // The library paints each side of a frame for itself.
+    frames.dedup();
+    let places = ["row", "name", "after"].map(|part| window.debug_bounds(part));
+    let mut heard: Vec<_> = reader::nodes(window).iter().map(|node| node.to_string()).collect();
+    heard.sort_unstable();
+    cx.quit();
+    Drawn {
+        lines,
+        frames,
+        places: places.to_vec(),
+        heard,
+    }
+}
+
+fn page(text: &'static str, words: &'static str, width: f32, right: bool) -> Page {
+    Page {
         text,
         words,
         width,
-        right: true,
+        right,
         library: false,
-    })
+        place: Place::Sentence,
+        focus: None,
+    }
+}
+
+/// The lines under words in Hebrew, after a look that the frame of the keyboard is around the same
+/// letters.
+fn hebrew(text: &'static str, words: &'static str, width: f32) -> Vec<At> {
+    let drawn = drawn(page(text, words, width, true), true);
+    assert_eq!(drawn.frames, drawn.lines, "{words} in {text}");
+    drawn.lines
 }
 
 #[test]
@@ -198,38 +335,88 @@ fn a_name_or_a_number_inside_hebrew_has_its_line_too() {
     assert_eq!(hebrew("אבג AB 12 דה", "דה", 12.), [(0, 0, 2)]);
     // Words that follow each other and stand apart have two lines.
     assert_eq!(hebrew("אבג AB 12 דה", "ג AB", 12.), [(0, 3, 5), (0, 8, 10)]);
+    // On the screen: חז 12 והד גבא
+    assert_eq!(hebrew("אבג דהו 12 זח", "דהו 12", 13.), [(0, 3, 9)]);
 }
 
 #[test]
 fn in_hebrew_the_line_goes_on_in_the_next_row() {
-    // On the screen: " והד גבא" with the space over the edge, and below it "חז" at the right.
-    assert_eq!(hebrew("אבג דהו זח", "דהו זח", 7.), [(0, -1, 3), (1, 5, 7)]);
+    // On the screen: "והד גבא", and below it "חז" at the right.
+    assert_eq!(hebrew("אבג דהו זח", "דהו זח", 7.), [(0, 0, 3), (1, 5, 7)]);
 }
 
 #[test]
 fn a_hebrew_name_in_an_english_sentence_has_its_line() {
-    let page = |words| Page {
-        text: "AB אבג CD",
-        words,
-        width: 12.,
-        right: false,
-        library: false,
-    };
     // On the screen: AB גבא CD
-    assert_eq!(lines(page("אבג")), [(0, 3, 6)]);
-    assert_eq!(lines(page("CD")), [(0, 7, 9)]);
+    let lines = |words| drawn(page("AB אבג CD", words, 12., false), false).lines;
+    assert_eq!(lines("אבג"), [(0, 3, 6)]);
+    assert_eq!(lines("CD"), [(0, 7, 9)]);
 }
 
 #[test]
 fn in_english_the_library_draws_the_lines_as_before() {
-    let page = |library| Page {
-        text: "one two three",
-        words: "two three",
-        width: 8.,
-        right: false,
-        library,
+    let ours = page("one two three", "two three", 8., false);
+    let library = Page {
+        library: true,
+        ..ours.clone()
     };
-    let ours = lines(page(false));
-    assert_eq!(ours, [(0, 4, 8), (1, 0, 5)]);
-    assert_eq!(ours, lines(page(true)));
+    let ours = drawn(ours, true);
+    assert_eq!(ours.lines, [(0, 4, 8), (1, 0, 5)]);
+    assert_eq!(ours.frames, ours.lines);
+    assert_eq!(ours.lines, drawn(library, false).lines);
+}
+
+#[test]
+fn a_long_hebrew_name_is_cut_as_before_and_keeps_its_row() {
+    // 20 letters in a row for 12, and two more after the name.
+    const NAME: &str = "אבגדהוזחטיאבגדהוזחטי";
+    for place in [Place::Processes, Place::Palette] {
+        for right in [true, false] {
+            let of = |words, library| {
+                let page = page(NAME, words, 12., right);
+                let page = Page {
+                    library,
+                    place,
+                    ..page
+                };
+                drawn(page, false)
+            };
+            let ours = of("אבג", false);
+            assert!(ours.places.iter().all(Option::is_some));
+            assert_eq!(ours.places, of("אבג", true).places);
+            let row = ours.places[0].unwrap();
+            assert_eq!(row.size, size(px(EM * 12.), px(LINE)));
+            if place == Place::Processes {
+                // 9 letters have room; the library keeps 7, and "…" stands at their left.
+                assert_eq!(ours.lines.len(), 1, "{:?}", ours.lines);
+                let (row, from, to) = ours.lines[0];
+                assert_eq!((row, to - from), (0, 3));
+                // The end is cut away, and its line with it. "…" has none.
+                assert_eq!(of("זחטיאבגדהוזחטי", false).lines.len(), 1);
+                assert!(of("חטיאבגדהוזחטי", false).lines.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_screen_reader_hears_marked_hebrew_once_and_as_before() {
+    const TEXT: &str = "אבג דהו זח";
+    for place in [Place::Sentence, Place::Processes, Place::Palette] {
+        let of = |library| {
+            let page = page(TEXT, "דהו", 14., true);
+            let page = Page {
+                library,
+                place,
+                ..page
+            };
+            drawn(page, true).heard
+        };
+        let ours = of(false);
+        assert_eq!(ours, of(true));
+        if place == Place::Sentence {
+            let whole = ours.iter().filter(|node| node.contains(TEXT));
+            assert_eq!(whole.count(), 1, "{ours:?}");
+        }
+    }
 }

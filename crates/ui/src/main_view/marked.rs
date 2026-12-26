@@ -6,15 +6,16 @@
 //! draws all others, as before.
 
 use gpui_kit::{
-    AnyElement, HighlightStyle, InteractiveText, IntoElement, ParentElement as _, Pixels,
-    Styled as _, StyledText, TextAlign, TextLayout, UnderlineStyle, Window, WrapBoundary,
-    WrappedLineLayout, canvas, div, point, px, underline_y_offset,
+    AnyElement, Bounds, HighlightStyle, InteractiveText, IntoElement, ParentElement as _, Pixels,
+    SharedString, Styled as _, StyledText, TextAlign, TextLayout, UnderlineStyle, Window,
+    WrapBoundary, WrappedLineLayout, canvas, div, point, px, underline_y_offset,
 };
 use std::ops::Range;
 
 type Line = (Range<usize>, UnderlineStyle);
 
 pub(super) struct Marked {
+    text: SharedString,
     words: StyledText,
     /// The lines that the library would not draw where they belong.
     lines: Vec<Line>,
@@ -25,7 +26,7 @@ pub(super) fn marked(
     text: impl Into<String>,
     mut marks: Vec<(Range<usize>, HighlightStyle)>,
 ) -> Marked {
-    let text = text.into();
+    let text = SharedString::from(text.into());
     let mut lines = Vec::new();
     if has_rtl(&text) {
         for (range, style) in &mut marks {
@@ -33,7 +34,8 @@ pub(super) fn marked(
         }
     }
     Marked {
-        words: StyledText::new(text).with_highlights(marks),
+        words: StyledText::new(text.clone()).with_highlights(marks),
+        text,
         lines,
     }
 }
@@ -49,7 +51,7 @@ impl Marked {
         make: impl FnOnce(StyledText) -> InteractiveText,
     ) -> AnyElement {
         let layout = self.layout().clone();
-        with_lines(make(self.words), layout, self.lines)
+        with_lines(make(self.words), self.text, layout, self.lines)
     }
 }
 
@@ -58,17 +60,22 @@ impl IntoElement for Marked {
 
     fn into_element(self) -> AnyElement {
         let layout = self.layout().clone();
-        with_lines(self.words, layout, self.lines)
+        with_lines(self.words, self.text, layout, self.lines)
     }
 }
 
-fn with_lines(words: impl IntoElement, layout: TextLayout, lines: Vec<Line>) -> AnyElement {
+fn with_lines(
+    words: impl IntoElement,
+    text: SharedString,
+    layout: TextLayout,
+    lines: Vec<Line>,
+) -> AnyElement {
     if lines.is_empty() {
         return words.into_any_element();
     }
     let lines = canvas(
         |_, _, _| {},
-        move |_, (), window, _| paint(&layout, &lines, window),
+        move |_, (), window, _| paint(&text, &layout, &lines, window),
     );
     div()
         .child(words)
@@ -78,7 +85,7 @@ fn with_lines(words: impl IntoElement, layout: TextLayout, lines: Vec<Line>) -> 
 
 /// Whether the library may go over the letters in another order than they are written: a letter or a
 /// mark from right to left is among them.
-fn has_rtl(text: &str) -> bool {
+pub(super) fn has_rtl(text: &str) -> bool {
     text.chars().any(|letter| {
         matches!(
             letter,
@@ -95,10 +102,38 @@ fn has_rtl(text: &str) -> bool {
     })
 }
 
-fn paint(layout: &TextLayout, lines: &[Line], window: &mut Window) {
-    let (bounds, height) = (layout.bounds(), layout.line_height());
+fn paint(text: &str, layout: &TextLayout, lines: &[Line], window: &mut Window) {
+    // Of a name that does not fit the end is cut away, and "…" stands for it.
+    let shown = layout.text();
+    let same = text.char_indices().zip(shown.chars());
+    let cut = same.into_iter().find(|((_, whole), shown)| whole != shown);
+    let cut = cut.map_or(text.len(), |((at, _), _)| at);
     let align = window.text_style().text_align;
+    for (range, style) in lines {
+        for stretch in stretches(layout, align, &(range.start..range.end.min(cut))) {
+            let from = point(stretch.place.left(), stretch.place.top() + stretch.below);
+            window.paint_underline(from, stretch.place.size.width, style);
+        }
+    }
+}
+
+/// Letters of a range that stand next to each other in one row.
+pub(super) struct Stretch {
+    /// As high as the row.
+    pub(super) place: Bounds<Pixels>,
+    /// How far below the top of the row a line belongs.
+    below: Pixels,
+}
+
+/// Where the letters of this range stand, without what hangs over the edge of the text.
+pub(super) fn stretches(
+    layout: &TextLayout,
+    align: TextAlign,
+    range: &Range<usize>,
+) -> Vec<Stretch> {
+    let (bounds, height) = (layout.bounds(), layout.line_height());
     let (mut top, mut begins) = (bounds.top(), 0);
+    let mut found = Vec::new();
     for line in layout.line_layouts() {
         let shaped = &line.unwrapped_layout;
         let below = underline_y_offset(height, shaped.ascent, shaped.descent);
@@ -108,9 +143,14 @@ fn paint(layout: &TextLayout, lines: &[Line], window: &mut Window) {
                 TextAlign::Center => bounds.left() + (bounds.size.width - row.width) / 2.,
                 TextAlign::Right => bounds.right() - row.width,
             };
-            for (range, style) in lines {
-                for (from, to) in row.stretches(begins, range) {
-                    window.paint_underline(point(left + from, top + below), to - from, style);
+            for (from, to) in row.stretches(begins, range) {
+                let from = (left + from).max(bounds.left());
+                let to = (left + to).min(bounds.right());
+                if to > from {
+                    found.push(Stretch {
+                        place: Bounds::from_corners(point(from, top), point(to, top + height)),
+                        below,
+                    });
                 }
             }
             top += height;
@@ -118,6 +158,7 @@ fn paint(layout: &TextLayout, lines: &[Line], window: &mut Window) {
         // The line break between two lines is a letter too.
         begins += line.len() + 1;
     }
+    found
 }
 
 /// One line on the screen.
