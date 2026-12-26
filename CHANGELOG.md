@@ -4,7 +4,7 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-27
+## [1.0.0] - 2026-12-26
 
 This version is no longer a beta. If you have one, start the new setup: it puts this version in its place, also
 while Tasklumen is open or in the tray, and your settings and the history stay. For a portable copy, download the
