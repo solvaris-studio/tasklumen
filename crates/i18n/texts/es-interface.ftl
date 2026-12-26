@@ -408,6 +408,8 @@ startup-failed = No se pueden leer las aplicaciones que se inician con Windows.
 startup-nothing = Ninguna aplicación se inicia con Windows.
 startup-on = Iniciar con Windows
 startup-off = No iniciar
+startup-starts-with = { $app } se inicia con Windows
+startup-asks = Windows pedirá permiso antes
 startup-name = Nombre
 startup-impact = Ralentiza el inicio
 startup-publisher = Editor
@@ -839,6 +841,44 @@ theme-refused = Este archivo no es un tema de Tasklumen.
 
 ## For the screen reader only
 
+a11y-percent = { $value } por ciento
+a11y-kilobytes = { $count ->
+    [one] { $value } kilobyte
+   *[other] { $value } kilobytes
+}
+a11y-megabytes = { $count ->
+    [one] { $value } megabyte
+   *[other] { $value } megabytes
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } gigabyte
+   *[other] { $value } gigabytes
+}
+a11y-kilobits = { $count ->
+    [one] { $value } kilobit
+   *[other] { $value } kilobits
+}
+a11y-megabits = { $count ->
+    [one] { $value } megabit
+   *[other] { $value } megabits
+}
+a11y-gigabits = { $count ->
+    [one] { $value } gigabit
+   *[other] { $value } gigabits
+}
+a11y-per-second = { $value } por segundo
+a11y-hours = { $count ->
+    [one] { $count } hora
+   *[other] { $count } horas
+}
+a11y-minutes = { $count ->
+    [one] { $count } minuto
+   *[other] { $count } minutos
+}
+a11y-seconds = { $count ->
+    [one] { $count } segundo
+   *[other] { $count } segundos
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, nombrada en la frase
 a11y-row-lit = { $name }, nombrada en la frase
@@ -867,6 +907,7 @@ a11y-range = Periodo mostrado
 a11y-core = Núcleo { $core }, ahora { $now }, máximo { $high }
 a11y-core-two = Núcleo { $core }, primer subproceso ahora { $now }, máximo { $high }, segundo subproceso ahora { $other }, máximo { $other-high }
 a11y-thread = Subproceso { $core }, ahora { $now }, máximo { $high }
+a11y-sorted-a = Ordenado por { $column }, de la A a la Z
 a11y-sorted = Ordenado por { $column }, de mayor a menor
 a11y-sorted-up = Ordenado por { $column }, de menor a mayor
 

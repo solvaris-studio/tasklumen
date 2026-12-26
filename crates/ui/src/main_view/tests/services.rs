@@ -84,7 +84,7 @@ impl AdminControl for Fake {
 }
 
 /// Services of a simulated PC, with a running service selected: its name for people.
-fn services(
+pub(super) fn services(
     admin: Arc<dyn AdminControl>,
     cx: &mut TestAppContext,
 ) -> (Entity<MainView>, &mut VisualTestContext, String) {

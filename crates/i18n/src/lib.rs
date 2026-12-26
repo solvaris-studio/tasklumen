@@ -340,7 +340,7 @@ impl Texts {
     /// One value as it is written in the language of the user: "4.1 GB", "Northwind Browser".
     pub fn arg(&self, arg: &Arg) -> String {
         match self.value(arg) {
-            Value::Text(text) => text,
+            Value::Text(text) | Value::Written(text) => text,
             Value::Number(number) => number.to_string(),
         }
     }
@@ -376,6 +376,9 @@ impl Texts {
 pub enum Value {
     Text(String),
     Number(f64),
+    /// A number as it is written, "5,0". Its decimals count for the plural form, also when they
+    /// are 0: "1 gigabyte", but "1.0 gigabytes".
+    Written(String),
 }
 
 impl Value {
@@ -383,6 +386,9 @@ impl Value {
         match self {
             Self::Text(text) => FluentValue::from(text.clone()),
             Self::Number(number) => FluentValue::from(*number),
+            Self::Written(number) => {
+                FluentValue::try_number(&number.replace(',', ".")).into_owned()
+            }
         }
     }
 }

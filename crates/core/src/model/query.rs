@@ -145,7 +145,8 @@ pub struct ServiceDetails {
 pub struct StartupItem {
     pub name: Arc<str>,
     /// How Windows calls it where it keeps the switches: the name of the value in the registry, or
-    /// of the file with its ending.
+    /// of the file with its ending. A task has its path, and an app from a package its family and
+    /// the name of its own startup task. No two entries of one source have the same.
     pub entry: Arc<str>,
     pub publisher: Sig<Arc<str>>,
     pub command: Arc<str>,

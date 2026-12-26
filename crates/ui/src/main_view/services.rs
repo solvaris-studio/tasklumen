@@ -3,13 +3,16 @@
 
 use super::{
     MainView,
+    grid::{self, Reads as _},
     pages::{M, button},
     stops::frame,
 };
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask, ServiceOp},
-    services::{self, Cell, Columns, List, Row},
+    details::Cell,
+    services::{self, Columns, List, Row},
+    spoken,
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
@@ -37,16 +40,19 @@ fn words(role: TypeRole) -> gpui_kit::Div {
         .line_height(role.line)
 }
 
-/// A cell of words, cut with "…" if it is too long; a dash has its reason as tooltip.
+/// A cell of words, cut with "…" if it is too long; a dash has its reason as tooltip. `said` is for
+/// the screen reader.
 fn cell(
     id: &'static str,
     cell: &Cell,
+    said: String,
     role: TypeRole,
     explains: bool,
     palette: &Palette,
 ) -> AnyElement {
     let face = words(role)
         .id(id)
+        .a11y_cell(said)
         .min_w_0()
         .overflow_hidden()
         .whitespace_nowrap()
@@ -91,9 +97,16 @@ impl MainView {
                     .ps(px(M))
                     .pe(px(R))
                     .pt(px(24.))
-                    .child(words(title_role()).child(title))
+                    .child(
+                        words(title_role())
+                            .id("title")
+                            .a11y_title(title.clone())
+                            .child(title),
+                    )
                     .child(
                         words(body)
+                            .id("why")
+                            .a11y_words(text.clone())
                             .mt(px(12.))
                             .max_w(px(480.))
                             .text_color(palette.ink_2)
@@ -128,16 +141,21 @@ impl MainView {
         .zip(can)
         {
             let chosen = chosen.clone();
+            // "Stop, Print Spooler": the name of the service is not on the button.
+            let said = match &chosen {
+                Some((_, name, _, _)) => spoken::both(&self.texts, &word(label), name),
+                None => word(label),
+            };
             buttons.push(
-                button(id, word(label), enabled, false, palette).on_click(cx.listener(
-                    move |this, _, window, cx| {
+                button(id, word(label), enabled, false, palette)
+                    .aria_label(said)
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         if let Some((key, name, _, _)) = chosen.clone()
                             && enabled
                         {
                             this.press_admin(Ask::Service { key, name, op }, window, cx);
                         }
-                    },
-                )),
+                    })),
             );
         }
         let commands = h_flex()
@@ -148,28 +166,37 @@ impl MainView {
             .pb(px(16.))
             .gap(px(8.))
             .children(buttons)
-            .child(
-                words(small)
-                    .flex_1()
-                    .min_w_0()
-                    .ps(px(8.))
-                    .text_color(palette.ink_2)
-                    .children(admin::note(
-                        &self.admin_now,
-                        admin::Kind::Service,
-                        &self.texts,
-                    )),
+            .children(
+                admin::note(&self.admin_now, admin::Kind::Service, &self.texts).map(|note| {
+                    words(small)
+                        .id("note")
+                        .a11y_words(note.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .ps(px(8.))
+                        .text_color(palette.ink_2)
+                        .child(note)
+                }),
             );
 
+        let ear = self.ear(window);
         let head = |label: String, w: Option<f32>, end: bool| {
-            let face = words(small).text_color(palette.ink_2).child(label);
+            let face = words(small)
+                .id(label.clone())
+                .a11y_head(label.clone(), None)
+                .text_color(palette.ink_2)
+                .child(label);
             let face = if end { face.text_right() } else { face };
             match w {
                 Some(w) => face.w(px(w)).flex_none(),
                 None => face.flex_1().min_w_0(),
             }
         };
+        let name = word("services-name");
+        let sorted = self.head_words(&ear, &name, count.as_deref(), Some("a11y-sorted-a"));
         let heads = h_flex()
+            .id("heads")
+            .a11y_heads()
             .w_full()
             .h(px(56.))
             .ps(px(M))
@@ -179,6 +206,8 @@ impl MainView {
             .border_color(palette.rule_strong)
             .child(
                 v_flex()
+                    .id("head-name")
+                    .a11y_head(name.clone(), sorted)
                     .pt(px(8.))
                     .w(px(services::NAME))
                     .flex_none()
@@ -187,7 +216,7 @@ impl MainView {
                         words(small)
                             .text_color(palette.ink_2)
                             .font_weight(small.strong)
-                            .child(format!("{} ↑", word("services-name"))),
+                            .child(format!("{name} ↑")),
                     )
                     .child(words(value).child(count.unwrap_or_default())),
             )
@@ -211,110 +240,166 @@ impl MainView {
                     }),
             );
 
+        // The names of the columns, for the cells that cannot be read.
+        let names = Rc::new(["services-what", "services-starts", "services-pid"].map(word));
+        // The selected row, which the reader follows, says all its values.
+        let chosen_words = rows.iter().find(|row| row.selected).and_then(|row| {
+            let cells = [&row.what, &row.starts, &row.pid].into_iter().zip(&*names);
+            let mut parts = vec![row.state.clone()];
+            parts.extend(cells.map(|(cell, name)| {
+                let words = ear.say(|texts| cell.said(name, texts, str::to_owned));
+                grid::named(name, words, cell.why.is_some())
+            }));
+            self.row_words(&ear, format!("{} {}", row.key, row.state), parts)
+        });
+        let page = word("nav-services");
+        let shown_columns = [true, columns.what, true, columns.starts, columns.pid];
+        let shown_columns = shown_columns.iter().filter(|shown| **shown).count();
         let rows = Rc::new(rows);
         let shown = rows.clone();
         let view = cx.entity().downgrade();
         let colours = palette.clone();
         let focus = self.table_focus.clone();
-        let list =
-            uniform_list("services", rows.len(), move |range, _, _| {
-                let palette = &colours;
-                range
-                    .map(|at| {
-                        let row: &Row = &shown[at];
-                        let key = row.key.clone();
-                        let view = view.clone();
-                        let mark = div()
-                            .w(px(6.))
-                            .h(px(12.))
-                            .flex_none()
-                            .rounded(px(1.))
-                            .when_running(row.running, palette);
-                        h_flex()
-                            .id(at)
-                            .w_full()
-                            .h(px(ROW))
-                            .ps(px(M))
-                            .pe(px(R))
-                            .relative()
-                            .when(row.selected, |row| row.bg(palette.raise))
-                            .hover(|style| style.bg(palette.hover))
-                            .child(
-                                words(body)
-                                    .w(px(services::NAME))
-                                    .flex_none()
-                                    .when_what(!columns.what)
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .font_weight(if row.selected {
-                                        body.strong
-                                    } else {
-                                        body.weight
-                                    })
-                                    .child(row.name.clone()),
-                            )
-                            .child(
-                                h_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .when(columns.what, |line| {
-                                        line.child(
-                                            div().flex_1().min_w_0().ps(px(GAP)).child(cell(
-                                                "what", &row.what, body, true, palette,
-                                            )),
-                                        )
-                                    })
-                                    .child(
-                                        h_flex()
-                                            .w(px(services::STATE))
+        let list = uniform_list("services", rows.len(), move |range, _, _| {
+            let palette = &colours;
+            range
+                .map(|at| {
+                    let row: &Row = &shown[at];
+                    let key = row.key.clone();
+                    let view = view.clone();
+                    let mark = div()
+                        .w(px(6.))
+                        .h(px(12.))
+                        .flex_none()
+                        .rounded(px(1.))
+                        .when_running(row.running, palette);
+                    let line = grid::Line {
+                        at,
+                        place: grid::flat(at, shown.len()),
+                        selected: Some(row.selected),
+                        open: None,
+                        more: chosen_words.clone().filter(|_| row.selected),
+                    };
+                    let [what, starts, pid] = &*names;
+                    let said = |cell: &Cell, name: &str| {
+                        ear.say(|texts| cell.said(name, texts, str::to_owned))
+                    };
+                    h_flex()
+                        .id(grid::row_id(&row.key))
+                        .a11y_line(row.name.clone(), line)
+                        .w_full()
+                        .h(px(ROW))
+                        .ps(px(M))
+                        .pe(px(R))
+                        .relative()
+                        .when(row.selected, |row| row.bg(palette.raise))
+                        .hover(|style| style.bg(palette.hover))
+                        .child(
+                            words(body)
+                                .id("name")
+                                .a11y_name(row.name.clone())
+                                .w(px(services::NAME))
+                                .flex_none()
+                                .when_what(!columns.what)
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .font_weight(if row.selected {
+                                    body.strong
+                                } else {
+                                    body.weight
+                                })
+                                .child(row.name.clone()),
+                        )
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .when(columns.what, |line| {
+                                    line.child(div().flex_1().min_w_0().ps(px(GAP)).child(cell(
+                                        "what",
+                                        &row.what,
+                                        said(&row.what, what),
+                                        body,
+                                        true,
+                                        palette,
+                                    )))
+                                })
+                                .child(
+                                    // The mark has no text of its own.
+                                    h_flex()
+                                        .id("state")
+                                        .a11y_cell(row.state.clone())
+                                        .w(px(services::STATE))
+                                        .flex_none()
+                                        .ps(px(GAP))
+                                        .gap(px(8.))
+                                        .child(mark)
+                                        .child(words(body).child(row.state.clone())),
+                                )
+                                .when(columns.starts, |line| {
+                                    line.child(
+                                        div()
+                                            .w(px(services::STARTS))
                                             .flex_none()
                                             .ps(px(GAP))
-                                            .gap(px(8.))
-                                            .child(mark)
-                                            .child(words(body).child(row.state.clone())),
+                                            .child(cell(
+                                                "starts",
+                                                &row.starts,
+                                                said(&row.starts, starts),
+                                                body,
+                                                false,
+                                                palette,
+                                            )),
                                     )
-                                    .when(columns.starts, |line| {
-                                        line.child(
-                                            div()
-                                                .w(px(services::STARTS))
-                                                .flex_none()
-                                                .ps(px(GAP))
-                                                .child(cell(
-                                                    "starts",
-                                                    &row.starts,
-                                                    body,
-                                                    false,
-                                                    palette,
-                                                )),
-                                        )
-                                    })
-                                    .when(columns.pid, |line| {
-                                        line.child(
-                                            h_flex()
-                                                .w(px(services::PID))
-                                                .flex_none()
-                                                .justify_flex_end()
-                                                .child(cell("pid", &row.pid, body, false, palette)),
-                                        )
-                                    }),
-                            )
-                            .on_click(move |_, window, cx| {
-                                let _ = view.update(cx, |this, cx| {
-                                    window.focus(&this.table_focus, cx);
-                                    this.service = Some(key.clone());
-                                    cx.notify();
-                                });
-                            })
-                            .children(row.selected.then(|| frame(&focus, palette)))
-                    })
-                    .collect()
-            })
-            .track_scroll(&self.service_scroll)
-            .w_full()
-            .flex_1();
+                                })
+                                .when(columns.pid, |line| {
+                                    line.child(
+                                        h_flex()
+                                            .w(px(services::PID))
+                                            .flex_none()
+                                            .justify_flex_end()
+                                            .child(cell(
+                                                "pid",
+                                                &row.pid,
+                                                said(&row.pid, pid),
+                                                body,
+                                                false,
+                                                palette,
+                                            )),
+                                    )
+                                }),
+                        )
+                        .on_click(move |_, window, cx| {
+                            let _ = view.update(cx, |this, cx| {
+                                window.focus(&this.table_focus, cx);
+                                this.service = Some(key.clone());
+                                cx.notify();
+                            });
+                        })
+                        .children(row.selected.then(|| frame(&focus, palette)))
+                })
+                .collect()
+        })
+        .track_scroll(&self.service_scroll)
+        .w_full()
+        .flex_1();
+
+        // The head stands only over rows.
+        let grid = (!rows.is_empty()).then(|| {
+            v_flex()
+                .id("table")
+                .a11y_grid(page.clone(), rows.len(), shown_columns)
+                .w_full()
+                .flex_1()
+                .min_h_0()
+                .child(heads)
+                .child(list)
+        });
 
         v_flex()
+            .id("rows")
+            .a11y_rows(page)
             .size_full()
             .items_s()
             .key_context(super::TABLE)
@@ -331,6 +416,8 @@ impl MainView {
             }))
             .child(
                 words(title)
+                    .id("title")
+                    .a11y_title(heading.clone())
                     .w_full()
                     .ps(px(M))
                     .pe(px(R))
@@ -338,8 +425,7 @@ impl MainView {
                     .child(heading),
             )
             .child(commands)
-            .children(count_rows(rows.len()).then_some(heads))
-            .child(list)
+            .children(grid)
             .into_any_element()
     }
 
@@ -372,11 +458,6 @@ impl MainView {
 
 fn title_role() -> TypeRole {
     Tokens::get().role("title")
-}
-
-/// The head stands only over rows.
-fn count_rows(rows: usize) -> bool {
-    rows > 0
 }
 
 trait Marks: Sized {
