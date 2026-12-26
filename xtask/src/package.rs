@@ -12,13 +12,15 @@
 //! | `tasklumen-portable-<arch>.zip` | the portable copy: no outer folder and no scripts |
 //!
 //! The names carry no version, so that a link to the newest release stays the same. Whatever is in
-//! `TASKLUMEN_EPOCH`, `TASKLUMEN_SEQ` and `TASKLUMEN_TEST_KEYS` goes into every program.
+//! `TASKLUMEN_EPOCH`, `TASKLUMEN_SEQ` and `TASKLUMEN_TEST_KEYS` goes into every program. Without the
+//! first two, a package that is not quick gets the numbers of `tools/release/order.toml`.
 //!
 //! The notices of the crates inside the programs are written by cargo-about, which a package that
 //! is not quick needs (`cargo install cargo-about --locked`).
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Arg, ArgAction, ArgMatches, Command as Cli, value_parser};
+use serde::Deserialize;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -120,6 +122,46 @@ const LICENSES: [(&str, &str); 2] = [
 ];
 /// The licenses of the crates inside the programs.
 const NOTICES: &str = "third-party-licenses.html";
+/// What `crates/update/src/order.rs` reads.
+const EPOCH: &str = "TASKLUMEN_EPOCH";
+const SEQ: &str = "TASKLUMEN_SEQ";
+
+/// The place of this release among all others, `tools/release/order.toml`.
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Order {
+    epoch: u32,
+    seq: u64,
+}
+
+impl Order {
+    /// For the programs of this package. `None`: a quick one is no release, so it has no place and
+    /// is lower than all of them. `set` is what the environment says about the two numbers.
+    fn of_package(root: &Path, quick: bool, set: [Option<&str>; 2]) -> Result<Option<Self>> {
+        let order = match set {
+            [Some(epoch), Some(seq)] => Self {
+                epoch: epoch.parse().context(EPOCH)?,
+                seq: seq.parse().context(SEQ)?,
+            },
+            [None, None] if quick => return Ok(None),
+            [None, None] => {
+                let file = root.join("tools").join("release").join("order.toml");
+                let text = fs::read_to_string(&file).with_context(|| file.display().to_string())?;
+                toml::from_str(&text).with_context(|| file.display().to_string())?
+            }
+            _ => bail!("{EPOCH} and {SEQ} belong together, and one of them is missing"),
+        };
+        // A program without a place is older than every release of epoch 1. The release key alone
+        // must not begin a new epoch, so such a copy could never update itself.
+        ensure!(
+            order.epoch > 0 && order.seq > 0,
+            "{}.{} is no place for a release: epoch and seq begin with 1",
+            order.epoch,
+            order.seq
+        );
+        Ok(Some(order))
+    }
+}
 
 pub(crate) fn run(options: &Options) -> Result<()> {
     let arch = options.arch.map_or_else(Arch::this, Ok)?;
@@ -139,10 +181,16 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     };
     let results = results_folder(&root)?;
     let built = |profile: &str| results.join(arch.triple()).join(profile);
+    let set = [EPOCH, SEQ].map(|name| std::env::var(name).ok());
+    let order = Order::of_package(&root, options.quick, set.each_ref().map(Option::as_deref))?;
+    if let Some(Order { epoch, seq }) = &order {
+        eprintln!("release {epoch}.{seq}");
+    }
+    let order = order.as_ref();
 
-    build(&root, arch, normal, &NORMAL, None)?;
+    build(&root, arch, normal, &NORMAL, order, None)?;
     for program in PRIVILEGED {
-        build(&root, arch, privileged, &[program], None)?;
+        build(&root, arch, privileged, &[program], order, None)?;
     }
     let installed = out.join("installed");
     let portable = out.join("portable");
@@ -186,6 +234,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         arch,
         privileged,
         &["tasklumen-setup"],
+        order,
         Some(installed_payload.into_os_string()),
     )?;
     let setup = out.join(format!("tasklumen-setup-{}.exe", arch.name()));
@@ -222,6 +271,7 @@ fn build(
     arch: Arch,
     profile: &str,
     programs: &[&str],
+    order: Option<&Order>,
     payload: Option<OsString>,
 ) -> Result<()> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -242,6 +292,10 @@ fn build(
     };
     for program in programs {
         command.args(["--bin", program]);
+    }
+    if let Some(Order { epoch, seq }) = order {
+        command.env(EPOCH, epoch.to_string());
+        command.env(SEQ, seq.to_string());
     }
     match payload {
         Some(path) => command.env(PAYLOAD, path),
@@ -327,4 +381,47 @@ fn zip(folder: &Path, to: &Path) -> Result<()> {
         .collect();
     ensure!(inside == expected, "the ZIP holds {inside:?}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_release_has_a_place_among_the_others() {
+        let root = workspace().unwrap();
+        let place = |quick, set| Order::of_package(&root, quick, set);
+        // What `tools/release/order.toml` says now.
+        let order = place(false, [None, None]).unwrap().unwrap();
+        assert!(order.epoch > 0 && order.seq > 0);
+        // A rehearsal names its own, and a quick package is no release.
+        let own = place(false, [Some("2"), Some("7")]).unwrap();
+        assert_eq!(own, Some(Order { epoch: 2, seq: 7 }));
+        assert_eq!(place(true, [None, None]).unwrap(), None);
+        for set in [
+            [Some("0"), Some("7")],
+            [Some("1"), Some("0")],
+            [Some("1"), Some("")],
+            [Some("-1"), Some("7")],
+            [Some("1"), None],
+            [None, Some("7")],
+        ] {
+            assert!(place(false, set).is_err(), "{set:?}");
+            assert!(place(true, set).is_err(), "{set:?}");
+        }
+    }
+
+    #[test]
+    fn a_place_has_two_numbers_and_nothing_else() {
+        let read = |text| toml::from_str::<Order>(text);
+        assert!(read("# The next one\nepoch = 2\nseq = 7\n").is_ok());
+        for text in [
+            "",
+            "epoch = 1",
+            "epoch = 1\nseq = -1",
+            "epoch = 1\nseq = 1\nx = 2",
+        ] {
+            assert!(read(text).is_err(), "{text}");
+        }
+    }
 }
