@@ -71,6 +71,12 @@ All notable changes are listed here. The format follows
   that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
 - A program is an app in the list also if its window is called like the ones that Windows shows around a Store
   app or in place of a window that hangs. If it is called like the taskbar, it can be the app in front.
+- A download can be checked without an account on GitHub: each release has the statement of where its files
+  come from as a file, `tasklumen-attestation.json`. [Install, check and
+  remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) says how, and what to do if
+  Windows or an antivirus program objects. The README and each release now say before the download that
+  Tasklumen will probably not start if Smart App Control is on, and that nobody has tested it on Windows 10
+  yet. `tl` without a command lists its commands and ends with 0.
 
 ## [0.1.0-beta.8] - 2026-12-21
 
