@@ -5,7 +5,8 @@
 //! counts: "never" deletes it, "ask each time" shows it and waits for the answer, "always" sends it.
 //! What is sent is the text that was shown, and never something that was read again.
 //!
-//! While [`SERVER`] is `None` nothing of all this happens: nothing is written, asked or sent.
+//! While [`SERVER`] is `None` nothing of all this happens: nothing is written, asked or sent. A crash
+//! that something holds ends the program after a time in any case.
 
 mod record;
 
@@ -98,8 +99,14 @@ impl Default for Control {
 }
 
 impl Control {
-    /// Looks for the record of an earlier start. Once the start is settled.
+    /// Limits the time of a crash, also without a server, and looks for the record of an earlier start.
+    /// Once the start is settled.
     pub(crate) fn settled(&self) {
+        record::end_in_time();
+        #[cfg(feature = "fault-switches")]
+        if !has_server() {
+            crate::faults::crash_after_start();
+        }
         self.work(|pc, shared| {
             settings::load();
             record::prepare();

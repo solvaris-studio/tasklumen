@@ -7,13 +7,14 @@
 //! Three kinds of an end leave no record: a call of `abort`, a stop by Windows because the memory is
 //! damaged, and a crash without a panic before the start is settled.
 
-use crate::files;
+use crate::{files, startup};
 use std::{
     cell::Cell,
     ffi::c_void,
     fmt::{self, Write as _},
     fs,
     io::{self, Read as _},
+    os::windows::io::AsHandle as _,
     panic::{self, PanicHookInfo},
     path::{Path, PathBuf},
     sync::{
@@ -21,8 +22,12 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
+    time::Duration,
 };
-use tasklumen_ipc::{names::file, win::wide::Wide};
+use tasklumen_ipc::{
+    names::{exit, file},
+    win::{event::Event, wait::wait_any, wide::Wide},
+};
 use tasklumen_update::report::{MAX_REPORT, Module, Place, Program, Report, SourceFile};
 use windows::{
     Win32::{
@@ -54,6 +59,11 @@ static WRITTEN: AtomicBool = AtomicBool::new(false);
 static FILE: OnceLock<Option<Wide>> = OnceLock::new();
 /// Where each of [`Module::ALL`] lies in memory. 0: it is not there.
 static BASES: [AtomicUsize; Module::ALL.len()] = [const { AtomicUsize::new(0) }; Module::ALL.len()];
+/// Set when the program crashes, see [`end_in_time`].
+static CRASHED: OnceLock<Event> = OnceLock::new();
+/// How long a crash may take. Windows makes its own report in this time, and a panic looks up the
+/// names of the functions, which took 2 seconds on a machine of GitHub.
+const ENDS_WITHIN: Duration = Duration::from_secs(15);
 /// Who hears of a crash after us.
 static NEXT: OnceLock<LPTOP_LEVEL_EXCEPTION_FILTER> = OnceLock::new();
 
@@ -76,9 +86,15 @@ pub(super) fn watch(program: Program) {
         panicked(info, thread::current().id() == ui_thread);
         report(info);
     }));
-    // SAFETY: `crashed` is a function of this program, which is there until its end.
-    let next = unsafe { SetUnhandledExceptionFilter(Some(crashed)) };
-    let _ = NEXT.set(next);
+    hear_of_crashes();
+}
+
+/// Without [`watch`], a crash writes nothing.
+fn hear_of_crashes() {
+    NEXT.get_or_init(|| {
+        // SAFETY: `crashed` is a function of this program, which is there until its end.
+        unsafe { SetUnhandledExceptionFilter(Some(crashed)) }
+    });
 }
 
 /// Whether the next crash leaves a record.
@@ -94,6 +110,45 @@ pub(super) fn prepare() {
         Wide::new(folder.join(file::CRASH)).ok()
     });
     look();
+}
+
+/// From now on a crash ends the program after [`ENDS_WITHIN`], whatever holds it. A program that hangs
+/// is worse than one that has ended: it stays the one Tasklumen, so no new one opens.
+///
+/// Windows can show a message about the crash, as seen on a PC with error reporting switched off, and
+/// the program stays until somebody closes it.
+///
+/// The thread is there before the crash, because Windows cannot start one while another thread loads
+/// a library, and that one may be the one that crashes.
+pub(super) fn end_in_time() {
+    let Ok(event) = Event::unnamed() else {
+        return;
+    };
+    if CRASHED.set(event).is_err() {
+        return;
+    }
+    let wait = || {
+        if let Some(crashed) = CRASHED.get()
+            && wait_any(&[crashed.as_handle()], None).is_ok()
+        {
+            thread::sleep(ENDS_WITHIN);
+            startup::end_process(exit::CRASH_HELD);
+        }
+    };
+    if let Err(error) = thread::Builder::new()
+        .name("crash-limit".into())
+        .spawn(wait)
+    {
+        eprintln!("Nothing limits the time of a crash: {error}");
+    }
+    hear_of_crashes();
+}
+
+/// Only a call of Windows, without a lock and without the heap.
+fn ends_now() {
+    if let Some(crashed) = CRASHED.get() {
+        let _ = crashed.set();
+    }
 }
 
 /// Looks where the known files lie in memory. Windows loads more of them with the first window.
@@ -158,6 +213,9 @@ fn panicked(info: &PanicHookInfo, on_ui_thread: bool) {
     let no_way_on = info
         .payload_as_str()
         .is_some_and(|text| NO_WAY_ON.contains(&text));
+    if no_way_on {
+        ends_now();
+    }
     let before = LAST.try_with(|last| last.replace(Some(place.clone())));
     if !on_ui_thread && !no_way_on {
         return;
@@ -182,6 +240,7 @@ fn panicked(info: &PanicHookInfo, on_ui_thread: bool) {
 ///
 /// Null, or a pointer to what Windows knows of the crash, valid until the function returns.
 unsafe extern "system" fn crashed(info: *const EXCEPTION_POINTERS) -> i32 {
+    ends_now();
     // SAFETY: the caller promises it, and Windows never leaves out the record of the exception. Null
     // is looked at in both.
     let record = unsafe { info.as_ref().and_then(|info| info.ExceptionRecord.as_ref()) };
@@ -190,6 +249,10 @@ unsafe extern "system" fn crashed(info: *const EXCEPTION_POINTERS) -> i32 {
             program: *program,
             place: place_at(record.ExceptionAddress),
         });
+    }
+    #[cfg(feature = "fault-switches")]
+    if crate::faults::ends_the_crash() {
+        return windows::Win32::System::Diagnostics::Debug::EXCEPTION_EXECUTE_HANDLER;
     }
     match NEXT.get() {
         // SAFETY: the function that was there before gets what Windows gave us.

@@ -84,9 +84,10 @@ pub(crate) fn panic_after_start() {
 /// What may never be in a report.
 const PRIVATE: &str = r"Somebody, D:\Home\Somebody\letter.docx";
 
-/// Once the setting for crash reports is known: `TASKLUMEN_CRASH` is `crashes` or `overflows`.
+/// Once the setting for crash reports is known: `TASKLUMEN_CRASH` is `crashes`, `overflows`, or
+/// `hangs` for a crash that never comes to its end.
 pub(crate) fn crash_after_start() {
-    if is_to_crash("crashes") {
+    if is_to_crash("crashes") || is_to_crash("hangs") {
         // SAFETY: Windows never puts anything at this address, so the program ends here. That is what
         // the test wants to see.
         unsafe { std::ptr::without_provenance_mut::<u8>(8).write_volatile(1) };
@@ -94,6 +95,18 @@ pub(crate) fn crash_after_start() {
     if is_to_crash("overflows") {
         overflow(1);
     }
+}
+
+/// The last step of a crash before Windows goes on: whether the app ends now. `hangs`: as if
+/// something held it.
+///
+/// The error mode that [`is_to_crash`] sets is not enough. With several apps at once Windows showed
+/// its message now and then all the same, and that one waits for a click.
+pub(crate) fn ends_the_crash() -> bool {
+    while is_to_crash("hangs") {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+    is_to_crash("crashes") || is_to_crash("overflows")
 }
 
 fn overflow(depth: u64) -> u64 {
