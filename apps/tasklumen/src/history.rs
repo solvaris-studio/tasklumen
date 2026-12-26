@@ -347,7 +347,12 @@ impl HistoryControl for Control {
             // back. Nothing comes to it from now on.
             erase(move |store, file| {
                 let all = !has_begun || store.delete_all(ERASE_AT_MOST);
-                store.turn_off(file, ERASE_AT_MOST) && all
+                let is_gone = store.turn_off(file, ERASE_AT_MOST) && all;
+                // The user has turned it on again meanwhile.
+                if Control.keeps() {
+                    open(store, file);
+                }
+                is_gone
             });
         }
     }
@@ -606,6 +611,45 @@ mod tests {
         ] {
             assert!(!wanted(&args), "{args:?}");
         }
+    }
+
+    #[test]
+    fn while_the_settings_are_not_read_no_history_is_kept() {
+        let mut wishes = settings::History::default();
+        assert!(wishes.keep);
+        assert!(!is_kept(Choices::Unknown, &wishes));
+        assert!(is_kept(Choices::Known, &wishes) && is_kept(Choices::Lost, &wishes));
+        wishes.keep = false;
+        assert!(!is_kept(Choices::Known, &wishes));
+    }
+
+    /// Also not in memory: whatever is there goes into the file once one is opened.
+    #[test]
+    fn a_history_that_is_off_or_waits_keeps_nothing_in_memory() {
+        let probe = SimProbe::new(Story::Calm, 7, 1_766_000_000);
+        for (state, records) in [(None, false), (Some(false), false), (Some(true), true)] {
+            let gate = Records(Mutex::new(state));
+            let store = SqliteStore::in_memory(UNKNOWN_PC);
+            for second in 1..=5 {
+                probe.pump(Mono(probe.begins().0 + second * 1000));
+                let snapshot = probe.latest().unwrap();
+                gate.push(&store, &Frame::from(&*snapshot), &Verdict::checking());
+            }
+            let always = TimeRange {
+                start: 0,
+                end: i64::MAX,
+            };
+            assert_eq!(store.runs(always).len(), usize::from(records), "{state:?}");
+        }
+        let gate = Records(Mutex::new(None));
+        gate.change(true);
+        assert!(
+            !gate.has_begun(),
+            "the start decides, once the settings are read"
+        );
+        gate.set(|| true);
+        gate.change(false);
+        assert_eq!(*gate.0.lock(), Some(false));
     }
 
     #[test]

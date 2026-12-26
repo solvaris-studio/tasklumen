@@ -814,9 +814,7 @@ mod tests {
         assert!(age.unwrap() > tries / 2);
         assert_eq!(fs::read_to_string(&file).unwrap(), OFF);
         drop(held);
-        saver
-            .save(folder.path(), tries, Settings::default)
-            .unwrap();
+        saver.save(folder.path(), tries, Settings::default).unwrap();
         assert_eq!(names(folder.path()), [FILE]);
         assert_eq!(read(folder.path()).unwrap(), Settings::default());
     }

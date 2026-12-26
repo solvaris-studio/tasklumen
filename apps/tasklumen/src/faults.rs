@@ -64,6 +64,7 @@ pub(crate) fn click_history(control: &'static dyn HistoryControl) {
     };
     let click = move || {
         for click in clicks.split(',') {
+            eprintln!("A test clicks: {click}.");
             match click {
                 "on" => control.set_keep(true),
                 "off" => control.set_keep(false),

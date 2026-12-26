@@ -59,8 +59,12 @@ All notable changes are listed here. The format follows
   Tasklumen leaves it alone, records nothing and says so in Settings. Until now the defaults took its place, and
   with them a history that was turned off came back.
 - A damaged settings file is kept under another name when a new one takes its place. Tasklumen says that it uses
-  the defaults again, and records nothing before that. A new settings file is on the disk before it replaces the
-  old one.
+  the defaults again, and records nothing before that. The update check stays off until you turn it on again, and
+  crash reports are "Never" again. A new settings file is on the disk before it replaces the old one.
+- While the history is off, nothing is recorded, also not in memory. Until now, turning it on again wrote what
+  had happened meanwhile into the file.
+- Removing Tasklumen with your settings and the history also removes a damaged settings file that was kept, and
+  what the update check stored.
 - The icon in the tray also comes back when Explorer starts again while the menu of the icon is open.
 
 ## [0.1.0-beta.8] - 2026-12-21

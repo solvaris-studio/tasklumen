@@ -2,7 +2,9 @@
 
 use super::{draw, open_in, open_with, run_until, sim};
 use crate::Page;
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext, base::LayoutDirection, px, size};
+use gpui_kit::{
+    Modifiers, TestAppContext, VisualTestContext, WindowVisibility, base::LayoutDirection, px, size,
+};
 use std::sync::Arc;
 use tasklumen_core::{
     history::{Choices, HistoryControl as _, NoFile},
@@ -49,6 +51,25 @@ fn it_is_said_until_the_page_is_left_and_never_again(cx: &mut TestAppContext) {
     draw(cx);
     assert!(cx.debug_bounds("now-strip").is_some());
     assert!(cx.debug_bounds("first-run").is_none());
+}
+
+#[gpui_kit::test]
+fn a_minimized_window_does_not_count_as_having_said_it(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(crate::init);
+    let history = Arc::new(NoFile::first_start());
+    let source = sim(Story::Calm);
+    let (_, cx, _) = open_with(source.clone(), history.clone(), cx);
+    cx.simulate_resize(size(px(1120.), px(760.)));
+    cx.simulate_visibility_change(WindowVisibility::Hidden);
+    run_until(&source, 5);
+    draw(cx);
+    assert!(history.state().is_news);
+    // It is said as soon as the user can see it, without waiting for the next numbers.
+    cx.simulate_visibility_change(WindowVisibility::Visible);
+    draw(cx);
+    assert!(!history.state().is_news);
+    assert!(cx.debug_bounds("first-run").is_some());
 }
 
 #[gpui_kit::test]
@@ -154,6 +175,17 @@ fn settings_that_cannot_be_read_are_not_shown(cx: &mut TestAppContext) {
             view.update(cx, |view, cx| view.open_page(Page::Settings, window, cx));
         });
         draw(cx);
+        // The palette offers nothing about a history that nobody knows of.
+        let offers = view.update(cx, |view, _| {
+            let mut open = crate::palette::Open::default();
+            open.typed("history", None, &view.texts);
+            view.palette = Some(open);
+            let list = view.palette_entries();
+            view.palette = None;
+            list.iter()
+                .any(|entry| entry.heading == crate::palette::Heading::History)
+        });
+        assert_eq!(offers, shows, "{choices:?}");
         let mut has = |what| cx.debug_bounds(what).is_some();
         assert_eq!(has("settings-file"), says, "{choices:?}");
         for part in ["settings-speed-0", "settings-start", "settings-stay"] {

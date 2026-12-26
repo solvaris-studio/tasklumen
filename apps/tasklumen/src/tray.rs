@@ -365,3 +365,21 @@ fn in_background(work: impl FnOnce() + Send + 'static) {
         eprintln!("Nothing could be opened: {error}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn while_the_settings_are_not_read_the_start_with_windows_answers() {
+        for start in [Start::On, Start::Refused(true)] {
+            assert!(wants_to_stay(false, None, start), "{start:?}");
+            assert!(!wants_to_stay(true, None, start), "{start:?}");
+            assert!(!wants_to_stay(true, Some(false), start), "{start:?}");
+        }
+        for start in [Start::Off, Start::Refused(false)] {
+            assert!(!wants_to_stay(false, None, start), "{start:?}");
+            assert!(wants_to_stay(true, Some(true), start), "{start:?}");
+        }
+    }
+}

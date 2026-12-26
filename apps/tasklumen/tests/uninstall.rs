@@ -13,14 +13,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-fn start(files: &Path, words: &[&str]) -> Child {
+/// Ends the program also when the test fails: its question would stay on the screen for ever.
+struct Ends(Child);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn start(files: &Path, words: &[&str]) -> Ends {
     let name = format!(r"Local\Tasklumen.Test.{}.uninstall", std::process::id());
-    Command::new(env!("CARGO_BIN_EXE_tasklumen"))
+    let app = Command::new(env!("CARGO_BIN_EXE_tasklumen"))
         .args(words)
         .env("TASKLUMEN_INSTANCE", name)
         .env("TASKLUMEN_DATA", files)
-        .spawn()
-        .unwrap()
+        .spawn();
+    Ends(app.unwrap())
 }
 
 /// The question of this process. `#32770` is the class of every dialog of Windows.
@@ -50,14 +60,14 @@ fn within<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-fn code_of(mut app: Child, answer: Option<MESSAGEBOX_RESULT>) -> Option<u32> {
+fn code_of(mut app: Ends, answer: Option<MESSAGEBOX_RESULT>) -> Option<u32> {
     if let Some(answer) = answer {
-        let window = within("there is no question", || question(app.id()));
+        let window = within("there is no question", || question(app.0.id()));
         let button = WPARAM(usize::try_from(answer.0).unwrap());
         // SAFETY: the message has no pointer in it.
         unsafe { PostMessageW(Some(window), WM_COMMAND, button, LPARAM(0)) }.unwrap();
     }
-    let status = within("it does not end", || app.try_wait().unwrap());
+    let status = within("it does not end", || app.0.try_wait().unwrap());
     status.code().map(|code| code as u32)
 }
 
@@ -110,7 +120,7 @@ fn a_copy_for_one_user_removes_itself() {
             .env("TASKLUMEN_PROGRAMS", &folder)
             .spawn()
             .unwrap();
-        code_of(app, None)
+        code_of(Ends(app), None)
     };
 
     // A program uses a file of the copy, so the copy stays as it is.

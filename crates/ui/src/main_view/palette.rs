@@ -92,7 +92,7 @@ impl MainView {
         }
     }
 
-    fn palette_entries(&self) -> Vec<Entry> {
+    pub(super) fn palette_entries(&self) -> Vec<Entry> {
         let Some(open) = &self.palette else {
             return Vec::new();
         };

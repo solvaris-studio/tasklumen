@@ -1,8 +1,10 @@
 //! What a screen reader finds in the window (`system.md` 15).
 
-use super::{draw, open, run_until, sentence_of, sim};
+use super::{draw, open, open_with, run_until, sentence_of, sim};
 use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::Value;
+use std::sync::Arc;
+use tasklumen_core::history::{Choices, NoFile};
 use tasklumen_core::model::{ProbeSource as _, RowRef};
 use tasklumen_core::sim::Story;
 use tasklumen_i18n::Texts;
@@ -30,6 +32,31 @@ pub(super) fn told(nodes: &[Value]) -> Option<String> {
     let status = with_role(nodes, "Status");
     assert_eq!(status.len(), 1, "one region that tells: {status:?}");
     status[0]["label"].as_str().map(str::to_owned)
+}
+
+/// It is all that the page has then.
+#[gpui_kit::test]
+fn the_reader_finds_why_settings_is_empty(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::Calm);
+    let history = Arc::new(NoFile::with_choices(Choices::Unknown));
+    let (view, cx, _) = open_with(source.clone(), history, cx);
+    in_front(cx);
+    run_until(&source, 5);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_page(crate::Page::Settings, window, cx);
+        });
+    });
+    draw(cx);
+    let nodes = nodes(cx);
+    let headings = with_role(&nodes, "Heading");
+    assert_eq!(headings.len(), 1, "{headings:?}");
+    assert_eq!(headings[0]["label"], "Settings");
+    let said = Texts::english().text("settings-unreadable", &[]).unwrap();
+    let sentences = with_role(&nodes, "Paragraph");
+    assert_eq!(sentences.len(), 1, "{sentences:?}");
+    assert_eq!(sentences[0]["label"], said.as_str());
 }
 
 #[gpui_kit::test]

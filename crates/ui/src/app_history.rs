@@ -4,12 +4,12 @@
 //! The store keeps its days in UTC, so a day here runs from midnight UTC.
 
 use tasklumen_core::{
-    history::{AppHistory, Erasing, TimeRange},
+    history::{AppHistory, Choices, Erasing, HistoryState, TimeRange},
     model::AppKind,
 };
 use tasklumen_i18n::{Texts, Value, date};
 
-use crate::details::Cell;
+use crate::{details::Cell, settings};
 
 /// The ranges of the page, in days: Today, 7 days, 30 days.
 pub(crate) const RANGES: [u32; 3] = [1, 7, 30];
