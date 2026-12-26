@@ -224,7 +224,7 @@ impl Processes {
         procs.sort_unstable_by_key(|proc| (proc.id.start, proc.id.pid));
         procs.dedup_by_key(|proc| proc.id);
         let Changes { new, ended } = self.running.update(&procs, now.at);
-        self.traffic.forget(&ended);
+        self.traffic.keep(|id| self.running.contains(id));
         let before = self.before.replace(now);
         let wall = before.map_or(Duration::ZERO, |before| now.at.since(before.at));
         // If it is the first list, the threads were compared with one that nobody saw here.
