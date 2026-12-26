@@ -439,6 +439,11 @@ value-per-second = 每秒 { $count }
 value-active = 忙碌 { $pct }
 value-uptime = { $days } 天 { $hours } 小时
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = 无法读取设置文件，因此不会录制任何内容，也无法在此处更改设置。Tasklumen 会继续重试几秒钟，并在下次启动时再次重试。
+settings-damaged = 设置文件已损坏，因此 Tasklumen 恢复使用默认设置。不录制的应用列表也已清空。
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = 历史记录
@@ -495,7 +500,7 @@ ask-delete-all = 删除全部历史记录？
 ask-delete-all-text = 最近 { $days } 天的历史记录将从这台电脑上移除，无法恢复。你的设置会保留。
 ask-delete-hour = 删除最近一小时的历史记录？
 ask-delete-day = 删除最近 24 小时的历史记录？
-ask-delete-part-text = 它无法恢复。你的设置会保留。
+ask-delete-part-text = “应用历史记录”按整天累计，因此这段时间涉及的每一天在那里都会被完全删除。删除的历史记录无法恢复。你的设置会保留。
 ask-delete-button = 删除
 ask-turn-off = 关闭历史记录？
 ask-turn-off-text = 最近 { $days } 天的历史记录将从这台电脑上移除，从现在起不再保存任何内容。它无法恢复。

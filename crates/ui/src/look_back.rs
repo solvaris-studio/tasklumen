@@ -4,7 +4,9 @@
 //! today. Only whether the app of a finding still runs is known from now.
 
 use tasklumen_core::{
-    history::{Bucket, Erasing, GapKind, LookBack, StoredVerdict, TimeRange},
+    history::{
+        Bucket, Choices, Erasing, GapKind, HistoryState, LookBack, StoredVerdict, TimeRange,
+    },
     model::{GroupId, Snapshot},
     rules::{Args, RuleId, Thresholds},
 };
@@ -176,8 +178,10 @@ pub(crate) enum AppNow {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Shown {
-    /// Instead of everything else: the history is off.
+    /// Instead of everything else: the history is off, or nobody knows whether it is.
     pub(crate) off: bool,
+    /// Settings can turn it on.
+    pub(crate) opens_settings: bool,
     pub(crate) title: Sentence,
     /// The ranges, with their names and whether each is chosen and can be chosen.
     pub(crate) ranges: Vec<(String, bool, bool)>,
@@ -251,6 +255,24 @@ fn hole_words(time: TimeRange, answer: &LookBack, texts: &Texts) -> String {
     texts.gap(why.map(|(_, why)| why))
 }
 
+/// The page as it is with these settings. While they cannot be read, nobody knows whether the history
+/// is off, so it says that, and Settings could change nothing.
+pub(crate) fn page_with(
+    asked: &Asked,
+    state: &HistoryState,
+    utc_offset_s: i64,
+    snapshot: &Snapshot,
+    texts: &Texts,
+) -> Shown {
+    let (keep, days) = (state.keep, state.keep_days);
+    let mut shown = page(asked, keep, days, utc_offset_s, snapshot, texts);
+    if state.choices == Choices::Unknown {
+        shown.title = texts.marked("settings-unreadable", &Args::default());
+        shown.opens_settings = false;
+    }
+    shown
+}
+
 /// Everything the page shows. The snapshot gives the time, how much memory there is, and which apps
 /// run.
 pub(crate) fn page(
@@ -278,6 +300,7 @@ pub(crate) fn page(
     };
     if !keep {
         shown.off = true;
+        shown.opens_settings = true;
         shown.title = texts.marked("look-off", &Args::default());
         return shown;
     }

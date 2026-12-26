@@ -438,6 +438,11 @@ value-per-second = 1 秒あたり { $count }
 value-active = 使用中 { $pct }
 value-uptime = { $days } 日 { $hours } 時間
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = 設定ファイルを読み取れないため、何も記録されず、ここでは何も変更できません。Tasklumen は数秒間再試行し、次回の起動時にもう一度試します。
+settings-damaged = 設定ファイルが壊れていたため、Tasklumen は既定の設定に戻りました。記録しないアプリの一覧も空になっています。
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = 履歴
@@ -494,7 +499,7 @@ ask-delete-all = すべての履歴を削除しますか?
 ask-delete-all-text = 直近 { $days } 日間の履歴がこの PC から削除され、元に戻せません。設定はそのまま残ります。
 ask-delete-hour = 直近 1 時間の履歴を削除しますか?
 ask-delete-day = 直近 24 時間の履歴を削除しますか?
-ask-delete-part-text = 元に戻せません。設定はそのまま残ります。
+ask-delete-part-text = 「アプリの履歴」は 1 日単位で集計するため、この時間を含む日の分はすべて削除されます。削除した履歴は元に戻せません。設定はそのまま残ります。
 ask-delete-button = 削除
 ask-turn-off = 履歴をオフにしますか?
 ask-turn-off-text = 直近 { $days } 日間の履歴がこの PC から削除され、今後は何も保存されません。元に戻せません。

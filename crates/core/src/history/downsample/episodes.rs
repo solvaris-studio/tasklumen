@@ -16,6 +16,11 @@ pub(super) struct Episodes {
     current: Option<Episode>,
     /// The last one that was worth keeping. Its sentence can still be on the screen.
     ended: Option<(u64, StoredVerdict)>,
+    /// From this moment on it was recorded without a break that the user wanted. `None`: since the
+    /// program began.
+    begins: Option<Mono>,
+    /// The next frame is that moment.
+    anew: bool,
     /// When the user said for the last time that the PC feels slow.
     marked: Option<Mono>,
     next_number: u64,
@@ -37,7 +42,15 @@ const SHORTEST: Duration = Duration::from_secs(10);
 const SAME_MARK: Duration = Duration::from_secs(60);
 
 impl Episodes {
+    /// What comes from now on says nothing about the time before.
+    pub(super) fn begin_anew(&mut self) {
+        self.anew = true;
+    }
+
     pub(super) fn push(&mut self, now: Mono, second: i64, verdict: &Verdict, apps: &Apps) {
+        if std::mem::take(&mut self.anew) {
+            self.begins = Some(now);
+        }
         let is_sure = verdict.state == VerdictState::Finding && !verdict.early && !verdict.ended;
         let headline = verdict.headline.as_ref().filter(|_| is_sure);
         let headline = headline.map(|finding| (finding, app_of(&finding.args)));
@@ -55,6 +68,31 @@ impl Episodes {
         let Some((finding, app)) = headline else {
             return;
         };
+        if finding.compares() && self.begins.is_some_and(|begins| finding.since < begins) {
+            // It says how much something was while nothing was recorded. A headline of this rule
+            // that is there already goes on with what it said.
+            if self.current.is_none() {
+                self.ended = None;
+                return;
+            }
+        } else {
+            self.take_in(now, second, finding, app);
+        }
+        if let Some(current) = &self.current
+            && now.since(current.since) >= SHORTEST
+        {
+            self.keep();
+        }
+    }
+
+    /// Goes on with the current headline, or begins one.
+    fn take_in(
+        &mut self,
+        now: Mono,
+        second: i64,
+        finding: &Finding,
+        app: Option<(AppKey, Arc<str>)>,
+    ) {
         match &mut self.current {
             Some(current) => {
                 if current.update(finding, app) && current.kept {
@@ -80,11 +118,6 @@ impl Episodes {
                     },
                 });
             }
-        }
-        if let Some(current) = &self.current
-            && now.since(current.since) >= SHORTEST
-        {
-            self.keep();
         }
     }
 

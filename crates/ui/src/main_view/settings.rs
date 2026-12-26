@@ -31,7 +31,7 @@ use gpui_kit::{
     px,
 };
 use tasklumen_core::{
-    history::{Deletion, Erasing, NotRecorded, TimeRange},
+    history::{Choices, Deletion, Erasing, NotRecorded, TimeRange},
     model::Page,
 };
 
@@ -367,6 +367,33 @@ impl MainView {
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         let list = super::pages::list_width(window);
         let width = (f32::from(window.viewport_size().width) - list - M - R).clamp(240., COLUMN);
+        let heading = words(title)
+            .id("settings-title")
+            .a11y_title(word("nav-settings"))
+            .child(word("nav-settings"));
+        let state = self.history.state();
+        let about_the_file = settings::about_the_file(&state, &self.texts).map(|said| {
+            words(Tokens::get().role("body"))
+                .id("settings-file")
+                .role(Role::Paragraph)
+                .aria_label(said.clone())
+                .debug_selector(|| "settings-file".to_owned())
+                .w(px(width))
+                .mt(px(8.))
+                .text_color(palette.ink_2)
+                .child(said)
+        });
+        if state.choices == Choices::Unknown {
+            // The rest would show what nobody chose, and could change nothing.
+            return v_flex()
+                .size_full()
+                .items_s()
+                .ps(px(M))
+                .pt(px(24.))
+                .child(heading)
+                .children(about_the_file)
+                .into_any_element();
+        }
         let column = v_flex()
             .id("settings")
             .size_full()
@@ -377,12 +404,8 @@ impl MainView {
             .pe(px(R))
             .pt(px(24.))
             .pb(px(40.))
-            .child(
-                words(title)
-                    .id("settings-title")
-                    .a11y_title(word("nav-settings"))
-                    .child(word("nav-settings")),
-            )
+            .child(heading)
+            .children(about_the_file)
             .child(
                 v_flex()
                     .w(px(width))

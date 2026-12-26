@@ -6,6 +6,7 @@ use super::{
     writer::Writer,
 };
 use crate::{
+    StoreError,
     block::MINUTE,
     platform,
     rows::TABLES,
@@ -69,23 +70,34 @@ impl Writer {
             file.ids.forget();
             self.erase_later(Erase::OldState, false);
         }
-        if let Some(wanted) = &self.wanted {
-            for (time, bad) in recovery::bad_files(&wanted.path) {
-                if time < second - 7 * DAY {
-                    // It is tried again in an hour.
-                    let _ = platform::delete_database(&bad);
-                }
+        self.delete_old_bad_files(second);
+        Ok(())
+    }
+
+    /// The damaged files that were set aside stay for a week.
+    pub(super) fn delete_old_bad_files(&self, now: i64) {
+        let Some(wanted) = &self.wanted else {
+            return;
+        };
+        for (time, bad) in recovery::bad_files(&wanted.path) {
+            if time < now - 7 * DAY {
+                // It is tried again in an hour.
+                let _ = platform::delete_database(&bad);
             }
         }
-        Ok(())
     }
 
     fn check_once_a_week(&mut self) {
         let second = self.shared.second();
-        if let Some(file) = &self.file
-            && schema::check_if_due(&file.db, false, second).is_err()
-        {
-            self.repair();
+        let Some(file) = &self.file else {
+            return;
+        };
+        match schema::check_if_due(&file.db, false, second) {
+            Ok(()) => {}
+            Err(StoreError::Damaged) => self.repair(),
+            // Such as a full drive, on which the date of the check finds no room. That says nothing
+            // against the file, and the check comes again in an hour.
+            Err(error) => log::warn!("the history was not checked: {error}"),
         }
     }
 }

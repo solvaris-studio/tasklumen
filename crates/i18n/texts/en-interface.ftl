@@ -485,6 +485,11 @@ value-per-second = { $count } per second
 value-active = { $pct } busy
 value-uptime = { $days } days { $hours } h
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = The settings file cannot be read, so nothing is recorded and nothing can be changed here. Tasklumen goes on trying for a few seconds, and again at its next start.
+settings-damaged = The settings file was damaged, so Tasklumen uses the defaults again. The list of apps that are not recorded is empty too.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = History
@@ -547,7 +552,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Delete the history of the last hour?
 ask-delete-day = Delete the history of the last 24 hours?
-ask-delete-part-text = It cannot be brought back. Your settings stay.
+ask-delete-part-text = App history adds up whole days, so every day that this time touches is deleted there completely. Deleted history cannot be brought back. Your settings stay.
 ask-delete-button = Delete
 ask-turn-off = Turn off the history?
 ask-turn-off-text = { $days ->

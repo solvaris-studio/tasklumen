@@ -75,6 +75,10 @@ All notable changes are listed here. The format follows
 - "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
   history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
   start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
+- What is older than "Keep for" is now deleted at each start. Before, Tasklumen had to run for about two minutes
+  first, so whoever only looked for a moment kept more than they had chosen.
+- A drive without any free space no longer makes the weekly check set a good history aside and begin an empty one.
+- "Last hour" and "Last day" now say before the deletion that App history loses every day that this time touches.
 - When the sentence on Now is about the memory, the map of the memory frames the app that it names.
 - On the page Performance the light is on the device that Now is about, also when another one that a rule
   reports stands above it in the list.
@@ -139,6 +143,22 @@ All notable changes are listed here. The format follows
 - Opened with Ctrl+Shift+Esc or from the Start menu, Tasklumen has high priority only until its window is there.
   Before, it kept it until it ended. A high priority that you chose yourself stays.
 - `tl why` no longer says that Tasklumen is not running when another version runs or it does not answer.
+- A settings file that another program has open at the start is read a moment later. If it still cannot be read,
+  Tasklumen leaves it alone, records nothing and says so in Settings. Until now the defaults took its place, and
+  with them a history that was turned off came back.
+- A damaged settings file is kept under another name when a new one takes its place. Tasklumen says that it uses
+  the defaults again and that the list of apps that are not recorded is empty, and records nothing before that.
+  The update check stays off until you turn it on again, and crash reports are "Never" again. A new settings file
+  is on the disk before it replaces the old one.
+- While the history is off, nothing is recorded, also not in memory. Until now, turning it on again wrote what
+  had happened meanwhile into the file. A finding that says how much an app has grown is not recorded either if
+  it reaches back to a time when the history was off or paused, or that was deleted. Now still shows it.
+- A change in Settings that could not be saved, because another program had the file open, is tried again when
+  Tasklumen ends. Before, a history that was turned off could be on again at the next start.
+- While the settings cannot be read, Look back says so, and no longer that it needs the history.
+- Removing Tasklumen with your settings and the history also removes a damaged settings file that was kept, and
+  what the update check stored.
+- The icon in the tray also comes back when Explorer starts again while the menu of the icon is open.
 - A download can be checked without an account on GitHub: each release has the statement of where its files
   come from as a file, `tasklumen-attestation.json`. [Install, check and
   remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) says how, and what to do if

@@ -304,10 +304,10 @@ fn what_is_deleted_is_not_set_aside() {
         ("the last hour", |bench| {
             assert!(bench.store.delete(bench.last(HOUR), LONG));
         }),
-        ("a shorter time", |bench| {
-            bench.store.keep_for(7);
-            bench.wait();
-            bench.wait_until(|status| !status.is_deleting);
+        // A shorter time does the same, but here it has no row to delete, and so it reads nothing
+        // that the start has not read already.
+        ("an app", |bench| {
+            assert!(bench.store.leave_out(one_app(), LONG));
         }),
     ];
     for (what, delete) in deletions {
@@ -357,6 +357,22 @@ fn a_damaged_file_is_also_deleted_while_there_is_no_other() {
     let moment = Duration::from_millis(1500);
     assert!(!bench.store.leave_out(one_app(), moment));
     assert_eq!(bad(&bench), [""; 0]);
+}
+
+/// Also if the user never looks for so long that the hourly job runs.
+#[test]
+fn a_damaged_file_goes_after_a_week_of_short_visits() {
+    let mut bench = repaired();
+    let visits = |bench: &mut Bench, count| {
+        for _ in 0..count {
+            bench.restart(|pc| pc.off(20 * HOUR));
+            bench.record(10);
+        }
+    };
+    visits(&mut bench, 7);
+    assert_eq!(bad(&bench).len(), 1, "after 6 days");
+    visits(&mut bench, 3);
+    assert_eq!(bad(&bench), [""; 0], "after 8 days");
 }
 
 /// The history cannot be opened, and there is no file in which something could be left.

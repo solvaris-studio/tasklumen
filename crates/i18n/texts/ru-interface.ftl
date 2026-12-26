@@ -516,6 +516,11 @@ value-per-second = { $count } в секунду
 value-active = занят на { $pct }
 value-uptime = { $days } дн. { $hours } ч
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Не удаётся прочитать файл параметров, поэтому ничего не записывается и здесь ничего нельзя изменить. Tasklumen пробует ещё несколько секунд, а затем снова при следующем запуске.
+settings-damaged = Файл параметров был повреждён, поэтому Tasklumen снова использует значения по умолчанию. Список приложений, которые не записываются, тоже пуст.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Журнал
@@ -582,7 +587,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Удалить журнал за последний час?
 ask-delete-day = Удалить журнал за последние 24 часа?
-ask-delete-part-text = Его нельзя восстановить. Ваши параметры сохранятся.
+ask-delete-part-text = «Журнал приложений» складывает целые дни, поэтому каждый день, который затрагивает это время, будет удалён там полностью. Удалённый журнал нельзя восстановить. Ваши параметры сохранятся.
 ask-delete-button = Удалить
 ask-turn-off = Выключить журнал?
 ask-turn-off-text = { $days ->

@@ -13,6 +13,7 @@ use tasklumen_ipc::{
     win::{language::embedded, wide::Wide},
 };
 use tasklumen_ui::{Texts, Value};
+use tasklumen_update::win::store;
 use windows::Win32::UI::WindowsAndMessaging::{
     IDCANCEL, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_RIGHT, MB_RTLREADING, MB_SETFOREGROUND,
     MB_TOPMOST, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW,
@@ -54,9 +55,17 @@ pub(crate) fn run(may_ask: bool) -> u32 {
 /// Only what the app writes itself: the settings, the record of a crash, and the history with the
 /// files that SQLite keeps beside it and those that were set aside because they were damaged.
 fn is_ours(name: &str) -> bool {
-    matches!(name, "settings.json" | "settings.json.new" | "crash.json")
-        || name.starts_with("history.db")
+    matches!(
+        name,
+        "settings.json" | "settings.json.new" | "settings.json.end" | "crash.json"
+    ) || name.starts_with("history.db")
         || (name.starts_with("history.bad-") && name.contains(".db"))
+        || crate::settings::is_set_aside(name)
+}
+
+/// The folder in which the app keeps what it knows of new versions, and their packages.
+fn update(folder: &Path) -> std::path::PathBuf {
+    folder.join(crate::updates::FOLDER)
 }
 
 fn ours(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
@@ -72,7 +81,8 @@ fn ours(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
 }
 
 fn has_files(folder: &Path) -> io::Result<bool> {
-    ours(folder).map(|files| !files.is_empty())
+    let has_files = !ours(folder)?.is_empty();
+    Ok(has_files || store::has_files(&update(folder)).map_err(io::Error::other)?)
 }
 
 /// Tries every file, also after one that cannot be deleted.
@@ -82,6 +92,9 @@ fn delete(folder: &Path) -> io::Result<()> {
         if let Err(error) = fs::remove_file(file.path()) {
             result = Err(error);
         }
+    }
+    if let Err(error) = store::remove_all(&update(folder)) {
+        result = Err(io::Error::other(error));
     }
     // Only if it is empty. Beside a portable copy it never is.
     let _ = fs::remove_dir(folder);
@@ -132,6 +145,7 @@ mod tests {
         let ours = [
             "settings.json",
             "settings.json.new",
+            "settings.json.end",
             "crash.json",
             "history.db",
             "history.db-wal",
@@ -161,6 +175,40 @@ mod tests {
                 "my settings.json"
             ]
         );
+    }
+
+    #[test]
+    fn a_damaged_file_that_was_set_aside_goes_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().join("Tasklumen");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("settings.bad-1766000000.json"), "{").unwrap();
+        fs::write(folder.join("settings.bad-idea.json"), "{").unwrap();
+        assert!(has_files(&folder).unwrap());
+        delete(&folder).unwrap();
+        let left: Vec<_> = fs::read_dir(&folder).unwrap().collect();
+        assert_eq!(left.len(), 1);
+        assert!(folder.join("settings.bad-idea.json").exists());
+    }
+
+    /// What the update check has kept is reason enough to ask, and goes with the rest.
+    #[test]
+    fn what_the_update_check_kept_goes_too() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().join("Tasklumen");
+        let seen = folder.join("update").join("seen");
+        fs::create_dir_all(folder.join("update")).unwrap();
+        assert!(!has_files(&folder).unwrap());
+        fs::write(&seen, "x").unwrap();
+        assert!(has_files(&folder).unwrap());
+
+        // Setup hears that something of the user is still there.
+        let held = fs::File::options().read(true).share_mode(0).open(&seen);
+        assert!(delete(&folder).is_err() && seen.exists());
+        drop(held);
+        delete(&folder).unwrap();
+        assert!(!folder.exists());
     }
 
     #[test]

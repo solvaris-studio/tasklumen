@@ -840,7 +840,8 @@ fn app_history_shows_the_days_of_the_range_and_nothing_once_cleared(cx: &mut Tes
     let shown = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
             let view = view.read(cx);
-            crate::app_history::page(&view.app_history, view.history.state().keep, 0, &view.texts)
+            let state = view.history.state();
+            crate::app_history::page_with(&view.app_history, &state, 0, &view.texts)
         })
     };
     let week = shown(cx);

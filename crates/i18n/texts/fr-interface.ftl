@@ -482,6 +482,11 @@ value-per-second = { $count } par seconde
 value-active = occupé à { $pct }
 value-uptime = { $days } jours { $hours } h
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Le fichier des paramètres ne peut pas être lu. Rien n’est donc enregistré, et rien ne peut être modifié ici. Tasklumen réessaie pendant quelques secondes, puis à son prochain démarrage.
+settings-damaged = Le fichier des paramètres était endommagé, Tasklumen utilise donc de nouveau les valeurs par défaut. La liste des applications non enregistrées est vide, elle aussi.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Historique
@@ -544,7 +549,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Supprimer l’historique de la dernière heure ?
 ask-delete-day = Supprimer l’historique des dernières 24 heures ?
-ask-delete-part-text = Il ne peut pas être récupéré. Vos paramètres restent.
+ask-delete-part-text = « Historique des applications » additionne des jours entiers : chaque jour touché par cette période y est donc supprimé en entier. Un historique supprimé ne peut pas être récupéré. Vos paramètres restent.
 ask-delete-button = Supprimer
 ask-turn-off = Désactiver l’historique ?
 ask-turn-off-text = { $days ->

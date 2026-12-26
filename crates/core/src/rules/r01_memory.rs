@@ -241,6 +241,10 @@ impl MemoryRule {
         let severity = self.severity(now, span.early);
         let map = page(Page::MemoryMap, None, None);
         let mut found = Candidate::new(variant, args, severity, limits.confidence, span).opens(map);
+        if let Some(growing) = growing {
+            // The sentence says how much it was then.
+            found.span.since = span.since.min(growing.span.since);
+        }
         if let Some((app, _)) = &who {
             found = found.about(now, app).closes(app, ActionId::AskToClose);
         }

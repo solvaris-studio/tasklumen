@@ -482,6 +482,11 @@ value-per-second = { $count } pro Sekunde
 value-active = zu { $pct } ausgelastet
 value-uptime = { $days } Tage { $hours } Std.
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Die Datei der Einstellungen kann nicht gelesen werden. Deshalb wird nichts aufgezeichnet, und hier lässt sich nichts ändern. Tasklumen versucht es noch einige Sekunden und dann wieder beim nächsten Start.
+settings-damaged = Die Datei der Einstellungen war beschädigt, deshalb gelten wieder die Standardwerte. Auch die Liste der Apps, die nicht aufgezeichnet werden, ist leer.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Verlauf
@@ -544,7 +549,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Den Verlauf der letzten Stunde löschen?
 ask-delete-day = Den Verlauf der letzten 24 Stunden löschen?
-ask-delete-part-text = Er kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
+ask-delete-part-text = „App-Verlauf“ zählt ganze Tage zusammen. Deshalb wird dort jeder Tag, den dieser Zeitraum berührt, vollständig gelöscht. Ein gelöschter Verlauf kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
 ask-delete-button = Löschen
 ask-turn-off = Den Verlauf ausschalten?
 ask-turn-off-text = { $days ->

@@ -517,6 +517,11 @@ value-per-second = { $count } בשנייה
 value-active = { $pct } עסוק
 value-uptime = { $days } ימים ו־{ $hours } שעות
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = אי אפשר לקרוא את קובץ ההגדרות, ולכן שום דבר לא נרשם ואי אפשר לשנות כאן כלום. Tasklumen ממשיך לנסות כמה שניות, ומנסה שוב בהפעלה הבאה.
+settings-damaged = קובץ ההגדרות היה פגום, ולכן Tasklumen חזר להגדרות ברירת המחדל. גם רשימת התוכנות שלא נרשמות ריקה.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = היסטוריה
@@ -581,7 +586,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = למחוק את ההיסטוריה של השעה האחרונה?
 ask-delete-day = למחוק את ההיסטוריה של 24 השעות האחרונות?
-ask-delete-part-text = אי אפשר יהיה לשחזר אותה. ההגדרות שלך נשארות.
+ask-delete-part-text = הדף "היסטוריית תוכנות" מסכם ימים שלמים, ולכן כל יום שהזמן הזה נוגע בו יימחק שם לגמרי. אי אפשר לשחזר היסטוריה שנמחקה. ההגדרות שלך נשארות.
 ask-delete-button = מחיקה
 ask-turn-off = לכבות את ההיסטוריה?
 ask-turn-off-text = { $days ->

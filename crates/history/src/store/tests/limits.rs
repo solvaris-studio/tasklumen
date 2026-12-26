@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     platform::beside,
-    schema::{STEPS, open_to_read},
+    schema::{STEPS, note, open_to_read},
 };
 
 fn minutes_in_file(bench: &Bench) -> usize {
@@ -63,6 +63,47 @@ fn a_full_drive_stops_only_the_file() {
         assert!(bench.is_in_use());
         bench.compare(0);
     }
+}
+
+/// The weekly check finds nothing wrong, and there is no room for its date.
+#[test]
+fn a_good_file_is_not_set_aside_because_a_note_did_not_fit() {
+    let mut bench = Bench::in_memory(Pc::new(START));
+    let mut writer = Writer::new(bench.store.0.shared.clone(), bench.limits);
+    let (answer, _result) = mpsc::channel();
+    writer.obey(Order::Attach {
+        file: bench.file(),
+        may_migrate: false,
+        answer,
+    });
+    let db = &writer.file.as_ref().unwrap().db;
+    db.execute_batch(
+        "UPDATE meta SET v = 0 WHERE k = 'last_check';
+         CREATE TEMP TRIGGER full BEFORE INSERT ON main.meta WHEN new.k = 'last_check'
+         BEGIN SELECT RAISE(ABORT, 'no room'); END;",
+    )
+    .unwrap();
+    let pass = |bench: &mut Bench, writer: &mut Writer, minutes| {
+        for _ in 0..minutes {
+            bench.record(MINUTE);
+            writer.tick();
+        }
+    };
+    pass(&mut bench, &mut writer, 5);
+    assert!(bench.is_in_use(), "{:?}", bench.store.status());
+    assert_eq!(minutes_in_file(&bench), 5);
+
+    // With room, the next hour does it.
+    let checked = |writer: &Writer| {
+        let db = &writer.file.as_ref().unwrap().db;
+        note::<i64>(db, "last_check").unwrap()
+    };
+    assert_eq!(checked(&writer), Some(0));
+    let db = &writer.file.as_ref().unwrap().db;
+    db.execute_batch("DROP TRIGGER temp.full;").unwrap();
+    pass(&mut bench, &mut writer, 61);
+    assert!(checked(&writer) > Some(START));
+    assert!(bench.is_in_use());
 }
 
 #[test]

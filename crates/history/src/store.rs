@@ -219,6 +219,12 @@ impl SqliteStore {
         self.0.shared.schedule.lock().is_window_open = is_open;
     }
 
+    /// The user did not want a history until now, so nothing that comes in may say anything about
+    /// the time before the next frame. Not at a start with a history that was on.
+    pub fn begin_anew(&self) {
+        self.0.shared.memory.begin_anew();
+    }
+
     /// Until [`Self::resume`], nothing that comes in is recorded.
     pub fn pause(&self) {
         self.0.shared.memory.pause();
