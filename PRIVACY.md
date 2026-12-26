@@ -24,8 +24,8 @@ them to, the app writes, asks and sends nothing about a crash, whatever you choo
 These rules apply to every release:
 
 - **No account, no ads, no usage statistics.**
-- **What the app sees stays on your PC.** Tasklumen never sends the names of processes, files and windows
-  anywhere.
+- **What the app sees stays on your PC.** Tasklumen never sends the names of your processes, files and
+  windows anywhere.
 - **An AI assistant** reads something only if you allow it in Settings and connect it yourself. Tasklumen
   answers the program of the assistant on this PC and opens no network connection. What that program does with the
   answer is up to it: most assistants send what they read to their maker. Turn the switch off, and the next
@@ -41,10 +41,12 @@ These rules apply to every release:
   first, each time. Only after your yes does Windows open the path there, and it signs in to that
   computer with your name, as Explorer does.
 - **Update check:** once a day, and only after you said yes in setup or in Settings, the app asks GitHub for
-  the newest version. GitHub sees your IP address, as with any download. The app keeps the date of the last
-  answer in its settings, and what that answer said in a folder `update` next to them. You can turn the check
-  off, and after a damaged settings file it is off until you turn it on again. Only when you press Install does the app download the new version from GitHub, into the same folder;
-  setup checks it again before it installs it, or in a copy for one user or a portable copy the app itself. The app
+  the newest version. GitHub sees your IP address, as with any download; what it does with it is in
+  [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+  The app keeps the date of the last answer in its settings, and what that answer said in a folder `update` next
+  to them. You can turn the check off, and after a damaged settings file it is off until you turn it on again.
+  Only when you press Install does the app download the new version from GitHub, into the same folder; setup
+  checks it again before it installs it, or in a copy for one user or a portable copy the app itself. The app
   deletes it once it is not newer than the version you have.
 - **Crash reports** are sent only after you agree, each time or always. They contain the version, the
   version of Windows and the place in the code, and no names of your processes, your files or users. The
