@@ -591,7 +591,9 @@ impl Render for Widget {
             .bg(palette.raise)
             .border(px(BORDER))
             .border_color(palette.rule_strong)
-            .when(self.started.is_round, |window| window.rounded(px(8.)))
+            .when(self.started.is_round, |window| {
+                window.rounded(super::shapes::clip_radius(8.))
+            })
             .text_color(palette.ink)
             .text_start()
             .on_mouse_down(MouseButton::Left, cx.listener(Self::down))

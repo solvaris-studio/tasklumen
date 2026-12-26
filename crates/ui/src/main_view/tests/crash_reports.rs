@@ -291,7 +291,10 @@ fn a_question_that_goes_leaves_the_keyboard_to_the_one_on_top_of_it(cx: &mut Tes
 /// gives (`system.md` 3.4).
 #[gpui_kit::test]
 fn a_contrast_theme_shows_the_group_and_the_question(cx: &mut TestAppContext) {
-    use super::contrast::{examples, has_only_colours_of_windows, lines_around, show};
+    use super::contrast::{
+        examples, has_only_colours_of_windows, lines_around, show, with_letters,
+    };
+    with_letters(cx);
     let fake = Fake::with(false, CrashChoice::Never);
     let source = sim(Story::Calm);
     let (view, cx) = open(fake.clone(), &source, cx);

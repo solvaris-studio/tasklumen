@@ -9,10 +9,12 @@ use crate::{
     theme::{SHOWN, SystemColors, Tokens, ratio},
 };
 use gpui_kit::{
-    Bounds, Entity, Hsla, Modifiers, Pixels, Quad, ScaledPixels, TestAppContext, VisualTestContext,
-    component::ActiveTheme as _, point, px,
+    Bounds, Corners, DevicePixels, Entity, Font, FontId, FontMetrics, FontRun, GlyphId, Hsla,
+    LineLayout, Modifiers, NoopTextSystem, Pixels, PlatformTextSystem, Point, Quad,
+    RenderGlyphParams, Result, ScaledPixels, Size, TestAppContext, TextRenderingMode,
+    VisualTestContext, component::ActiveTheme as _, point, px,
 };
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 use tasklumen_core::{
     history::{MemStore, NoFile},
     model::{Mono, PerfView, ProbeSource as _},
@@ -20,11 +22,65 @@ use tasklumen_core::{
 };
 use tasklumen_i18n::Texts;
 
+/// The letters of the library's tests have no size, so nothing of a word is painted. Here each is a
+/// small box on the line. Icons are still missing: a test has no files for them.
+struct Letters;
+
+impl PlatformTextSystem for Letters {
+    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
+        NoopTextSystem.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        NoopTextSystem.all_font_names()
+    }
+    fn font_id(&self, font: &Font) -> Result<FontId> {
+        NoopTextSystem.font_id(font)
+    }
+    fn font_metrics(&self, font: FontId) -> FontMetrics {
+        NoopTextSystem.font_metrics(font)
+    }
+    fn typographic_bounds(&self, font: FontId, glyph: GlyphId) -> Result<Bounds<f32>> {
+        NoopTextSystem.typographic_bounds(font, glyph)
+    }
+    fn advance(&self, font: FontId, glyph: GlyphId) -> Result<Size<f32>> {
+        NoopTextSystem.advance(font, glyph)
+    }
+    fn glyph_for_char(&self, font: FontId, letter: char) -> Option<GlyphId> {
+        NoopTextSystem.glyph_for_char(font, letter)
+    }
+    fn glyph_raster_bounds(&self, _: &RenderGlyphParams) -> Result<Bounds<DevicePixels>> {
+        Ok(Bounds {
+            origin: point(DevicePixels(1), DevicePixels(-8)),
+            size: gpui_kit::size(DevicePixels(6), DevicePixels(8)),
+        })
+    }
+    fn rasterize_glyph(
+        &self,
+        _: &RenderGlyphParams,
+        place: Bounds<DevicePixels>,
+    ) -> Result<(Size<DevicePixels>, Vec<u8>)> {
+        Ok((place.size, vec![255; 6 * 8]))
+    }
+    fn layout_line(&self, text: &str, size: Pixels, runs: &[FontRun]) -> LineLayout {
+        NoopTextSystem.layout_line(text, size, runs)
+    }
+    fn recommended_rendering_mode(&self, font: FontId, size: Pixels) -> TextRenderingMode {
+        NoopTextSystem.recommended_rendering_mode(font, size)
+    }
+}
+
+/// Comes before everything else in a test that looks at words.
+pub(super) fn with_letters(cx: &mut TestAppContext) {
+    let (dispatcher, name) = (cx.dispatcher.clone(), cx.test_function_name());
+    *cx = TestAppContext::build_with_text_system(dispatcher, name, Arc::new(Letters));
+}
+
 /// The window with all that it can show: a PC without enough memory, and 30 days in its history.
 pub(super) fn full(
     texts: Texts,
     cx: &mut TestAppContext,
 ) -> (Arc<SimProbe>, Entity<MainView>, &mut VisualTestContext) {
+    with_letters(cx);
     cx.update(gpui_kit::init);
     cx.update(crate::init);
     let source = sim(Story::MemoryPressure);
@@ -128,13 +184,28 @@ pub(super) fn ground(quad: &Quad) -> Option<Hsla> {
     quad.background.as_solid().filter(|colour| colour.a > 0.)
 }
 
-/// The line around a quad, if it has one.
-pub(super) fn line(quad: &Quad) -> Option<Hsla> {
+/// If this piece of a shape is painted here. The library paints a square line as four strips, each a
+/// ground with the place of the whole and a mask.
+pub(super) fn covers(quad: &Quad, at: Point<ScaledPixels>) -> bool {
+    quad.bounds.contains(&at) && quad.content_mask.bounds.contains(&at)
+}
+
+/// The line around a shape, if this is a piece of it, and how thick it is.
+fn line_and_width(quad: &Quad) -> Option<(Hsla, f32)> {
     let widths = &quad.border_widths;
-    let is_wide = [widths.top, widths.right, widths.bottom, widths.left]
-        .iter()
-        .any(|width| width.0 > 0.);
-    Some(quad.border_color).filter(|colour| is_wide && colour.a > 0.)
+    let widths = [widths.top, widths.right, widths.bottom, widths.left];
+    let thick = widths.into_iter().fold(0_f32, |a, b| a.max(b.0));
+    if thick > 0. {
+        return Some((quad.border_color, thick)).filter(|(colour, _)| colour.a > 0.);
+    }
+    let is_strip = quad.corner_radii == Corners::default() && !covers(quad, quad.bounds.center());
+    let strip = quad.bounds.intersect(&quad.content_mask.bounds).size;
+    let colour = ground(quad).filter(|_| is_strip)?;
+    Some((colour, strip.width.0.min(strip.height.0)))
+}
+
+pub(super) fn line(quad: &Quad) -> Option<Hsla> {
+    line_and_width(quad).map(|(colour, _)| colour)
 }
 
 /// The lines around exactly this place: the colour of each, and how thick it is.
@@ -149,13 +220,11 @@ pub(super) fn lines_around(what: &'static str, cx: &mut VisualTestContext) -> Ve
             && near(at.size.width, place.size.width)
             && near(at.size.height, place.size.height)
     };
-    let lines = quads(cx).into_iter().filter(is_there).filter_map(|quad| {
-        let widths = &quad.border_widths;
-        let widths = [widths.top, widths.right, widths.bottom, widths.left];
-        let thick = widths.into_iter().fold(0_f32, |a, b| a.max(b.0));
-        line(&quad).map(|colour| (colour, thick / scale))
-    });
-    lines.collect()
+    let lines = quads(cx).into_iter().filter(is_there);
+    let lines = lines.filter_map(|quad| line_and_width(&quad));
+    lines
+        .map(|(colour, thick)| (colour, thick / scale))
+        .collect()
 }
 
 fn colours_of(colors: &SystemColors) -> [Hsla; 8] {
@@ -190,7 +259,7 @@ fn seen(line: &str, skip: usize) -> Bounds<ScaledPixels> {
     place.intersect(&clip)
 }
 
-/// Each word and icon of the last frame stands out from what was painted under it.
+/// Each letter of the last frame stands out from what was painted under it.
 pub(super) fn words_can_be_read(colors: &SystemColors, what: &str, cx: &mut VisualTestContext) {
     let known = colours_of(colors).map(|colour| (format!("{colour:?}"), colour));
     let colour_in = |text: &str| {
@@ -210,7 +279,11 @@ pub(super) fn words_can_be_read(colors: &SystemColors, what: &str, cx: &mut Visu
             }
         } else if line.starts_with("MonochromeSprite") || line.starts_with("SubpixelSprite") {
             // The place in the atlas comes first.
-            words.push((order, seen(line, 1), colour_in(line).unwrap()));
+            let place = seen(line, 1);
+            if place.size.width.0 > 0. && place.size.height.0 > 0. {
+                let colour = colour_in(line).unwrap_or_else(|| panic!("{what}: {line}"));
+                words.push((order, place, colour));
+            }
         }
     }
     assert!(words.len() > 5, "{what}: {} letters", words.len());
@@ -218,7 +291,8 @@ pub(super) fn words_can_be_read(colors: &SystemColors, what: &str, cx: &mut Visu
         let middle = place.center();
         let under = grounds
             .iter()
-            .filter(|(earlier, ground, _)| *earlier < order && ground.contains(&middle));
+            // Of what has the same number, letters come after grounds.
+            .filter(|(earlier, ground, _)| *earlier <= order && ground.contains(&middle));
         let ground = under.max_by_key(|(earlier, ..)| *earlier);
         let ground = ground.map_or(colors.window, |(.., colour)| *colour);
         let ratio = ratio(colour, ground);
@@ -313,15 +387,27 @@ fn every_page_takes_every_colour_from_windows(cx: &mut TestAppContext) {
             assert!(is_full(page, &view, cx), "{page:?} is empty");
             has_only_colours_of_windows(&colors, &format!("{page:?}"), cx);
         }
+        // A port that Windows itself always has open.
         cx.update(|window, cx| {
-            view.update(cx, |view, cx| view.find_at_once("7432", window, cx));
+            view.update(cx, |view, cx| view.find_at_once("135", window, cx));
         });
-        go_on(&source, &view, cx);
-        go_on(&source, &view, cx);
-        let found = view.read_with(cx, |view, _| view.shown_find().table);
-        assert!(found.is_some_and(|table| !table.rows.is_empty()));
+        draw(cx);
+        let is_found = (0..5).any(|_| {
+            go_on(&source, &view, cx);
+            let found = view.read_with(cx, |view, _| view.shown_find().table);
+            found.is_some_and(|table| !table.rows.is_empty())
+        });
+        assert!(is_found);
         has_only_colours_of_windows(&colors, "who uses a port", cx);
+    }
+    SHOWN.set(None);
+}
 
+#[gpui_kit::test]
+fn what_lies_over_a_page_takes_every_colour_from_windows(cx: &mut TestAppContext) {
+    let (source, view, cx) = full(Texts::english(), cx);
+    for colors in examples() {
+        show(Some(colors), cx);
         go_to(Page::Processes, &source, &view, cx);
         choose_an_app(&view, cx);
         has_only_colours_of_windows(&colors, "a chosen row", cx);
@@ -344,21 +430,27 @@ fn every_page_takes_every_colour_from_windows(cx: &mut TestAppContext) {
         has_only_colours_of_windows(&colors, "the palette of commands", cx);
         cx.simulate_keystrokes("escape");
         draw(cx);
+    }
+    SHOWN.set(None);
+}
 
-        // All of Settings, with its icon in a button that deletes.
-        cx.simulate_resize(gpui_kit::size(px(1120.), px(3200.)));
+#[gpui_kit::test]
+fn all_of_settings_takes_every_colour_from_windows(cx: &mut TestAppContext) {
+    let (source, view, cx) = full(Texts::english(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1120.), px(3200.)));
+    for colors in examples() {
+        show(Some(colors), cx);
         go_to(Page::Settings, &source, &view, cx);
         has_only_colours_of_windows(&colors, "all of Settings", cx);
         point_at("settings-all", cx);
         has_only_colours_of_windows(&colors, "the pointer on a button that deletes", cx);
-        cx.simulate_resize(gpui_kit::size(px(1120.), px(760.)));
-        draw(cx);
     }
     SHOWN.set(None);
 }
 
 #[gpui_kit::test]
 fn the_window_at_the_icon_takes_every_colour_from_windows(cx: &mut TestAppContext) {
+    with_letters(cx);
     let (_, _, cx, _) = quick_view::after(Story::MemoryPressure, 40, cx);
     for colors in examples() {
         show(Some(colors), cx);
@@ -371,6 +463,7 @@ fn the_window_at_the_icon_takes_every_colour_from_windows(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn the_widget_takes_every_colour_from_windows(cx: &mut TestAppContext) {
+    with_letters(cx);
     widget::start(cx);
     let source = sim(Story::MemoryPressure);
     run_until(&source, 40);
@@ -394,7 +487,7 @@ fn filled_rows(colors: &SystemColors, cx: &mut VisualTestContext) -> Vec<Bounds<
     let is_filled = |quad: &Quad| {
         let (wide, high) = size(quad, scale);
         let is_row = wide > 600. && (20. ..60.).contains(&high);
-        is_row && ground(quad) == Some(colors.highlight)
+        is_row && ground(quad) == Some(colors.highlight) && covers(quad, quad.bounds.center())
     };
     let quads = quads(cx).into_iter().filter(is_filled);
     let mut rows: Vec<_> = quads.map(|quad| quad.bounds).collect();
@@ -441,9 +534,14 @@ fn the_chosen_row_is_filled_with_highlight(cx: &mut TestAppContext) {
     choose_an_app(&view, cx);
     chosen_row(&colors, cx);
     let scale = cx.update(|window, _| window.scale_factor());
-    // Every other table: a click on one of its rows chooses it.
+    // Every other table.
     for page in [Page::Details, Page::Services, Page::Startup, Page::Users] {
         go_to(page, &source, &view, cx);
+        if page == Page::Users {
+            // A person is chosen there from the start.
+            chosen_row(&colors, cx);
+            break;
+        }
         assert!(filled_rows(&colors, cx).is_empty(), "{page:?}");
         let at = (240_u16..700).step_by(20).find_map(|y| {
             let at = point(px(500.), px(f32::from(y)));
@@ -477,7 +575,7 @@ fn picture(cx: &mut VisualTestContext) -> Vec<(Bounds<ScaledPixels>, Option<Hsla
             columns.push((quad.bounds, None));
             columns.len() - 1
         });
-        if quad.content_mask.bounds.contains(&middle)
+        if covers(&quad, middle)
             && let Some(colour) = ground(&quad)
         {
             columns[at].1 = Some(colour);
@@ -504,8 +602,9 @@ fn quiet_columns_are_outlines_and_the_lit_one_is_solid(cx: &mut TestAppContext) 
     // What is free has only the line at its top, so that it differs from what is in use.
     let quads = quads(cx);
     let has_sides = |place: &Bounds<ScaledPixels>| {
+        let side = point(place.left() + ScaledPixels(0.5), place.center().y);
         let mut pieces = quads.iter().filter(|quad| quad.bounds == *place);
-        pieces.any(|quad| quad.border_widths.left.0 > 0.)
+        pieces.any(|quad| covers(quad, side))
     };
     let quiet = columns.iter().filter(|(_, middle)| middle.is_none());
     let free = quiet.filter(|(place, _)| !has_sides(place)).count();

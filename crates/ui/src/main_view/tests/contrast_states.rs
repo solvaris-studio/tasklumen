@@ -4,8 +4,8 @@
 
 use super::{
     contrast::{
-        choose_an_app, chosen_row, examples, full, go_to, ground, line, lines_around, place,
-        point_at, quads, show, words_can_be_read,
+        choose_an_app, chosen_row, covers, examples, full, go_to, ground, line, lines_around,
+        place, point_at, quads, show, words_can_be_read,
     },
     draw,
 };
@@ -24,7 +24,9 @@ use tasklumen_i18n::Texts;
 fn filled(colors: &SystemColors, cx: &mut VisualTestContext) -> Vec<Bounds<ScaledPixels>> {
     let mut places = Vec::new();
     for quad in quads(cx) {
-        if ground(&quad) == Some(colors.highlight) && !places.contains(&quad.bounds) {
+        let is_filled =
+            ground(&quad) == Some(colors.highlight) && covers(&quad, quad.bounds.center());
+        if is_filled && !places.contains(&quad.bounds) {
             places.push(quad.bounds);
         }
     }
