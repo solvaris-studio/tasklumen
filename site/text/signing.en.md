@@ -2,6 +2,8 @@
 
 The files are not signed with a code signing certificate yet, so Windows may warn about them. Until a release says otherwise, no file of Tasklumen carries a code signature. This page changes on the day that is no longer true.
 
+We have applied to [SignPath Foundation](https://signpath.org) for free code signing for open source.
+
 What Windows may show, and what we ask you not to turn off, is under [Before the first start](/#first-start).
 
 ## Check a download
