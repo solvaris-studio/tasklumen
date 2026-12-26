@@ -451,11 +451,11 @@ fn check_table(headline: &Finding, proof: &Proof, when: &str) {
 
 fn check_picture(proof: &Proof, when: &str) {
     if let Picture::Series {
+        signal,
         step_s,
         values,
         now,
         limit,
-        ..
     } = &proof.picture
     {
         assert!(*step_s > 0 && values.len() >= 2, "{when}: {values:?}");
@@ -465,6 +465,20 @@ fn check_picture(proof: &Proof, when: &str) {
         if let Some(limit) = limit {
             let kind = std::mem::discriminant(now);
             assert_eq!(kind, std::mem::discriminant(limit), "{when}");
+            // The page Now has words for the line of these.
+            let has_words = matches!(
+                signal,
+                SignalId::CpuInterrupts
+                    | SignalId::CpuLimit
+                    | SignalId::ThermalLimit
+                    | SignalId::DiskActive
+                    | SignalId::GpuLoad
+                    | SignalId::DiskLatency
+                    | SignalId::NicRx
+                    | SignalId::NicTx
+                    | SignalId::TcpResent
+            );
+            assert!(has_words, "{when}: {signal:?}");
         }
     }
 }

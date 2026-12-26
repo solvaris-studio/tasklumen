@@ -8,8 +8,9 @@
 # With -Later, the package of a later version for an installed copy, the installed setup also puts that
 # version in place, as it does after a click on Install in the app. Both versions need the same keys.
 #
-# With -OrderFile, tools/release/order.toml, it checks that the programs have the number that stands
-# there. A package made with --quick has it only if TASKLUMEN_EPOCH and TASKLUMEN_SEQ were set.
+# With -OrderFile, tools/release/order.toml, it checks that setup, the app and the app in the portable
+# ZIP beside setup have the number that stands there. They come from two builds. A package made with
+# --quick has it only if TASKLUMEN_EPOCH and TASKLUMEN_SEQ were set.
 #
 # The per-user copy is installed, checked and removed too, with the command of its entry: once while
 # its app is open, which has to end first, and once while nothing runs.
@@ -68,6 +69,9 @@ function Get-HighestOrder {
     $bytes = [byte[]] (Get-Value $keys.Machine 'MaxSeq')
     if ($bytes.Count -eq 12) { "$([BitConverter]::ToUInt32($bytes, 0)).$([BitConverter]::ToUInt64($bytes, 4))" }
 }
+
+# The number inside an app. It has no console, so only a pipe makes PowerShell wait for it.
+function Get-AppOrder([string] $program) { "$(& $program --selfcheck | Out-String)".Trim() }
 
 # The number in order.toml, written in the same way.
 function Get-ExpectedOrder([string] $file) {
@@ -146,7 +150,14 @@ Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $version) 'CurrentVersion'
 Check ("$(Get-Value $keys.Machine 'InstallDir')".TrimEnd('\') -eq $machine) 'InstallDir'
 if ($OrderFile) {
     $expected = Get-ExpectedOrder $OrderFile
-    Check ((Get-HighestOrder) -eq $expected) "its number is $expected (it is $(Get-HighestOrder))"
+    Check ((Get-HighestOrder) -eq $expected) "the number of setup is $expected (it is $(Get-HighestOrder))"
+    $portable = Join-Path ([IO.Path]::GetTempPath()) "tasklumen-portable-$([guid]::NewGuid())"
+    Expand-Archive ($Setup -replace 'tasklumen-setup-([^\\]+)\.exe$', 'tasklumen-portable-$1.zip') $portable
+    foreach ($program in (Join-Path $app 'tasklumen.exe'), (Join-Path $portable 'tasklumen.exe')) {
+        $number = Get-AppOrder $program
+        Check ($number -eq $expected) "the number of $program is $expected (it is $number)"
+    }
+    Remove-Item $portable -Recurse -Force
 }
 Check ((Get-Value $keys.MachineEntry 'DisplayName') -eq 'Tasklumen') 'entry: DisplayName without a version'
 Check ((Get-Value $keys.MachineEntry 'DisplayVersion') -eq $version) 'entry: DisplayVersion'
@@ -185,6 +196,12 @@ Check ("$(Get-Value $keys.TaskManager 'Debugger')" -eq $debuggerBefore) 'Debugge
 Write-Host "`n== Uninstall"
 Uninstall-Machine
 
+# The processes of this program. The one that Start-Process returns is not always the app: as
+# administrator, the app starts itself again as the user and ends.
+function Get-App([string] $path) {
+    Get-Process tasklumen -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path }
+}
+
 # The hidden window of the icon in the tray, if this process has one.
 function Test-TrayIcon([System.Diagnostics.Process] $process) {
     $owner = 0
@@ -201,25 +218,24 @@ function Test-TrayIcon([System.Diagnostics.Process] $process) {
 # Starts the app of a copy, and returns its process once its window or its icon is there.
 function Start-App([string] $program, [switch] $InTray) {
     $words = if ($InTray) { @{ ArgumentList = '--tray' } } else { @{} }
-    $process = Start-Process $program @words -PassThru
-    $null = $process.Handle
+    Start-Process $program @words
     $until = (Get-Date).AddSeconds(60)
     do {
         Start-Sleep -Milliseconds 200
-        $process.Refresh()
-        $there = if ($process.HasExited) { $false }
-            elseif ($InTray) { (Test-TrayIcon $process) -and $process.MainWindowHandle -eq 0 }
-            else { $process.MainWindowHandle -ne 0 }
-    } until ($there -or $process.HasExited -or (Get-Date) -ge $until)
-    Check $there $(if ($InTray) { 'it is only in the tray' } else { 'its window is open' })
+        $process = Get-App $program | Where-Object {
+            if ($InTray) { (Test-TrayIcon $_) -and $_.MainWindowHandle -eq 0 }
+            else { $_.MainWindowHandle -ne 0 }
+        } | Select-Object -First 1
+    } until ($process -or (Get-Date) -ge $until)
+    Check ($null -ne $process) $(if ($InTray) { 'it is only in the tray' } else { 'its window is open' })
+    if ($process) { $null = $process.Handle }
     $process
 }
 
 # After an update: the app of the version before has ended, and the one of the new version is open.
 function Test-NewApp([System.Diagnostics.Process] $old, [string] $program) {
-    Check ($old.HasExited) 'the earlier app has ended'
-    $new = @(Get-Process tasklumen -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $program })
-    Check ($new.Count -eq 1) 'the new app is open instead'
+    Check ($old -and $old.HasExited) 'the earlier app has ended'
+    Check (@(Get-App $program).Count -eq 1) 'the new app is open instead'
 }
 
 function Test-MachineVersion([string] $now) {
@@ -318,13 +334,14 @@ $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Tasklumen.lnk'
 Check (Test-Path $shortcut) 'an entry in the Start menu of the user'
 
 Write-Host "`n== Remove the copy of this user while its app is open"
-$app = Start-Process (Join-Path $perUser 'tasklumen.exe') -PassThru
-$null = $app.Handle
+Start-Process (Join-Path $perUser 'tasklumen.exe')
 Start-Sleep -Seconds 5
-Check (-not $app.HasExited) 'the app of the copy runs'
+$app = Get-App (Join-Path $perUser 'tasklumen.exe') | Select-Object -First 1
+Check ($null -ne $app) 'the app of the copy runs'
+if ($app) { $null = $app.Handle }
 $code = Invoke-Line (Get-Value $keys.UserEntry 'QuietUninstallString')
 Check ($code -eq 0) "the app removes its copy and ends with 0 (it ended with $code)"
-Check ($app.WaitForExit(15000)) 'the open app has ended'
+Check ($app -and $app.WaitForExit(15000)) 'the open app has ended'
 # The running program is deleted by cmd.exe after its process has ended.
 $deadline = (Get-Date).AddSeconds(60)
 while ((Test-Path $perUser) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }

@@ -393,7 +393,7 @@ impl World {
         }
     }
 
-    fn in_force(&self) -> impl Iterator<Item = Act> {
+    pub(super) fn in_force(&self) -> impl Iterator<Item = Act> {
         self.steps
             .iter()
             .filter(|step| step.seconds.contains(&self.second))

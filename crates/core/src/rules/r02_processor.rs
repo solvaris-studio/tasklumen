@@ -43,6 +43,8 @@ pub(super) struct ProcessorRule {
     /// The busiest thread of the app in front.
     threads: Minute,
     lead: Lead,
+    /// So many apps share most of the load.
+    crowd: Option<usize>,
     said: [Steady; 3],
     reasons: [Reasons; 2],
     choice: Choice<SignalId>,
@@ -61,6 +63,7 @@ impl ProcessorRule {
             interrupts_lp: Minute::default(),
             threads: Minute::default(),
             lead: Lead::default(),
+            crowd: None,
             said: Default::default(),
             reasons: Default::default(),
             choice: Choice::default(),
@@ -149,7 +152,11 @@ impl ProcessorRule {
 
     fn busy(&mut self, now: &Now<'_>) -> Option<Candidate> {
         let limits = &now.limits.r02;
-        let span = Span::of(now.clock, &limits.hold, [&self.load])?;
+        let Some(span) = Span::of(now.clock, &limits.hold, [&self.load]) else {
+            self.crowd = None;
+            return None;
+        };
+        self.crowd = crowd(now, self.crowd);
         let total = span.number(now, &self.total)?;
         let load = now.recent(&self.loads).unwrap_or(limits.load);
         let severity = limits.severity + limits.severity_more * lin(load, limits.load, 1.);
@@ -161,7 +168,7 @@ impl ProcessorRule {
             let uses = recent_use(now, leader, |amounts| amounts.cpu);
             uses.min(total)
         });
-        let (variant, args) = match (who.as_ref().zip(uses), crowd(now)) {
+        let (variant, args) = match (who.as_ref().zip(uses), self.crowd) {
             (Some(((app, _), uses)), _) => {
                 let in_front = now.in_front() == Some(app.subject.group());
                 let app = (ArgName::App, app.arg());
@@ -325,11 +332,16 @@ fn fitting(now: &Now<'_>, sweep: &Sweep) -> Option<f64> {
 }
 
 /// How many apps together make most of the load. `None`: nobody knows, or it is only one that
-/// cannot be named.
-fn crowd(now: &Now<'_>) -> Option<usize> {
+/// cannot be named, or even all of them together do not make that much.
+///
+/// `before`: what was said last. It stays while all of them together make a little less than that, so
+/// the sentence does not change to and fro.
+fn crowd(now: &Now<'_>, before: Option<usize>) -> Option<usize> {
+    let limits = &now.limits.r02;
     let sweep = now.fresh_apps()?;
     fitting(now, sweep)?;
-    let enough = now.limits.r02.many_share * sweep.load?;
+    let load = sweep.load?;
+    let enough = limits.many_share * load;
     let mut sum = 0.;
     let mut apps = 0;
     for (_, load) in sweep.largest(|amounts| amounts.load) {
@@ -339,5 +351,9 @@ fn crowd(now: &Now<'_>) -> Option<usize> {
         sum += load;
         apps += 1;
     }
-    (apps >= 2).then_some(apps)
+    if sum >= enough {
+        (apps >= 2).then_some(apps)
+    } else {
+        before.filter(|_| sum >= limits.many_share_exit * load)
+    }
 }

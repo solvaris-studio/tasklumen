@@ -267,6 +267,50 @@ fn a_task_is_ended_only_after_its_question_and_then_leaves_the_table(cx: &mut Te
 }
 
 #[gpui_kit::test]
+fn the_line_says_when_who_was_asked_to_close_has_closed(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::CpuHog);
+    let (view, cx, _) = open(source.clone(), cx);
+    run_until(&source, 40);
+    draw(cx);
+    let texts = Texts::english();
+    let target = |name: &str| {
+        let snapshot = source.latest();
+        let apps = snapshot.as_ref()?.apps.data.value()?;
+        let app = apps.iter().find(|app| texts.title(&app.title) == name)?;
+        crate::processes::target(snapshot.as_deref(), RowRef::App(app.id), &texts)
+    };
+    let note = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.note.clone());
+
+    let hog = target("Lanternfish Video").unwrap();
+    view.update(cx, |view, cx| {
+        view.page = crate::Page::Processes;
+        view.ask_to_close(&hog);
+        cx.notify();
+    });
+    // It still runs, and may ask whether to save something.
+    draw(cx);
+    let asked = "Asked. Lanternfish Video may be waiting for your answer.";
+    assert_eq!(note(cx).as_deref(), Some(asked));
+    run_until(&source, 42);
+    draw(cx);
+    assert_eq!(target("Lanternfish Video"), None);
+    let closed = "Lanternfish Video has closed.";
+    assert_eq!(note(cx).as_deref(), Some(closed));
+
+    // Another line that has come in its place stays.
+    let browser = target("Northwind Browser").unwrap();
+    view.update(cx, |view, _| {
+        view.ask_to_close(&browser);
+        view.note = Some("Something else.".to_owned());
+    });
+    run_until(&source, 44);
+    draw(cx);
+    assert_eq!(target("Northwind Browser"), None);
+    assert_eq!(note(cx).as_deref(), Some("Something else."));
+}
+
+#[gpui_kit::test]
 fn performance_turns_with_the_pages_and_keeps_the_device_that_was_open(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::init);

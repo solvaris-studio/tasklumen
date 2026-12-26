@@ -43,6 +43,10 @@ impl Dues {
     /// wake-up.
     const EARLY: Duration = Duration::from_millis(20);
 
+    /// A load over a shorter time than this would say little: a disk that did one thing in 10 ms
+    /// would be fully busy.
+    const SHORTEST: Duration = Duration::from_millis(250);
+
     pub(crate) fn new(rows: &[Row]) -> Self {
         let due = |row: &Row| Due {
             row: *row,
@@ -79,12 +83,12 @@ impl Dues {
         }
     }
 
-    /// The user asked for new numbers. What was read just now is new enough: a load over a shorter
-    /// time than this would say little.
+    /// The user asked for new numbers. What was read just now is new enough.
     pub(crate) fn measure_now(&mut self, now: Mono) {
-        const NEW_ENOUGH: Duration = Duration::from_millis(250);
         for due in &mut self.0 {
-            let new = due.last.is_some_and(|last| now.since(last) < NEW_ENOUGH);
+            let new = due
+                .last
+                .is_some_and(|last| now.since(last) < Self::SHORTEST);
             if matches!(due.pace, Pace::Every(_)) && !new {
                 due.next = Some(now);
             }
@@ -92,9 +96,13 @@ impl Dues {
     }
 
     /// Something changed, so whatever somebody needs is read now, and not only when its time comes.
+    /// What has a period waits a moment if it was read just now.
     pub(crate) fn look_again(&mut self, now: Mono) {
         for due in self.0.iter_mut().filter(|due| !due.stopped()) {
-            due.next = Some(now);
+            due.next = Some(match (due.pace, due.last) {
+                (Pace::Every(period), Some(last)) => now.max(last.plus(shortest(period))),
+                _ => now,
+            });
         }
     }
 
@@ -106,13 +114,14 @@ impl Dues {
             .fold(Rows::default(), |rows, due| rows.with(due.row))
     }
 
-    /// These rows were read. `now` is when that began. What was missed is not made up for.
+    /// These rows were read. `now` is when that began. What was missed is not made up for, and after
+    /// a late reading the next one does not follow at once.
     pub(crate) fn done(&mut self, rows: Rows, now: Mono) {
         for due in self.0.iter_mut().filter(|due| rows.contains(due.row)) {
             due.next = match due.pace {
                 Pace::Every(period) => {
                     let next = beat(due.next.unwrap_or(now).plus(period), period);
-                    let missed = next < now;
+                    let missed = next < now.plus(shortest(period));
                     Some(if missed {
                         beat(now.plus(period), period)
                     } else {
@@ -142,6 +151,12 @@ impl Dues {
     pub(crate) fn needed(&self) -> bool {
         self.0.iter().any(|due| !due.stopped())
     }
+}
+
+/// The least time between two readings. The first two follow each other faster than others.
+fn shortest(period: Duration) -> Duration {
+    let half = period.checked_div(2).unwrap_or(period);
+    Dues::SHORTEST.min(half)
 }
 
 /// The nearest common moment. Without it, every thread would have moments of its own: the processor
@@ -237,6 +252,41 @@ mod tests {
         read(&mut dues, 0);
         assert_eq!(read(&mut dues, 4600), [Row::Fast]);
         assert_eq!(dues.next(), Some(Mono(6000)));
+    }
+
+    #[test]
+    fn after_a_late_reading_the_next_one_does_not_follow_at_once() {
+        for (period, late, next) in [
+            (1000, 1740, 2000),
+            (1000, 1760, 3000),
+            (1000, 1985, 3000),
+            (1000, 2000, 3000),
+            (500, 740, 1000),
+            (500, 900, 1500),
+            // The second reading of all.
+            (150, 200, 300),
+            (150, 290, 440),
+        ] {
+            let table = table(&[(Row::Fast, Pace::Every(Duration::from_millis(period)))]);
+            let mut dues = Dues::new(&[Row::Fast]);
+            dues.follow(&table, Mono(0));
+            read(&mut dues, 0);
+            assert_eq!(read(&mut dues, late), [Row::Fast]);
+            assert_eq!(dues.next(), Some(Mono(next)), "{late} of {period}");
+        }
+    }
+
+    #[test]
+    fn a_change_just_after_a_reading_waits_a_moment() {
+        let mut dues = Dues::new(&[Row::Fast, Row::Once]);
+        dues.follow(&table(&[(Row::Fast, Pace::Every(SECOND))]), Mono(0));
+        read(&mut dues, 0);
+        read(&mut dues, 1000);
+        dues.look_again(Mono(1010));
+        assert_eq!(read(&mut dues, 1010), [Row::Once]);
+        assert_eq!(dues.next(), Some(Mono(1250)));
+        assert_eq!(read(&mut dues, 1250), [Row::Fast]);
+        assert_eq!(dues.next(), Some(Mono(2000)));
     }
 
     #[test]

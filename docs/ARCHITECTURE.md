@@ -160,8 +160,23 @@ Two patched crates make this possible: [vendor/README.md](../vendor/README.md).
 
 ## Administrator rights
 
-The window runs without them, also when somebody starts the app as administrator. Some data and actions
-need them, so they live in separate programs:
+The window runs without them, also when somebody starts the app as administrator: it then starts itself again
+with the same arguments and the rights of the user who is signed in, and ends when the new one has taken
+over. That user can be another one than the administrator whose name was given. The rights come from the
+program that shows the desktop, or else from `sihost.exe` or `taskhostw.exe` of Windows in the same session.
+The window keeps administrator rights only
+
+- if none of these has fewer: UAC is off, or it is the built-in administrator,
+- if none of them can be used, or the new one has not taken over within 5 seconds, because whoever asks for a
+  task manager gets one. The new one is ended first, so there are never two windows,
+- in a portable copy if that user cannot write to its folder, or cannot change the settings and the history
+  that are there. If Windows does not let us find out, as with the account of another administrator, the new
+  one runs with the rights of the user,
+- and in the two measurements `--startup-bench` and `--page-bench`, which print to their terminal and end.
+
+The reason goes to the error output: `tasklumen.exe 2> why.txt` in a terminal of an administrator.
+
+Some data and actions need these rights, so they live in separate programs:
 
 - They sit in `Program Files`, where normal programs cannot replace them.
 - The service accepts a fixed list of requests, each with a checked format. It writes no files.

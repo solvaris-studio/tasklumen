@@ -1,7 +1,7 @@
 //! Who runs at the moment, and whose a bare process number is.
 
 use super::{super::held::Moment, Counters};
-use crate::model::{Mono, ProcId, raw::RawProc};
+use crate::model::{Mono, ProcId, Ratio, Sig, Ticks, raw::RawProc};
 use std::{collections::HashMap, sync::Arc};
 
 /// All processes of the newest list.
@@ -25,6 +25,15 @@ pub(super) struct Kept {
     pub(super) name: Arc<str>,
     /// `None` until the first list is evaluated.
     pub(super) counters: Option<Counters>,
+    pub(super) work: Option<Work>,
+}
+
+/// What a process had done when its share of the processors was worked out last.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Work {
+    pub(super) time: Ticks,
+    pub(super) cycles: u64,
+    pub(super) share: Sig<Ratio>,
 }
 
 /// What the newest list changed.
@@ -46,6 +55,10 @@ impl Running {
 
     pub(in crate::derive) fn name(&self, id: ProcId) -> Option<&Arc<str>> {
         self.procs.get(&id).map(|kept| &kept.name)
+    }
+
+    pub(super) fn work(&self, id: ProcId) -> Option<Work> {
+        self.procs.get(&id)?.work
     }
 
     pub(super) fn get_mut(&mut self, id: ProcId) -> Option<&mut Kept> {
@@ -107,6 +120,7 @@ impl Running {
                 parent: self.parent_of(proc, at),
                 name: proc.name.clone(),
                 counters: None,
+                work: None,
             };
             self.procs.insert(proc.id, kept);
         }

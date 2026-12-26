@@ -8,7 +8,7 @@ use super::{
 };
 use crate::direction::{Sides as _, h_flex};
 use crate::{
-    Down, First, Last, Up,
+    Down, First, Last, Up, now,
     processes::{self, Kind, Measure},
     theme::{Palette, Tokens, TypeRole},
 };
@@ -21,7 +21,8 @@ use gpui_kit::{
 };
 use std::{cell::Cell, rc::Rc};
 use tasklumen_core::model::{
-    Column, ColumnSet, Consumer, Demand, Page, PerfView, RowRef, SignalSet, Snapshot, Surface,
+    AppGroup, Column, ColumnSet, Consumer, Demand, Page, PerfView, RowRef, SignalSet, Snapshot,
+    Surface,
 };
 use tasklumen_i18n::Texts;
 
@@ -943,7 +944,26 @@ impl MainView {
             Err(_) => self.texts.text("processes-ask-none", &[]),
         };
         self.set_note(note);
+        let snapshot = self.latest();
+        let apps = snapshot.as_ref().and_then(|now| now.apps.data.value());
+        let is_all = |app: &&AppGroup| app.members.iter().all(|id| target.ids.contains(id));
+        let app = apps.and_then(|apps| apps.iter().find(is_all));
+        self.asked = Some((target.clone(), app.map(|app| app.id)));
         self.show_what_follows();
+    }
+
+    /// Once who was asked has closed, the note says so. Another note that took its place stays.
+    pub(super) fn follow_asked(&mut self) {
+        let Some((target, app)) = &self.asked else {
+            return;
+        };
+        let name = [("app", tasklumen_i18n::Value::Text(target.name.clone()))];
+        if self.note != self.texts.text("now-asked", &name) {
+            self.asked = None;
+        } else if !now::is_open(self.latest().as_deref(), *app, &target.ids) {
+            self.note = self.texts.text("now-closed", &name);
+            self.asked = None;
+        }
     }
 
     pub(super) fn end(&mut self, target: &processes::Target) {

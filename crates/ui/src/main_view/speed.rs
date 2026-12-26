@@ -84,6 +84,7 @@ impl MainView {
             (Some(held), Some(newest)) => held.news(speed, newest, &self.recent),
             _ => true,
         };
+        self.follow_asked();
         // The title bar counts its seconds also while the rest stands still.
         changed || records
     }

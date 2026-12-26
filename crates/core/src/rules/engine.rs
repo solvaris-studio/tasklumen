@@ -64,6 +64,8 @@ impl Engine {
             // there before.
             run.growth = before.growth;
             run.network.was_online = before.network.was_online;
+            // The user has not worked with another app while the PC slept.
+            run.graphics.last_used = before.graphics.last_used;
         }
         self.run = Some(run);
     }

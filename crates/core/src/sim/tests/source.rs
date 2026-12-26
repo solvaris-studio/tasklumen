@@ -6,8 +6,10 @@ use super::{
 };
 use crate::{
     model::{
-        Answer, Consumer, Found, IconOf, Lockers, Mono, ProbeSource, ProcId, Proto, Query, Refused,
+        Answer, Consumer, Demand, Found, IconOf, Lockers, Mono, ProbeSource, ProcId, Proto, Query,
+        Refused, Surface,
     },
+    rules::{Picture, VariantId},
     sim::{Pc, SimProbe, Story, answers::answer, collect::service_rows, pc::NIC, world::World},
 };
 
@@ -36,6 +38,46 @@ fn a_snapshot_comes_when_something_was_read() {
     probe.pump(after(&probe, 3000));
     probe.pump(after(&probe, 10));
     assert!(bell.try_recv().is_err());
+}
+
+/// While the PC is very busy this program is woken late. Then the list of the processes and the
+/// reading of the processor do not come together any more, and two lists can be close to each other.
+#[test]
+fn readings_that_come_late_take_no_app_away() {
+    let probe = SimProbe::new(Story::CpuHog, 7, START);
+    let show = |surface| {
+        let demand = Demand {
+            surface,
+            ..Demand::none()
+        };
+        probe.set_demand(Consumer::Window, demand);
+    };
+    show(Surface::Hidden);
+    for ms in [0, 150, 1000, 2000, 3500, 4500, 5000] {
+        probe.pump(after(&probe, ms));
+    }
+    show(Surface::Visible);
+    probe.pump(after(&probe, 5500));
+    let mut named = 0;
+    for second in 6..60 {
+        let late = if second % 2 == 0 { 450 } else { 0 };
+        for ms in [late, 500] {
+            let ms = second * 1000 + ms;
+            probe.pump(after(&probe, ms));
+            let snapshot = probe.latest().unwrap();
+            let rows = &snapshot.procs.data.value().unwrap().rows;
+            let known = rows.iter().filter(|row| row.cpu.value().is_some());
+            assert!(known.count() * 10 > rows.len() * 9, "{ms}");
+            let verdict = snapshot.verdict.as_ref().unwrap();
+            assert_ne!(verdict.variant(), VariantId::CpuBusy, "{ms}");
+            if verdict.variant() == VariantId::CpuNamed {
+                named += 1;
+                let picture = &verdict.proof.as_ref().unwrap().picture;
+                assert!(matches!(picture, Picture::Apps { .. }), "{ms}: {picture:?}");
+            }
+        }
+    }
+    assert!(named > 60, "{named}");
 }
 
 #[test]
