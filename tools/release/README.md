@@ -95,13 +95,13 @@ tasklumen-release check packages --over tasklumen-1.3.0-x64-installed-1.6.pkg
 say about a beta or about updates that do not come by themselves is wrong.
 
 - **In the pull request of the version**, because the tag and the notes of the release have them: `README.md`,
-  `README.he.md`, `docs/INSTALL.md`, `docs/COMMAND_LINE.md`, `SECURITY.md`, `PRIVACY.md` ("Today"),
+  `README.*.md`, `docs/INSTALL.md`, `docs/COMMAND_LINE.md`, `SECURITY.md`, `PRIVACY.md` ("Today"),
   `ROADMAP.md`, `AGENTS.md`, `.github/ISSUE_TEMPLATE/antivirus_alarm.yml`, and in this folder `download.md`.
   Setup asks about updates at a first install. Who was never asked, because the copy comes from a beta or is a
   portable one, turns the check on in Settings: the app has no question of its own for them yet.
 - **After it is published**, because until then the website offers the version before: `MEASURED` in
-  `site/config.mjs`, and in `site/text` the files `en.mjs`, `he.mjs`, `help.en.md`, `help.he.md` and
-  `privacy.he.md`.
+  `site/config.mjs`, and in `site/text` the files of every language: `en.mjs`, `help.en.md`, `privacy.he.md` and
+  so on.
 - **Then the tests**, because until then the way from the last beta counts: `EARLIER` and its checksums in
   `.github/workflows/ci.yml` and `.github/workflows/update-rehearsal.yml`. The invented versions of
   `.github/scripts/update-rehearsal.ps1` have to be higher than that one.

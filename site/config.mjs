@@ -11,14 +11,18 @@ export const DEMO = null;
 // Speed and load of one version, from its entry in CHANGELOG.md. The page names the version, so the
 // numbers stay true after the next release. Change all of them together, never one alone.
 export const MEASURED = {
-  version: '0.1.0-beta.8',
-  others: ['15%', '29%'],
-  start: '249 ms',
+  version: '1.0.0',
+  others: ['47%', '48%'],
+  start: '238 ms',
   startRuns: 10,
-  page: '5 ms',
+  page: '8 ms',
   pageRuns: 54,
-  pageMost: '40 ms',
-  window: '0.11%',
+  pageMost: '56 ms',
+  window: '0.10%',
   windowMinutes: 5,
-  tray: ['0.03%', '0.04%'],
+  tray: '0.03%',
+  memoryFirst: '105 MB',
+  memoryLast: '111 MB',
+  memoryMost: '112 MB',
+  memoryMinutes: 106,
 };

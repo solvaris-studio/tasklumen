@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DEMO, REPO, SITE } from './config.mjs';
+import { LANGUAGES } from './languages.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -64,7 +65,9 @@ for (const [page, html] of texts) {
   if (/<style|\sstyle="|\son\w+="|<script(?![^>]*\ssrc=)/.test(html)) say('has a style or a script inside');
   if ((html.match(/<h1\b/g) ?? []).length !== 1) say('needs exactly one h1');
   if ((html.match(/class="lit"/g) ?? []).length > 1) say('has more than one light');
-  if (!/<html lang="(en" dir="ltr|he" dir="rtl)">/.test(html)) say('has no language or direction');
+  if (!LANGUAGES.some(({ lang, dir }) => html.includes(`<html lang="${lang}" dir="${dir}">`))) {
+    say('has no language or direction');
+  }
   for (const image of html.match(/<img\b[^>]*>/g) ?? []) {
     if (!/\salt="/.test(image) || !/\swidth="\d+" height="\d+"/.test(image)) say(`no alt or no size: ${image}`);
   }
@@ -73,10 +76,12 @@ for (const [page, html] of texts) {
   const description = all(html, /<meta name="description" content="([^"]*)"/g)[0] ?? '';
   if (description.length < 20 || description.length > 200) say(`has a description of ${description.length} letters`);
 
-  // Each language names the other, and the other names it.
+  // Each language names all the others, and each of them names it.
   if (!page.endsWith('404.html')) {
     const own = all(html, /<link rel="canonical" href="([^"]*)"/g)[0];
-    for (const to of all(html, /<link rel="alternate" hreflang="(?:en|he)" href="([^"]*)"/g)) {
+    const versions = all(html, /<link rel="alternate" hreflang="(?!x-default)[^"]+" href="([^"]*)"/g);
+    if (versions.length !== LANGUAGES.length) say('does not name every language');
+    for (const to of versions) {
       const other = texts.get(fileOf(to.slice(SITE.length)) ?? '') ?? '';
       if (!other.includes(` href="${own}"`)) say(`${to} does not lead back`);
     }
@@ -86,7 +91,7 @@ for (const [page, html] of texts) {
 for (const to of all(readFileSync(join(DIST, 'sitemap.xml'), 'utf8'), /<loc>([^<]*)<\/loc>/g)) {
   check('sitemap.xml', '', to);
 }
-for (const name of ['robots.txt', '_headers', '404.html', 'he/404.html']) {
+for (const name of ['robots.txt', '_headers', ...LANGUAGES.map(({ path }) => `${path.slice(1)}404.html`)]) {
   if (!files.includes(name)) problems.push(`${name} is missing`);
 }
 if (/url\(|@import/.test(readFileSync(join(HERE, 'style.css'), 'utf8'))) problems.push('style.css loads something');

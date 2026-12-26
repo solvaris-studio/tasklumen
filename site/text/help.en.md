@@ -48,17 +48,17 @@ On many PCs only a driver can read it, and Tasklumen installs none. A value that
 
 ### Which languages does it speak? {#languages}
 
-The display language of Windows, if Tasklumen knows it, and otherwise English. Version 0.1.0-beta.8 knows English and Hebrew. Later versions also know German, Spanish, French, Portuguese, Russian, Chinese and Japanese.
+The display language of Windows, if Tasklumen knows it, and otherwise English. It knows English, Hebrew, German, Spanish, French, Portuguese, Russian, Chinese and Japanese.
 
 ### Does it work with a screen reader? {#screen-reader}
 
-Not in version 0.1.0-beta.8. Later versions work with Narrator on the page Now, in questions, in the list of pages and in the table of Processes, and they follow the contrast themes of Windows. [What is new](/whats-new/) has the details.
+With Narrator, on every page, in the questions, the menus, the small window at the tray and the widget. It also follows the contrast themes of Windows. [What is new](/whats-new/) has the details.
 
 ## Update and remove
 
 ### How do I update it? {#update}
 
-Download the new setup and start it. It puts the new version in the place of the old one, also while Tasklumen is open, and your settings and the history stay. For a portable copy, download the new ZIP file. Version {version} does not look for new versions by itself.
+If you said yes in setup or in Settings, Tasklumen asks GitHub once a day for a new version, and installs one only when you press Install. You can also download the new setup and start it. It puts the new version in the place of the old one, also while Tasklumen is open, and your settings and the history stay. Versions before 1.0.0 do not look for new ones, so install 1.0.0 over them by hand, once.
 
 ### How do I remove it? {#remove}
 
@@ -68,7 +68,7 @@ In Windows, open Settings > Apps and remove Tasklumen. It asks whether your sett
 
 ### Does it send anything? {#sends}
 
-No. Version {version} sends nothing. The page [Privacy](/privacy/) says what later versions may ask GitHub, and only after your yes.
+Only if you say yes to the update check: then it asks GitHub once a day for the newest version, and GitHub sees your IP address. The page [Privacy](/privacy/) has the details.
 
 ### Where is the history? {#history}
 
