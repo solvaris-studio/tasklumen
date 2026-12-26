@@ -25,10 +25,11 @@ All notable changes are listed here. The format follows
   numbers that change every second, and nothing while another window is in front.
 - In a contrast theme of Windows the window takes its colours from Windows: grounds, text, lines, links,
   disabled text, and a frame in the colour of highlight around the open page.
-- In a contrast theme of Windows every state is a shape. The selected row, the chosen range, and a button or
-  an entry of a menu under the pointer are filled with highlight and take its text. Quiet columns and bars
-  are outlines, free memory is only a line at its height, and the column that the sentence names is solid.
-  A switch that cannot be used is a gray outline, and there are no shadows and no grid lines.
+- In a contrast theme of Windows a state is a shape and not only a colour. The selected row, the chosen
+  range, and a button or an entry of a menu under the pointer are filled with highlight and take its text.
+  Only the line of a text field under the pointer changes nothing but its colour. Quiet columns and bars are
+  outlines, free memory is only a line at its height, and the column that the sentence names is solid. A
+  switch that cannot be used is a gray outline, and there are no shadows and no grid lines.
 - In every theme the search field, the scroll bars and the hints now have the colours of the window, and the
   hints have the corners of its buttons. A text field in use has a line of 2 pixels, and the logo has its
   light only while something slows the PC down.

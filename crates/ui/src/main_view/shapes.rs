@@ -251,6 +251,10 @@ pub(super) fn bar(top: f32, colour: Hsla) -> Div {
 /// such as a menu that opens there or a list that scrolls, would have its words in the colour for
 /// another ground until something else draws. So if the two differ, one more frame is asked for, and
 /// in that one they agree.
+///
+/// Inside a `deferred` element, what uses this must set a text colour of its own. The library restores
+/// the inherited style there for `prepaint` only, so an inherited colour would never agree when it
+/// paints, and in a contrast theme the window would ask for frames for ever.
 fn words_with_their_ground() -> impl IntoElement {
     canvas(
         |_, window, _| window.text_style().color,

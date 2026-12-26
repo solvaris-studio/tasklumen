@@ -222,6 +222,115 @@ fn what_opens_under_a_still_pointer_can_be_read_after_one_more_frame(cx: &mut Te
     }
 }
 
+/// The buttons of the window have the same need when a change of its size brings one of them under the
+/// pointer. After a change of size the library's window for tests says that the pointer is in the corner,
+/// where the button that closes the window stands in Hebrew.
+#[gpui_kit::test]
+fn a_button_of_the_window_under_a_still_pointer_can_be_read(cx: &mut TestAppContext) {
+    let (_, _, cx) = full(Texts::hebrew(), cx);
+    let corner = point(px(0.), px(0.));
+    let mut wide = 1120.;
+    for colors in examples().map(Some).chain([None]) {
+        show(colors, cx);
+        cx.simulate_mouse_move(point(px(700.), px(400.)), None, Modifiers::default());
+        draw(cx);
+        assert_eq!(more_frames(cx), 0, "before the change of size");
+        wide += 8.;
+        cx.simulate_resize(size(px(wide), px(760.)));
+        let frames = more_frames(cx);
+        assert_eq!(frames, usize::from(colors.is_some()));
+        let button = place("close", cx);
+        assert!(button.contains(&corner), "{button:?}");
+        if let Some(colors) = colors {
+            let (grounds, _) = inside(button, cx);
+            assert!(grounds.contains(&colors.highlight), "{grounds:?}");
+            words_can_be_read(&colors, "a button of the window", cx);
+        }
+    }
+    cx.update(|_, cx| crate::direction::set(LayoutDirection::Ltr, cx));
+}
+
+/// The entry that the keyboard chose is filled already. The pointer on it must not take its frame.
+#[gpui_kit::test]
+fn the_chosen_entry_of_a_menu_keeps_its_frame_under_the_pointer(cx: &mut TestAppContext) {
+    let (source, view, cx) = full(Texts::english(), cx);
+    let none = Modifiers::default();
+    for colors in examples() {
+        show(Some(colors), cx);
+        go_to(Page::Processes, &source, &view, cx);
+        let scale = scale(cx);
+        // The menu opens below the pointer, which stands on its corner and on no entry.
+        let at = point(px(500.), px(300.));
+        cx.simulate_mouse_move(at, None, none);
+        cx.simulate_mouse_down(at, MouseButton::Right, none);
+        cx.simulate_mouse_up(at, MouseButton::Right, none);
+        draw(cx);
+        assert!(view.read_with(cx, |view, _| view.menu.is_some()));
+        let before = filled(&colors, cx);
+        cx.simulate_keystrokes("down");
+        draw(cx);
+        let mut entries = filled(&colors, cx);
+        entries.retain(|place| !before.contains(place));
+        assert_eq!(entries.len(), 1, "{entries:?}");
+        let entry = entries[0];
+        let frame = |cx: &mut VisualTestContext| -> Vec<_> {
+            let quads = quads(cx).into_iter();
+            let quads = quads.filter(|quad| quad.bounds == entry);
+            quads.filter_map(|quad| line(&quad)).collect()
+        };
+        assert!(frame(cx).contains(&colors.highlight_text));
+        let middle = entry.center();
+        let middle = point(px(middle.x.0 / scale), px(middle.y.0 / scale));
+        cx.simulate_mouse_move(middle, None, none);
+        draw(cx);
+        let lines = frame(cx);
+        assert!(lines.contains(&colors.highlight_text), "{lines:?}");
+        assert!(!lines.contains(&colors.highlight), "{lines:?}");
+        words_can_be_read(&colors, "the chosen entry under the pointer", cx);
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+    }
+    show(None, cx);
+}
+
+/// The band of the sorted column has a line at each side, over the head and over the rows. As a ground it
+/// would have the colour of the window, and nobody would see it.
+#[gpui_kit::test]
+fn the_band_of_the_sorted_column_has_a_line_at_each_side(cx: &mut TestAppContext) {
+    let (source, view, cx) = full(Texts::english(), cx);
+    // In Details only the head has the band.
+    let pages = [(Page::Processes, 4), (Page::Users, 2), (Page::Details, 1)];
+    for colors in examples() {
+        show(Some(colors), cx);
+        let scale = scale(cx);
+        for (page, at_least) in pages {
+            go_to(page, &source, &view, cx);
+            // How many pieces stand above each other, by their place from the left.
+            let mut lines: Vec<(f32, usize)> = Vec::new();
+            for quad in quads(cx) {
+                let (place, colour) = (quad.bounds, ground(&quad));
+                let is_line = (place.size.width.0 / scale - 1.).abs() < 0.5
+                    && (28. ..70.).contains(&(place.size.height.0 / scale))
+                    && covers(&quad, place.center())
+                    // The second one on the chosen row.
+                    && [Some(colors.window_text), Some(colors.highlight_text)].contains(&colour);
+                if !is_line {
+                    continue;
+                }
+                let x = place.left().0;
+                match lines.iter_mut().find(|(at, _)| (at - x).abs() < 1.) {
+                    Some((_, pieces)) => *pieces += 1,
+                    None => lines.push((x, 1)),
+                }
+            }
+            assert_eq!(lines.len(), 2, "{page:?}: {lines:?}");
+            assert_eq!(lines[0].1, lines[1].1, "{page:?}: {lines:?}");
+            assert!(lines[0].1 >= at_least, "{page:?}: {lines:?}");
+        }
+    }
+    show(None, cx);
+}
+
 #[gpui_kit::test]
 fn a_switch_that_cannot_be_used_is_a_gray_outline(cx: &mut TestAppContext) {
     let (source, view, cx) = full(Texts::english(), cx);

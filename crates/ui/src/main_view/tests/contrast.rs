@@ -9,9 +9,9 @@ use crate::{
     theme::{SHOWN, SystemColors, Tokens, ratio},
 };
 use gpui_kit::{
-    Bounds, Corners, DevicePixels, Entity, Font, FontId, FontMetrics, FontRun, GlyphId, Hsla,
-    LineLayout, Modifiers, NoopTextSystem, Pixels, PlatformTextSystem, Point, Quad,
-    RenderGlyphParams, Result, ScaledPixels, Size, TestAppContext, TextRenderingMode,
+    Bounds, Corners, DevicePixels, Entity, Font, FontId, FontMetrics, FontRun, GlyphId,
+    HeadlessAppContext, Hsla, LineLayout, Modifiers, NoopTextSystem, Pixels, PlatformTextSystem,
+    Point, Quad, RenderGlyphParams, Result, ScaledPixels, Size, TestAppContext, TextRenderingMode,
     VisualTestContext, component::ActiveTheme as _, point, px,
 };
 use std::{borrow::Cow, sync::Arc};
@@ -23,7 +23,7 @@ use tasklumen_core::{
 use tasklumen_i18n::Texts;
 
 /// The letters of the library's tests have no size, so nothing of a word is painted. Here each is a
-/// small box on the line. Icons are still missing: a test has no files for them.
+/// small box on the line.
 struct Letters;
 
 impl PlatformTextSystem for Letters {
@@ -69,10 +69,21 @@ impl PlatformTextSystem for Letters {
     }
 }
 
-/// Comes before everything else in a test that looks at words.
+/// Comes before everything else in a test that looks at words. The test gets an app that paints letters,
+/// and icons too: the app of the library's tests has no files for them.
 pub(super) fn with_letters(cx: &mut TestAppContext) {
-    let (dispatcher, name) = (cx.dispatcher.clone(), cx.test_function_name());
-    *cx = TestAppContext::build_with_text_system(dispatcher, name, Arc::new(Letters));
+    let app = HeadlessAppContext::with_asset_source(Arc::new(Letters), Arc::new(crate::Assets));
+    let tasks = app.background_executor.dispatcher().as_test().unwrap();
+    let tasks = tasks.clone();
+    cx.app = app.app.clone();
+    cx.background_executor = app.background_executor.clone();
+    cx.foreground_executor = app.foreground_executor.clone();
+    cx.dispatcher = tasks.clone();
+    // The app ends when this is dropped, and what still waits may hold parts of it.
+    cx.on_quit(move || {
+        drop(app);
+        tasks.drain_tasks();
+    });
 }
 
 /// The window with all that it can show: a PC without enough memory, and 30 days in its history.
@@ -259,7 +270,20 @@ fn seen(line: &str, skip: usize) -> Bounds<ScaledPixels> {
     place.intersect(&clip)
 }
 
-/// Each letter of the last frame stands out from what was painted under it.
+/// Where the last frame has icons. A letter is a smaller box.
+fn icons(cx: &mut VisualTestContext) -> Vec<Bounds<ScaledPixels>> {
+    let painted = cx.update(|window, _| window.painted_primitives());
+    let sprites = painted
+        .iter()
+        .filter(|line| line.contains("MonochromeSprite"));
+    // The place in the atlas comes first.
+    sprites
+        .map(|line| seen(line, 1))
+        .filter(|place| place.size.width.0 > 8. && place.size.height.0 > 8.)
+        .collect()
+}
+
+/// Each letter and each icon of the last frame stands out from what was painted under it.
 pub(super) fn words_can_be_read(colors: &SystemColors, what: &str, cx: &mut VisualTestContext) {
     let known = colours_of(colors).map(|colour| (format!("{colour:?}"), colour));
     let colour_in = |text: &str| {
@@ -443,6 +467,14 @@ fn all_of_settings_takes_every_colour_from_windows(cx: &mut TestAppContext) {
         go_to(Page::Settings, &source, &view, cx);
         has_only_colours_of_windows(&colors, "all of Settings", cx);
         point_at("settings-all", cx);
+        // Its icon is red in our own themes. Without the icon this would check only the words.
+        let scale = cx.update(|window, _| window.scale_factor());
+        let button = place("settings-all", cx).scale(scale);
+        let icons = icons(cx);
+        assert!(
+            icons.iter().any(|icon| button.contains(&icon.center())),
+            "{icons:?} on {button:?}"
+        );
         has_only_colours_of_windows(&colors, "the pointer on a button that deletes", cx);
     }
     SHOWN.set(None);

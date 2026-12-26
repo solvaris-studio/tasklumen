@@ -285,12 +285,12 @@ fn caption(
 ) -> impl IntoElement + use<> {
     let close = area == WindowControlArea::Close;
     // Close is not red: red is kept for what can destroy something.
-    let (hover, hover_glyph) = match palette.contrast {
-        Some(colors) => (colors.highlight, colors.highlight_text),
-        None if close => (palette.ink, palette.layer),
-        None => (palette.well, palette.ink),
+    let (hover, hover_glyph) = if close {
+        (palette.ink, palette.layer)
+    } else {
+        (palette.well, palette.ink)
     };
-    div()
+    let button = div()
         .id(id)
         // For the tests. A release build leaves it out.
         .debug_selector(move || id.to_owned())
@@ -305,8 +305,11 @@ fn caption(
         .text_size(px(10.))
         .text_color(if active { palette.ink } else { palette.ink_3 })
         .window_control_area(area)
-        .hover(move |style| style.bg(hover).text_color(hover_glyph))
-        .child(glyph)
+        .child(glyph);
+    match palette.contrast {
+        Some(_) => button.pointed_face(None, palette),
+        None => button.hover(move |style| style.bg(hover).text_color(hover_glyph)),
+    }
 }
 
 /// The logo, 20 by 20: the tile, three columns and the light that turns a corner. The light is on only
