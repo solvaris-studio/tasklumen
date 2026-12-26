@@ -39,6 +39,12 @@ impl MemStore {
         self.lock().gaps(range)
     }
 
+    /// The user did not want a history until now, so nothing that comes in may say anything about
+    /// the time before the next frame.
+    pub fn begin_anew(&self) {
+        self.lock().begin_anew();
+    }
+
     /// Until [`Self::resume`], nothing that comes in is recorded.
     pub fn pause(&self) {
         self.lock().pause();

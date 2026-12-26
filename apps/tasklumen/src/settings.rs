@@ -414,10 +414,16 @@ impl Drop for Unsaved {
 /// writes them also when this program is gone: only a power cut in these seconds could lose them.
 pub(crate) fn finish(at_most: Duration) -> bool {
     let start = Instant::now();
-    if are_saved(at_most / 2) {
+    let are_saved = are_saved(at_most / 2);
+    // Nothing was read, so there is nothing to save.
+    let Some(newest) = CURRENT.lock().clone() else {
+        return are_saved;
+    };
+    // A change that could not be saved does not wait any more, so this looks at the file too.
+    if are_saved && SAVER.has(&newest, (at_most / 2).saturating_sub(start.elapsed())) {
         return true;
     }
-    let (Some(folder), true) = (files::folder(), are_read()) else {
+    let Some(folder) = files::folder() else {
         return false;
     };
     let left = at_most.saturating_sub(start.elapsed());
@@ -468,6 +474,8 @@ pub(crate) fn load() -> Option<Settings> {
             } else {
                 Choices::Known
             };
+            // Only a change has to be saved, also after a damaged file.
+            *SAVER.placed.lock() = Some(settings.clone());
             *CURRENT.lock() = Some(settings.clone());
             Some(settings)
         }
@@ -615,7 +623,8 @@ fn written(settings: &Settings) -> io::Result<String> {
 
 /// Puts the settings into the file.
 struct Saver {
-    /// What this program put there last. Locked while a new file takes the place of the old one.
+    /// What the next start would read there: what this one has read, or what it has put there since.
+    /// Locked while a new file takes the place of the old one.
     placed: Mutex<Option<Settings>>,
 }
 
@@ -624,6 +633,12 @@ impl Saver {
         Self {
             placed: Mutex::new(None),
         }
+    }
+
+    /// Whether the file has these settings. If that is not known in this time, it does not.
+    fn has(&self, settings: &Settings, at_most: Duration) -> bool {
+        let placed = self.placed.try_lock_for(at_most);
+        placed.is_some_and(|placed| placed.as_ref() == Some(settings))
     }
 
     /// Saves the `newest` settings, and tries again for a while if the file is in use. An error: the
@@ -813,8 +828,11 @@ mod tests {
         let age = fs::metadata(new).unwrap().modified().unwrap().elapsed();
         assert!(age.unwrap() > tries / 2);
         assert_eq!(fs::read_to_string(&file).unwrap(), OFF);
+        // The end has to try again.
+        assert!(!saver.has(&Settings::default(), Duration::ZERO));
         drop(held);
         saver.save(folder.path(), tries, Settings::default).unwrap();
+        assert!(saver.has(&Settings::default(), Duration::ZERO));
         assert_eq!(names(folder.path()), [FILE]);
         assert_eq!(read(folder.path()).unwrap(), Settings::default());
     }

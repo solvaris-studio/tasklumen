@@ -212,6 +212,44 @@ fn off_leaves_no_file_behind() {
     }
 }
 
+/// What an app did while the history was off, or before everything was deleted, is not in the file
+/// later either: no finding that reaches back, and no processor time.
+#[test]
+fn the_file_says_nothing_about_the_time_before_it() {
+    for is_off in [true, false] {
+        let mut bench = Bench::new();
+        bench.pc.apps = vec![Load::new("a.exe", 0.25)];
+        bench.verdict = pc::grown("a.exe", Mono(bench.pc.mono_ms));
+        bench.record(10 * MINUTE);
+        assert_eq!(bench.store.verdicts(bench.last(DAY)).len(), 1);
+
+        assert!(bench.store.delete_all(LONG));
+        if is_off {
+            assert!(bench.store.turn_off(&bench.file(), LONG));
+            bench.pc.wait(5 * 3_600_000);
+            bench.store.begin_anew();
+            bench.attach().unwrap();
+        }
+        bench.record(5 * MINUTE);
+        bench.save();
+        let always = bench.last(DAY);
+        assert_eq!(bench.store.verdicts(always), [], "{is_off}");
+        assert_eq!(bench.reader().verdicts(always), [], "{is_off}");
+        let totals = bench.reader().app_totals(always);
+        assert_eq!(totals.len(), 1, "{totals:?}");
+        // It takes one of the four processors.
+        assert!(
+            (290_000..=300_000).contains(&totals[0].cpu_ms),
+            "{totals:?}"
+        );
+
+        bench.verdict = pc::grown("a.exe", Mono(bench.pc.mono_ms));
+        bench.record(MINUTE);
+        bench.save();
+        assert_eq!(bench.reader().verdicts(bench.last(DAY)).len(), 1);
+    }
+}
+
 #[test]
 fn a_file_of_an_earlier_start_is_deleted_too() {
     let mut bench = with_a_secret();

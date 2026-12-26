@@ -211,10 +211,9 @@ impl MainView {
     pub(super) fn shown_look_back(&self) -> Option<Shown> {
         let snapshot = self.source.latest()?;
         let state = self.history.state();
-        Some(look_back::page(
+        Some(look_back::page_with(
             &self.look_back,
-            state.keep,
-            state.keep_days,
+            &state,
             (self.utc_offset)(),
             &snapshot,
             &self.texts,
@@ -269,7 +268,7 @@ impl MainView {
             .pe(px(R))
             .pb(px(24.))
             .child(heading);
-        if shown.off {
+        if shown.opens_settings {
             column = column.child(
                 words(body)
                     .id("look-back-settings")
@@ -283,7 +282,7 @@ impl MainView {
                         this.open_page(Page::Settings, window, cx);
                     })),
             );
-        } else {
+        } else if !shown.off {
             let ranges =
                 segments(palette)
                     .mt(px(12.))
@@ -716,10 +715,9 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let state = self.history.state();
-        let shown = look_back::page(
+        let shown = look_back::page_with(
             &self.now_hour,
-            state.keep,
-            state.keep_days,
+            &state,
             (self.utc_offset)(),
             snapshot,
             &self.texts,

@@ -439,7 +439,7 @@ value-uptime = { $days } 日 { $hours } 時間
 ## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
 
 settings-unreadable = 設定ファイルを読み取れないため、何も記録されず、ここでは何も変更できません。Tasklumen は数秒間再試行し、次回の起動時にもう一度試します。
-settings-damaged = 設定ファイルが壊れていたため、Tasklumen は既定の設定に戻りました。
+settings-damaged = 設定ファイルが壊れていたため、Tasklumen は既定の設定に戻りました。記録しないアプリの一覧も空になっています。
 
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 

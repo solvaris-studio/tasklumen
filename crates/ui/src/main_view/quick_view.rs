@@ -231,15 +231,7 @@ impl QuickView {
             let state = self.history.state();
             let offset = (self.started.utc_offset)();
             let texts = &self.texts;
-            look_back::page(
-                &self.hour,
-                state.keep,
-                state.keep_days,
-                offset,
-                snapshot,
-                texts,
-            )
-            .newest
+            look_back::page_with(&self.hour, &state, offset, snapshot, texts).newest
         });
         let tokens = Tokens::get();
         let fits = |size: &usize| {

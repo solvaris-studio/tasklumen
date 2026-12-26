@@ -517,7 +517,7 @@ value-uptime = { $days } дн. { $hours } ч
 ## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
 
 settings-unreadable = Не удаётся прочитать файл параметров, поэтому ничего не записывается и здесь ничего нельзя изменить. Tasklumen пробует ещё несколько секунд, а затем снова при следующем запуске.
-settings-damaged = Файл параметров был повреждён, поэтому Tasklumen снова использует значения по умолчанию.
+settings-damaged = Файл параметров был повреждён, поэтому Tasklumen снова использует значения по умолчанию. Список приложений, которые не записываются, тоже пуст.
 
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 

@@ -173,6 +173,39 @@ fn a_history_that_waits_adds_nothing_and_can_be_deleted() {
     assert_eq!(runs(&app), []);
 }
 
+/// The file agrees with the last click, however quickly they came.
+#[test]
+fn after_off_on_and_off_there_is_no_file() {
+    for clicks in ["5,off,on,off,1", "5,off,on,off,on,off,1"] {
+        let mut app = App::new("OffOnOff", "{}");
+        app.start_with(&["--tray"], &[("TASKLUMEN_HISTORY", clicks)]);
+        app.waits_until(|app| app.said().contains("clicks: 1."));
+        sleep(Duration::from_secs(5));
+        app.ends();
+        let names = app.names();
+        let is_history = |name: &String| name.starts_with("history");
+        assert!(!names.iter().any(is_history), "{clicks}: {names:?}");
+    }
+}
+
+/// Another program holds the file while the user turns the history off. The end tries once more.
+#[test]
+fn a_change_that_could_not_be_saved_is_saved_at_the_end() {
+    const FILE_SHARE_READ: u32 = 1;
+    let mut app = App::new("Held", r#"{ "history": { "told": true } }"#);
+    let mut reads = File::options();
+    let reads = reads.read(true).share_mode(FILE_SHARE_READ);
+    let held = reads.open(app.file("settings.json")).unwrap();
+    app.start_with(&["--tray"], &[("TASKLUMEN_HISTORY", "5,off")]);
+    app.waits_until(|app| app.said().contains("The settings were not saved"));
+    drop(held);
+    let kept = fs::read_to_string(app.file("settings.json")).unwrap();
+    assert!(!kept.contains(r#""keep": false"#), "{kept}");
+    app.ends();
+    let kept = fs::read_to_string(app.file("settings.json")).unwrap();
+    assert!(kept.contains(r#""keep": false"#), "{kept}");
+}
+
 /// The end does not wait until a busy disk has the last change, and the change is not lost.
 #[test]
 fn the_last_change_is_saved_also_while_the_disk_hangs() {

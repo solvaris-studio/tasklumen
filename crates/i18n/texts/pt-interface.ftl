@@ -483,7 +483,7 @@ value-uptime = { $days } dias { $hours } h
 ## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
 
 settings-unreadable = Não é possível ler o arquivo de configurações. Por isso, nada é gravado e nada pode ser alterado aqui. O Tasklumen continua tentando por alguns segundos, e de novo na próxima vez que for iniciado.
-settings-damaged = O arquivo de configurações estava danificado, por isso o Tasklumen voltou a usar os valores padrão.
+settings-damaged = O arquivo de configurações estava danificado, por isso o Tasklumen voltou a usar os valores padrão. A lista de aplicativos que não são gravados também está vazia.
 
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 

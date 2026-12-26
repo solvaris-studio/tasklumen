@@ -298,4 +298,16 @@ fn another_finding_can_be_chosen_and_the_history_can_be_off() {
     let off = page(&question, false, 30, 0, &snapshot, &texts);
     assert!(off.off && off.columns.is_empty() && off.rows.is_empty());
     assert_eq!(off.title.plain(), "Look back needs the history.");
+    assert!(off.opens_settings);
+
+    // While the settings cannot be read, nobody knows whether it is off, and Settings cannot help.
+    let state = HistoryState {
+        choices: Choices::Unknown,
+        keep: false,
+        ..HistoryState::default()
+    };
+    let unknown = page_with(&question, &state, 0, &snapshot, &texts);
+    let said = texts.text("settings-unreadable", &[]);
+    assert_eq!(Some(unknown.title.plain()), said);
+    assert!(unknown.off && !unknown.opens_settings && unknown.columns.is_empty());
 }
