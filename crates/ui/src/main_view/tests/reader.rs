@@ -72,17 +72,16 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     let lists = with_role(&nodes, "TabList");
     assert_eq!(lists.len(), 1, "{lists:?}");
     assert_eq!(lists[0]["label"], "Pages");
+    assert_eq!(lists[0]["size_of_set"], 9);
     let tabs = with_role(&nodes, "Tab");
     assert_eq!(tabs.len(), 9, "{tabs:?}");
-    for tab in &tabs {
-        assert_eq!(tab["size_of_set"], 9, "{tab}");
-    }
     let open: Vec<_> = tabs.iter().filter(|tab| tab["selected"] == true).collect();
     assert_eq!(open.len(), 1, "{open:?}");
     assert_eq!(open[0]["label"], "Now");
-    assert_eq!(open[0]["position_in_set"], 1);
+    // The library counts places and levels from 0, and Windows adds the one.
+    assert_eq!(open[0]["position_in_set"], 0);
     let settings = tabs.iter().find(|tab| tab["label"] == "Settings");
-    assert_eq!(settings.expect("Settings")["position_in_set"], 9);
+    assert_eq!(settings.expect("Settings")["position_in_set"], 8);
     assert_eq!(with_role(&nodes, "Main").len(), 1);
     assert_eq!(with_role(&nodes, "Navigation").len(), 1);
 
@@ -90,7 +89,7 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     assert!(sentence.contains("memory"), "{sentence}");
     let headings = with_role(&nodes, "Heading");
     assert_eq!(headings.len(), 1, "{headings:?}");
-    assert_eq!(headings[0]["level"], 1);
+    assert_eq!(headings[0]["level"], 0);
     assert_eq!(headings[0]["label"], sentence.as_str());
     // The words of the sentence that lead somewhere say where.
     let leads: Vec<_> = with_role(&nodes, "Link")
@@ -273,18 +272,23 @@ fn the_table_is_a_tree_grid_whose_rows_say_where_they_stand(cx: &mut TestAppCont
         .filter_map(|head| head["description"].as_str())
         .filter(|words| words.starts_with("Sorted by "))
         .collect();
-    assert_eq!(sorted, ["Sorted by Memory, largest first"]);
+    assert_eq!(sorted.len(), 1, "{sorted:?}");
+    let order = sorted[0];
+    assert!(
+        order.starts_with("Sorted by Memory, largest first, ") && order.ends_with(" gigabytes"),
+        "{order}"
+    );
     // The rows: the sections, then the apps under them, with the finding said in words.
     let rows = with_role(&nodes, "Row");
     assert!(rows.len() > 3, "{rows:?}");
-    assert_eq!(rows[1]["level"], 1);
+    assert_eq!(rows[1]["level"], 0);
     let lit: Vec<_> = rows
         .iter()
         .filter_map(|row| row["label"].as_str())
         .filter(|label| label.ends_with(", named in the sentence"))
         .collect();
     assert_eq!(lit, ["Lanternfish Video, named in the sentence"]);
-    let app = rows.iter().find(|row| row["level"] == 2).expect("an app");
+    let app = rows.iter().find(|row| row["level"] == 1).expect("an app");
     assert!(app["position_in_set"].as_u64().is_some(), "{app}");
     assert!(app["size_of_set"].as_u64().is_some(), "{app}");
     // Every row has a head with its name and cells with the numbers.
@@ -293,7 +297,7 @@ fn the_table_is_a_tree_grid_whose_rows_say_where_they_stand(cx: &mut TestAppCont
     assert!(
         cells.iter().any(|cell| {
             let words = cell["label"].as_str().unwrap_or_default();
-            words.ends_with(" GB")
+            words.ends_with(" gigabytes")
         }),
         "{cells:?}"
     );

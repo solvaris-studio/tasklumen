@@ -436,6 +436,8 @@ startup-failed = Не удаётся прочитать приложения, к
 startup-nothing = Ни одно приложение не запускается вместе с Windows.
 startup-on = Запускать вместе с Windows
 startup-off = Не запускать
+startup-starts-with = { $app } запускается вместе с Windows
+startup-asks = Windows попросит разрешение
 startup-name = Имя
 startup-impact = Замедляет запуск
 startup-publisher = Издатель
@@ -902,6 +904,67 @@ theme-refused = Этот файл не является темой Tasklumen.
 
 ## For the screen reader only
 
+a11y-percent = { $count ->
+    [one] { $value } процент
+    [few] { $value } процента
+    [many] { $value } процентов
+   *[other] { $value } процента
+}
+a11y-kilobytes = { $count ->
+    [one] { $value } килобайт
+    [few] { $value } килобайта
+    [many] { $value } килобайт
+   *[other] { $value } килобайта
+}
+a11y-megabytes = { $count ->
+    [one] { $value } мегабайт
+    [few] { $value } мегабайта
+    [many] { $value } мегабайт
+   *[other] { $value } мегабайта
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } гигабайт
+    [few] { $value } гигабайта
+    [many] { $value } гигабайт
+   *[other] { $value } гигабайта
+}
+a11y-kilobits = { $count ->
+    [one] { $value } килобит
+    [few] { $value } килобита
+    [many] { $value } килобит
+   *[other] { $value } килобита
+}
+a11y-megabits = { $count ->
+    [one] { $value } мегабит
+    [few] { $value } мегабита
+    [many] { $value } мегабит
+   *[other] { $value } мегабита
+}
+a11y-gigabits = { $count ->
+    [one] { $value } гигабит
+    [few] { $value } гигабита
+    [many] { $value } гигабит
+   *[other] { $value } гигабита
+}
+a11y-per-second = { $value } в секунду
+a11y-hours = { $count ->
+    [one] { $count } час
+    [few] { $count } часа
+    [many] { $count } часов
+   *[other] { $count } часа
+}
+a11y-minutes = { $count ->
+    [one] { $count } минута
+    [few] { $count } минуты
+    [many] { $count } минут
+   *[other] { $count } минуты
+}
+a11y-seconds = { $count ->
+    [one] { $count } секунда
+    [few] { $count } секунды
+    [many] { $count } секунд
+   *[other] { $count } секунды
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, названо в предложении
 a11y-row-lit = { $name }, названо в предложении
@@ -932,6 +995,7 @@ a11y-range = Показанный период
 a11y-core = Ядро { $core }, сейчас { $now }, максимум { $high }
 a11y-core-two = Ядро { $core }, первый поток сейчас { $now }, максимум { $high }, второй поток сейчас { $other }, максимум { $other-high }
 a11y-thread = Поток { $core }, сейчас { $now }, максимум { $high }
+a11y-sorted-a = Сортировка по столбцу «{ $column }», от А до Я
 a11y-sorted = Сортировка по столбцу «{ $column }», по убыванию
 a11y-sorted-up = Сортировка по столбцу «{ $column }», по возрастанию
 

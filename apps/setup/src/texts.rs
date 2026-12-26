@@ -1,20 +1,29 @@
 //! Everything that setup says to the user, in one place.
 //!
-//! For another language write a file like those below and add it to [`ALL`]. Words in braces, such as
-//! `{version}`, are filled in later and must stay as they are.
+//! They are compiled in, without the reader of the files in which the app has its texts: setup runs
+//! with administrator rights, so it contains only what it needs.
+//!
+//! For another language write a file like those below and add it to [`Texts::of`]. Words in braces,
+//! such as `{version}`, are filled in later and must stay as they are. What the app has a word for
+//! has the same one here: `crates/i18n/texts`.
 
+mod chinese;
 mod english;
+mod french;
+mod german;
 mod hebrew;
+mod japanese;
+mod portuguese;
+mod russian;
+mod spanish;
 
-static ALL: [Texts; 2] = [english::TEXTS, hebrew::TEXTS];
+use tasklumen_ipc::win::language::{Language, embedded, embedded_message};
 
 macro_rules! texts {
     ($($(#[$about:meta])* $name:ident,)*) => {
         #[derive(Debug)]
         pub struct Texts {
-            /// The number that Windows has for the language, without the country.
-            language: u16,
-            pub from_right: bool,
+            language: Language,
             $($(#[$about])* pub $name: &'static str,)*
         }
 
@@ -162,30 +171,48 @@ texts! {
 }
 
 impl Texts {
-    /// The texts for a language of Windows, as `GetUserDefaultUILanguage` returns it. English if
-    /// there are none.
-    pub fn of(language: u16) -> &'static Self {
-        /// The other bits are the country.
-        const LANGUAGE: u16 = 0x3ff;
-        let found = ALL
-            .iter()
-            .find(|texts| texts.language == language & LANGUAGE);
-        found.unwrap_or(&ALL[0])
+    pub fn of(language: Language) -> &'static Self {
+        match language {
+            Language::English => &english::TEXTS,
+            Language::Hebrew => &hebrew::TEXTS,
+            Language::German => &german::TEXTS,
+            Language::Spanish => &spanish::TEXTS,
+            Language::French => &french::TEXTS,
+            Language::Portuguese => &portuguese::TEXTS,
+            Language::Russian => &russian::TEXTS,
+            Language::Chinese => &chinese::TEXTS,
+            Language::Japanese => &japanese::TEXTS,
+        }
     }
 
-    /// Puts the values into a text.
+    /// The texts are read from right to left.
+    pub fn is_from_right(&self) -> bool {
+        self.language.is_from_right()
+    }
+
+    /// Puts the values into a text. A value stays as it is, also if it has a name in braces itself.
     pub fn fill(&self, text: &str, values: &[(&str, &str)]) -> String {
-        let mut text = text.to_owned();
-        for (name, value) in values {
-            let name = format!("{{{name}}}");
-            text = if self.from_right {
-                // With these marks, dots and brackets beside a path stay where they belong.
-                text.replace(&name, &format!("\u{200e}{value}\u{200e}"))
-            } else {
-                text.replace(&name, value)
+        let mut filled = String::new();
+        let mut rest = text;
+        while let Some((before, after)) = rest.split_once('{') {
+            filled.push_str(before);
+            let found = after.split_once('}').and_then(|(name, after)| {
+                let (_, value) = values.iter().find(|(one, _)| *one == name)?;
+                Some((name, *value, after))
+            });
+            let Some((name, value, after)) = found else {
+                filled.push('{');
+                rest = after;
+                continue;
             };
+            filled.push_str(&match name {
+                _ if !self.is_from_right() => value.to_owned(),
+                "message" => embedded_message(value),
+                _ => embedded(value),
+            });
+            rest = after;
         }
-        text
+        filled + rest
     }
 }
 
@@ -200,46 +227,118 @@ mod tests {
         names
     }
 
+    /// Every text, with its name and the English one.
+    fn all() -> impl Iterator<Item = (Language, &'static str, &'static str, &'static str)> {
+        let english = Texts::of(Language::English).each();
+        Language::ALL.into_iter().flat_map(move |language| {
+            let texts = Texts::of(language).each().into_iter();
+            texts
+                .zip(english.clone())
+                .map(move |((name, text), (_, english))| (language, name, text, english))
+        })
+    }
+
     #[test]
     fn every_language_says_the_same() {
-        for texts in &ALL {
-            for ((name, english), (_, text)) in ALL[0].each().into_iter().zip(texts.each()) {
-                assert!(!text.is_empty(), "{name}");
-                assert_eq!(names(text), names(english), "{name}");
-                // A line that was broken in the source, or a word that was forgotten at its end.
-                assert!(
-                    !text.contains("  ") && text.trim() == text,
-                    "{name}: {text}"
-                );
-                let is_translated = texts.language == ALL[0].language || text != english;
-                assert!(is_translated, "{name} is still English");
+        for language in Language::ALL {
+            assert_eq!(Texts::of(language).language, language);
+        }
+        for (language, name, text, english) in all() {
+            assert!(!text.is_empty(), "{language:?}: {name}");
+            assert_eq!(names(text), names(english), "{language:?}: {name}");
+            // A line that was broken in the source, or a word that was forgotten at its end.
+            assert!(
+                !text.contains("  ") && text.trim() == text,
+                "{language:?}: {name}: {text}"
+            );
+        }
+    }
+
+    /// So that no text was forgotten or put into the file of another language. If two languages do
+    /// say something with the same words, name the text and both of them here.
+    #[test]
+    fn no_two_languages_have_the_same_text() {
+        const SAME: [(&str, Language, Language); 0] = [];
+        for (number, one) in Language::ALL.into_iter().enumerate() {
+            for other in Language::ALL.into_iter().skip(number + 1) {
+                let texts = Texts::of(one)
+                    .each()
+                    .into_iter()
+                    .zip(Texts::of(other).each());
+                for ((name, text), (_, of_other)) in texts {
+                    let is_known = SAME.contains(&(name, one, other));
+                    assert_eq!(text == of_other, is_known, "{one:?}, {other:?}: {name}");
+                }
             }
         }
     }
 
     #[test]
-    fn a_text_from_the_right_has_letters_from_the_right() {
-        for texts in &ALL {
-            for (name, text) in texts.each() {
-                let has_hebrew = text.contains(|letter| ('א'..='ת').contains(&letter));
-                assert_eq!(has_hebrew, texts.from_right, "{name}: {text}");
-            }
-        }
+    fn a_value_with_braces_stays_as_it_is() {
+        let texts = Texts::of(Language::English);
+        let values = [("programs", "{file} {programs}"), ("file", "{programs}")];
+        let filled = texts.fill("{programs}: {file}, {other} {", &values);
+        assert_eq!(filled, "{file} {programs}: {programs}, {other} {");
     }
 
     #[test]
-    fn the_language_counts_and_not_the_country() {
-        assert_eq!(Texts::of(0x0c09).title, ALL[0].title);
-        assert!(Texts::of(0x040d).from_right);
-        // Finnish
-        assert_eq!(Texts::of(0x040b).title, ALL[0].title);
+    fn a_message_of_a_hebrew_windows_has_no_marks() {
+        let texts = Texts::of(Language::Hebrew);
+        let message = "Windows לא יכול לאמת את החתימה.";
+        let filled = texts.fill("{message}", &[("message", message)]);
+        assert_eq!(filled, message);
+        let filled = texts.fill("{message}", &[("message", "Access is denied.")]);
+        assert_eq!(filled, "\u{202a}Access is denied.\u{202c}");
+    }
+
+    #[test]
+    fn every_language_has_its_own_letters() {
+        for (language, name, text, _) in all() {
+            let hebrew = text.contains(|letter| ('א'..='ת').contains(&letter));
+            let cyrillic = text.contains(|letter| ('Ѐ'..='ӿ').contains(&letter));
+            let kana = text.contains(|letter| ('ぁ'..='ヿ').contains(&letter));
+            let han = text.contains(|letter| ('一'..='鿿').contains(&letter));
+            let is_right = match language {
+                Language::Hebrew => hebrew && !cyrillic && !kana && !han,
+                Language::Russian => cyrillic && !hebrew && !kana && !han,
+                Language::Chinese => han && !kana && !hebrew && !cyrillic,
+                Language::Japanese => (kana || han) && !hebrew && !cyrillic,
+                _ => !hebrew && !cyrillic && !kana && !han,
+            };
+            assert!(is_right, "{language:?}: {name}: {text}");
+        }
+    }
+
+    /// So that no line begins with a mark that belongs to the word before it.
+    #[test]
+    fn a_space_beside_a_french_mark_does_not_break_the_line() {
+        for (language, name, text, _) in all() {
+            if language == Language::French {
+                let breaks = [" :", " ;", " ?", " !", " »", "« "];
+                assert!(!breaks.iter().any(|mark| text.contains(mark)), "{name}");
+            }
+        }
     }
 
     #[test]
     fn a_path_keeps_its_place() {
         let text = "a {path}.";
-        assert_eq!(ALL[0].fill(text, &[("path", r"C:\b")]), r"a C:\b.");
-        let filled = Texts::of(0x040d).fill(text, &[("path", r"C:\b")]);
-        assert_eq!(filled, "a \u{200e}C:\\b\u{200e}.");
+        let path = [("path", r"C:\b")];
+        for language in Language::ALL {
+            let filled = Texts::of(language).fill(text, &path);
+            if language.is_from_right() {
+                assert_eq!(filled, "a \u{202a}C:\\b\u{202c}.");
+            } else {
+                assert_eq!(filled, r"a C:\b.");
+            }
+        }
+        // A long line breaks anywhere, and the rest of a path would lose its order there.
+        for (language, name, text, _) in all() {
+            for path in ["{path}", "{folder}", "{tool}"] {
+                if language.is_from_right() && text.contains(path) {
+                    assert!(text.lines().any(|line| line == path), "{name}");
+                }
+            }
+        }
     }
 }

@@ -271,6 +271,34 @@ fn the_language_of_windows_chooses_the_texts() {
     assert!(!Texts::english().is_rtl());
 }
 
+/// The programs around the window choose from the same list, and have texts of their own.
+#[test]
+fn the_window_has_every_language_of_the_programs_around_it() {
+    use tasklumen_core::language::Language;
+    let of_programs = Language::ALL.map(Language::code);
+    assert_eq!(super::LANGUAGES.map(|language| language.code), of_programs);
+    for language in Language::ALL {
+        let texts = Texts::for_languages(&[language.code()]);
+        assert_eq!(texts.is_rtl(), language.is_from_right());
+    }
+}
+
+/// The message boxes break a long line anywhere, and a path from the left would lose its order in a
+/// text from the right.
+#[test]
+fn a_folder_has_a_line_of_its_own_where_the_text_is_read_from_the_right() {
+    let is_rtl = |language: &&Language| Texts::for_languages(&[language.code]).is_rtl();
+    for language in translations().filter(is_rtl) {
+        for (name, (forms, _)) in messages(files(language)) {
+            for (text, _) in forms {
+                if name.starts_with("uninstall-") && text.contains("{$folder}") {
+                    assert!(text.lines().any(|line| line == "{$folder}"), "{name}");
+                }
+            }
+        }
+    }
+}
+
 /// A value of the right kind for every name.
 fn arg(name: ArgName) -> Arg {
     match name {

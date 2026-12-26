@@ -8,9 +8,8 @@ use crate::install::ask_if_older;
 use crate::journal::{Journal, number};
 use crate::problem::Problem;
 use crate::steps::{Change, Failed};
-use crate::system::{App, System};
+use crate::system::System;
 use crate::upgrade;
-use std::time::Duration;
 use tasklumen_ipc::names::registry;
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::registry::{Lasting, Registry, Value};
@@ -23,9 +22,6 @@ use tasklumen_update::verify::{
 };
 
 type Outcome<T = ()> = std::result::Result<T, Problem>;
-
-/// How long the old app may take to be there again.
-const APP_STARTS: Duration = Duration::from_secs(5);
 
 /// A version that may be installed over the one in use.
 #[derive(Debug)]
@@ -105,23 +101,6 @@ impl Update<'_> {
     pub fn run<S: System>(&self, system: &S) -> Result<(), Failed> {
         let change = Change::of(Some(self.old.clone()), self.new.clone());
         upgrade::run(system, &change.with(self.files.files(), self.order))
-    }
-}
-
-/// After an update that was undone: whether the old app is there again. Then it shows why, and
-/// setup has nothing to say.
-pub fn app_is_back<S: System>(system: &S) -> bool {
-    const PAUSE: Duration = Duration::from_millis(250);
-    let mut waited = Duration::ZERO;
-    loop {
-        if matches!(system.app(), Ok(App::Installed(_))) {
-            return true;
-        }
-        if waited >= APP_STARTS {
-            return false;
-        }
-        system.pause(PAUSE);
-        waited = waited.saturating_add(PAUSE);
     }
 }
 
@@ -380,13 +359,5 @@ mod tests {
         assert_eq!(upgrade::installed(&pc.machine), Ok(Some(version("1.3.2"))));
         // So the newer one is not offered again at once.
         assert_eq!(upgrade::highest_order(&pc.machine), highest);
-    }
-
-    #[test]
-    fn the_old_app_gets_a_moment_to_come_back() {
-        let pc = running();
-        assert!(app_is_back(&pc));
-        pc.close_app().unwrap();
-        assert!(!app_is_back(&pc));
     }
 }
