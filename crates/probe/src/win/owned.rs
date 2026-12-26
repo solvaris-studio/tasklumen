@@ -197,7 +197,8 @@ owned! {
 }
 
 owned! {
-    /// A window gets a message when the PC goes to sleep and when it wakes up.
+    /// A window gets a message, or a function is called, when the PC goes to sleep and when it wakes
+    /// up.
     SleepReports(HPOWERNOTIFY), |registration| {
         // SAFETY: the registration is valid and belongs only to this value.
         let ended = unsafe { UnregisterSuspendResumeNotification(registration) };

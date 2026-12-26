@@ -17,6 +17,24 @@ fn the_disks_of_this_pc_answer_without_special_rights() {
 }
 
 #[test]
+fn a_name_that_somebody_added_makes_no_second_disk() {
+    let names = |names: &[&str]| names.iter().copied().map(String::from).collect::<Vec<_>>();
+    let odd = names(&[
+        "PhysicalDrive10",
+        "C:",
+        "PhysicalDrive2",
+        "PhysicalDrive02",
+        "PhysicalDrive+2",
+        "PhysicalDrive2",
+        "PhysicalDrive",
+        "PhysicalDrive4294967296",
+    ]);
+    assert_eq!(numbers_in(&odd), [2, 10]);
+    let many: Vec<_> = (0..5000).map(|it| format!("PhysicalDrive{it}")).collect();
+    assert_eq!(numbers_in(&many), (0..256).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_name_is_read_only_from_inside_of_the_answer() {
     let mut answer = vec![0_u8; 0x30];
     answer[0x0A] = 1;

@@ -54,7 +54,7 @@ pub(crate) mod startup;
 pub(crate) mod trace;
 
 #[cfg(test)]
-pub(crate) use {clock::TestClock, thread::process_cycles};
+pub(crate) use {clock::TestClock, thread::process_cycles, window::is_answered};
 
 pub(crate) use clock::{Clock, calendar, ticks, utc_offset};
 pub(crate) use com::Apartment;
@@ -67,7 +67,9 @@ pub(crate) use owned::{
     ServiceHandle, WlanClient, WlanMemory, WtsList, WtsMemory, owned,
 };
 pub(crate) use process::{Process, own_account, own_process, session_of};
-pub(crate) use reports::{NetworkReports, PowerModeReports, SecurityReports, ServiceReports};
+pub(crate) use reports::{
+    NetworkReports, PowerModeReports, SecurityReports, ServiceReports, WakeReports,
+};
 pub(crate) use text::{system_folder, text, wide, windows_folder};
 pub(crate) use thread::{Effort, Thread, silence_error_dialogs, thread_cycles};
 pub(crate) use window::{HiddenWindow, Report};

@@ -10,7 +10,7 @@
 use crate::{
     options::Screen,
     shared::{Change, Role, Shared},
-    win::{HiddenWindow, PowerModeReports, Report},
+    win::{HiddenWindow, PowerModeReports, Report, WakeReports},
 };
 use std::{io, sync::Arc};
 use tasklumen_core::model::{
@@ -30,7 +30,7 @@ pub(crate) fn start(
     let shared = shared.clone();
     Role::Notify.spawn(move || {
         shared.enlist(Role::Notify);
-        // Without one of the two, the other one still works.
+        // Without one of the three, the others still work.
         let own = shared.clone();
         let leaving = move |report| match report {
             Report::SessionEnds => on_session_end(),
@@ -43,6 +43,14 @@ pub(crate) fn start(
         let own = shared.clone();
         let _power_mode = PowerModeReports::register(move |mode| hand_over(&own, Ok(mode)))
             .map_err(|why| hand_over(&shared, Err(why)));
+        // Windows may keep this one for ever.
+        let own = Arc::downgrade(&shared);
+        let _wakes = WakeReports::of(move || {
+            if let Some(shared) = own.upgrade() {
+                shared.report(Change::Resumed);
+            }
+        })
+        .inspect_err(|why| log::warn!("Windows will not report that the PC woke up: {why:?}"));
         let bell = shared.bell(Role::Notify);
         while !shared.stopping() {
             match &window {
@@ -63,7 +71,6 @@ fn receive(shared: &Shared, report: Report, leaving: &dyn Fn(Report)) {
         Report::Volumes => shared.report(Change::Volumes),
         Report::PowerSource => shared.report(Change::Power),
         Report::Sessions => shared.report(Change::Sessions),
-        Report::Resumed => shared.report(Change::Resumed),
         Report::Locked(locked) => shared.set_screen(Screen { locked, ..screen }),
         Report::Dark(dark) => shared.set_screen(Screen { dark, ..screen }),
     }
@@ -93,7 +100,6 @@ mod tests {
             (Report::Volumes, Role::Device),
             (Report::PowerSource, Role::Device),
             (Report::Sessions, Role::Worker),
-            (Report::Resumed, Role::Sampler),
         ] {
             shared.changes(reader);
             receive(report);

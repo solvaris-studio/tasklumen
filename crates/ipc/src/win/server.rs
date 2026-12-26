@@ -8,18 +8,15 @@ mod tests;
 use super::error::{Context, Result, WinError};
 use super::handle::{own, raw};
 use super::impersonation::Impersonation;
-use super::install::Install;
 use super::process::Process;
 use super::sd::LocalSd;
 use super::sid::Sid;
 use super::token::{Integrity, Level, Token, TokenFacts};
 use super::wide::Wide;
 use crate::ids::ProcId;
-use crate::version::AppVersion;
 use channel::PIPE_BUFFER;
 use operation::{Operation, Progress};
 use std::os::windows::io::{AsHandle, BorrowedHandle, OwnedHandle};
-use std::path::Path;
 use std::sync::Arc;
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_IO_INCOMPLETE};
 use windows::Win32::Security::{CheckTokenMembership, TOKEN_ACCESS_MASK};
@@ -189,32 +186,6 @@ pub fn identify(pipe: &Pipe, process: &Process) -> Result<Peer> {
         token: sender,
         is_administrator: is_member(&token, &Sid::ADMINISTRATORS)?,
     })
-}
-
-/// The version of Tasklumen to which the program of a client belongs: it is one of `names`,
-/// directly in the folder of a version. `None` also if that cannot be found out.
-///
-/// The client has chosen the path of his program. It is only opened when its text leads into our
-/// own folder: somewhere else it could lead to another PC, which would then see our sign-in.
-pub fn version_of_client(
-    install: &Install,
-    process: &Process,
-    names: &[&str],
-) -> Option<AppVersion> {
-    let image = process.image().ok()?;
-    let folder = image.ancestors().nth(2)?;
-    let is_ours = |ours: &Path| folder.as_os_str().eq_ignore_ascii_case(ours);
-    // Windows names the real place, also if the folder for programs has been moved away and a
-    // junction leads there.
-    let is_really_ours = || {
-        let real = std::fs::canonicalize(install.folder()).ok()?;
-        let real = real.to_str()?.strip_prefix(r"\\?\")?;
-        Some(is_ours(Path::new(real)))
-    };
-    if !is_ours(install.folder()) && is_really_ours() != Some(true) {
-        return None;
-    }
-    install.version_of(&image, names)
 }
 
 /// The access list of the pipe says the same. This is for the day when somebody changes it.

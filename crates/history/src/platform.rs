@@ -19,7 +19,13 @@ pub(crate) fn beside(file: &Path, ending: &str) -> PathBuf {
 
 /// The endings of the files of a database. The database itself comes first, because the others mean
 /// nothing without it, but it can miss its newest rows without them.
-const FILES: [&str; 3] = ["", "-wal", "-shm"];
+pub(crate) const FILES: [&str; 3] = ["", "-wal", "-shm"];
+
+/// `false` also if nobody can say it.
+pub(crate) fn is_missing(file: &Path) -> bool {
+    let mut files = FILES.iter().map(|ending| beside(file, ending));
+    files.all(|file| matches!(file.try_exists(), Ok(false)))
+}
 
 pub(crate) fn delete_database(file: &Path) -> io::Result<()> {
     for ending in FILES {

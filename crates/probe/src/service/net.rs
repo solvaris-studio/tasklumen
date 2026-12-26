@@ -18,6 +18,10 @@ const NAME: &str = "Tasklumen-Net";
 /// Sent and received over TCP and UDP, each on IPv4 and IPv6. Read from the manifest with
 /// `wevtutil gp Microsoft-Windows-Kernel-Network /ge /gm`: the keywords are 0x10 for IPv4 and 0x20
 /// for IPv6.
+///
+/// An event does not say whether it came from the kernel. Windows sees to that: a program without
+/// administrator rights that wants to write under this name is refused (seen on Windows 11, build
+/// 26300).
 const PROVIDER: Provider = Provider {
     guid: GUID::from_u128(0x7dd42a49_5329_4832_8dfd_43d979153a88),
     level: TRACE_LEVEL_INFORMATION as u8,
@@ -119,8 +123,26 @@ pub(crate) struct Taken {
     pub(crate) bytes: HashMap<u32, [u64; 2]>,
     /// Sends and receives, counted or not.
     pub(crate) events: u64,
-    /// Those that Windows lost, and those whose fields could not be found.
+    /// Those that Windows lost, those whose fields could not be found, and those of processes for
+    /// which there was no place.
     pub(crate) lost: u32,
+}
+
+/// As many processes as the service answers for. Those beyond it count as lost.
+const MAX_PROCESSES: usize = 8192;
+
+impl Taken {
+    fn add(&mut self, way: Way, pid: u32, size: u64) {
+        if self.bytes.len() >= MAX_PROCESSES && !self.bytes.contains_key(&pid) {
+            self.lost = self.lost.saturating_add(1);
+            return;
+        }
+        let bytes = self.bytes.entry(pid).or_default();
+        let index = usize::from(way == Way::Sent);
+        if let Some(sum) = bytes.get_mut(index) {
+            *sum = sum.saturating_add(size);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -148,13 +170,8 @@ impl Sink for Counter {
             taken.lost = taken.lost.saturating_add(1);
             return;
         };
-        let Some((pid, size)) = layout.read(event.data()) else {
-            return;
-        };
-        let bytes = taken.bytes.entry(pid).or_default();
-        let index = usize::from(way == Way::Sent);
-        if let Some(sum) = bytes.get_mut(index) {
-            *sum = sum.saturating_add(size);
+        if let Some((pid, size)) = layout.read(event.data()) {
+            taken.add(way, pid, size);
         }
     }
 }
@@ -263,6 +280,21 @@ mod tests {
             assert!(way(*id).is_some(), "{id}");
         }
         assert_eq!(way(12), None);
+    }
+
+    #[test]
+    fn the_number_of_processes_has_a_limit() {
+        let mut taken = Taken::default();
+        for pid in 0..MAX_PROCESSES as u32 + 10 {
+            taken.add(Way::Sent, pid, 100);
+        }
+        assert_eq!(taken.bytes.len(), MAX_PROCESSES);
+        // Whoever reads the numbers hears that some are missing.
+        assert_eq!(taken.lost, 10);
+        // Those that are known go on.
+        taken.add(Way::Received, 7, 50);
+        assert_eq!(taken.bytes.get(&7), Some(&[50, 100]));
+        assert_eq!(taken.lost, 10);
     }
 
     /// Needs an administrator, as the service is. GitHub's machines run as one; elsewhere it says

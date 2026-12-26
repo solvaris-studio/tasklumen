@@ -330,6 +330,23 @@ fn a_stranger_that_says_it_has_shown_itself_is_not_believed() {
     assert!(pc.task_manager_opened());
 }
 
+/// Not even if it is the same file.
+#[test]
+fn one_from_another_place_is_not_believed() {
+    let pc = Pc::new();
+    let there = pc.folder.path().join("other");
+    fs::create_dir(&there).unwrap();
+    fs::hard_link(pc.app(), there.join(file::APP)).unwrap();
+    fs::write(there.join("stand-in-instance.txt"), pc.instance()).unwrap();
+    let mut stranger = Command::new(there.join(file::APP)).spawn().unwrap();
+    assert!(soon(|| pc.running().is_some()));
+    let code = pc.run(Entry::Ifeo, LONG);
+    assert_eq!(code, exit::OPENED_WINDOWS_TASK_MANAGER);
+    assert!(pc.task_manager_opened());
+    assert!(pc.running().unwrap().close(LONG).unwrap());
+    stranger.wait().unwrap();
+}
+
 #[test]
 fn signing_in_never_opens_windows_task_manager() {
     let pc = Pc::new();
