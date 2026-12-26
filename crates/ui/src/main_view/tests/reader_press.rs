@@ -26,7 +26,7 @@ use gpui_kit::{
 };
 use std::sync::Arc;
 use tasklumen_core::{
-    history::{Deletion, HistoryControl as _, MemStore, NoFile},
+    history::{Deletion, Erasing, HistoryControl as _, MemStore, NoFile},
     model::ProbeSource as _,
     sim::Story,
 };
@@ -148,8 +148,14 @@ const QUESTIONS: [(Open, &str); 7] = [
         },
         "admin-explain-go",
     ),
-    // This one opens by itself.
-    (|_, _, _| {}, "crash-send"),
+    // This one opens by itself, once real data has been on the screen.
+    (
+        |view, _, cx| {
+            view.settled = None;
+            cx.notify();
+        },
+        "crash-send",
+    ),
 ];
 
 #[gpui_kit::test]
@@ -214,7 +220,7 @@ fn a_press_on_what_a_question_covers_does_not_answer_it(cx: &mut TestAppContext)
         assert!(!asks(cx), "{yes}");
         assert_eq!(over.read_with(cx, |over, _| over.presses), 0, "{yes}");
     }
-    assert!(history.state().keep && history.state().erasing == Default::default());
+    assert!(history.state().keep && history.state().erasing == Erasing::None);
     assert_eq!(fake.calls(), ["answer false"]);
 }
 
