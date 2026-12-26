@@ -20,6 +20,12 @@ All notable changes are listed here. The format follows
 - Tasklumen also speaks Simplified Chinese and Japanese, in the faces Windows uses for them,
   Microsoft YaHei UI and Yu Gothic UI. A Windows set to Chinese in traditional letters gets the next
   language of its list instead. These were also written with the help of AI.
+- Setup, the questions when Tasklumen is removed, and the message for the case that no task manager opens
+  speak all nine languages too, and choose among them as the window does. In Hebrew they read from right
+  to left, and a path keeps its order also if a folder in it has a Hebrew name. The names of programs that
+  setup asks you to close are shown on one line, without hidden characters. The new texts were written with
+  the help of AI, and corrections are welcome.
+- If an update that Settings started does not work, the window of setup says why.
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
   numbers that change every second, and nothing while another window is in front.
