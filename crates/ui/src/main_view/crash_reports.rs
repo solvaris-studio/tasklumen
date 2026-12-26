@@ -3,7 +3,7 @@
 
 use super::{
     MainView,
-    heard::Heard as _,
+    grid::Reads as _,
     pages::button,
     settings::{group, row_as, segment, segments, words},
 };
@@ -102,7 +102,7 @@ impl MainView {
             .border_1()
             .border_color(palette.rule)
             .bg(palette.well)
-            .reads(question.report.clone())
+            .a11y_words(question.report.clone())
             .child(question.report);
         let delete = button("crash-delete", question.delete, true, true, palette)
             .h(px(36.))

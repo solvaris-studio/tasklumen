@@ -3,7 +3,7 @@
 
 use super::{
     MainView,
-    heard::Heard as _,
+    grid::{self, Reads as _},
     pages::{M, button},
     paragraph,
     stops::{Stop as _, frame},
@@ -51,8 +51,7 @@ fn cell(column: Column, cell: &Cell, body: TypeRole, palette: &Palette) -> AnyEl
     let quiet = matches!(column, Column::Uses | Column::User | Column::Protocol);
     words(body)
         .id(column.label())
-        .role(Role::Cell)
-        .aria_label(cell.heard())
+        .a11y_cell(cell.heard())
         .w(px(column.width()))
         .flex_none()
         .ps(px(GAP))
@@ -361,7 +360,7 @@ impl MainView {
         let heading =
             words(title)
                 .id("find-title")
-                .heads(1, shown.title.plain())
+                .a11y_title(shown.title.plain())
                 .w_full()
                 .ps(px(M))
                 .pe(px(R))
@@ -458,7 +457,7 @@ impl MainView {
                 .children(shown.notes.into_iter().enumerate().map(|(at, note)| {
                     v_flex()
                         .id(("find-words", at))
-                        .reads(note.plain())
+                        .a11y_words(note.plain())
                         .children(note.head.map(|head| words(body).child(head)))
                         .child(words(body).text_color(palette.ink_2).child(note.text))
                 })),
@@ -528,7 +527,7 @@ impl MainView {
                     .children(self.note.clone().filter(|_| !rows).map(|note| {
                         words(small)
                             .id("find-note")
-                            .reads(note.clone())
+                            .a11y_words(note.clone())
                             .text_color(palette.ink_2)
                             .child(note)
                     })),
@@ -641,7 +640,7 @@ impl MainView {
                 entry.child(
                     words(body)
                         .id("find-wrong")
-                        .reads(word("find-wrong"))
+                        .a11y_words(word("find-wrong"))
                         .child(word("find-wrong")),
                 )
             })
@@ -656,7 +655,7 @@ impl MainView {
         let hint = |icon: IconName, head: &'static str, text: &str| {
             h_flex()
                 .id(head)
-                .reads(self.texts.head_and_text(word(head), word(text)))
+                .a11y_words(self.texts.head_and_text(word(head), word(text)))
                 .items_start()
                 .gap(px(12.))
                 .child(
@@ -692,7 +691,7 @@ impl MainView {
             .child(
                 words(small)
                     .id("find-not-kept")
-                    .reads(word("find-not-kept"))
+                    .a11y_words(word("find-not-kept"))
                     .text_color(palette.ink_3)
                     .child(word("find-not-kept")),
             )
@@ -745,7 +744,7 @@ impl MainView {
             .child(if windows {
                 words(small)
                     .id("find-windows")
-                    .reads(word("processes-part-of-windows"))
+                    .a11y_words(word("processes-part-of-windows"))
                     .h(px(32.))
                     .flex()
                     .reading()
@@ -791,7 +790,7 @@ impl MainView {
             .children(self.note.clone().map(|note| {
                 words(small)
                     .id("find-note")
-                    .reads(note.clone())
+                    .a11y_words(note.clone())
                     .text_color(palette.ink_2)
                     .child(note)
             }))
@@ -819,11 +818,7 @@ impl MainView {
         let columns = Column::fit(table.columns, width);
         let grid = v_flex()
             .id("find-table")
-            .role(Role::Grid)
-            .aria_label(word("nav-find"))
-            .aria_row_count(table.rows.len() + 1)
-            .aria_column_count(columns.len() + 1)
-            .aria_size_of_set(table.rows.len())
+            .a11y_grid(word("nav-find"), table.rows.len(), columns.len() + 1)
             .w_full()
             .flex_shrink(1.)
             .min_h_0();
@@ -835,8 +830,7 @@ impl MainView {
             .collect();
         let head = h_flex()
             .id("find-heads")
-            .role(Role::Row)
-            .aria_row_index(0)
+            .a11y_heads()
             .w_full()
             .flex_none()
             .h(px(56.))
@@ -848,9 +842,7 @@ impl MainView {
             .child(
                 v_flex()
                     .id("find-app")
-                    .role(Role::ColumnHeader)
-                    .aria_label(word("find-app"))
-                    .aria_description(table.count.clone())
+                    .a11y_head(word("find-app"), Some(table.count.clone()))
                     .flex_1()
                     .min_w_0()
                     .pt(px(8.))
@@ -864,8 +856,7 @@ impl MainView {
             .children(columns.iter().map(|column| {
                 words(small)
                     .id(column.label())
-                    .role(Role::ColumnHeader)
-                    .aria_label(word(column.label()))
+                    .a11y_head(word(column.label()), None)
                     .w(px(column.width()))
                     .flex_none()
                     .ps(px(GAP))
@@ -896,8 +887,7 @@ impl MainView {
                         .map(|(column, value)| cell(*column, value, body, palette));
                     let name = words(body)
                         .id("app")
-                        .role(Role::RowHeader)
-                        .aria_label(row.name.heard())
+                        .a11y_name(row.name.heard())
                         .flex_none()
                         .max_w_full()
                         .overflow_hidden()
@@ -913,13 +903,14 @@ impl MainView {
                         });
                     // The chosen row is the active one. Marked as chosen, it would lose its press:
                     // Windows offers a row either to be pressed or to be chosen.
-                    let line = h_flex()
-                        .id(at)
-                        .role(Role::Row)
-                        .aria_label(row.name.heard())
-                        .aria_description(row.heard(&names, &texts))
-                        .aria_row_index(at + 1)
-                        .aria_position_in_set(at);
+                    let said = grid::Line {
+                        at,
+                        place: grid::flat(at, drawn.rows.len()),
+                        selected: None,
+                        open: None,
+                        more: Some(row.heard(&names, &texts)),
+                    };
+                    let line = h_flex().id(at).a11y_line(row.name.heard(), said);
                     let line = if row.selected {
                         line.aria_active_descendant()
                     } else {
@@ -943,7 +934,7 @@ impl MainView {
                                     let tip = detail.clone();
                                     words(small)
                                         .id("detail")
-                                        .reads(detail.clone())
+                                        .a11y_words(detail.clone())
                                         .flex_1()
                                         .min_w_0()
                                         .overflow_hidden()

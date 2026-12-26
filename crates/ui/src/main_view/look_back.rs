@@ -5,6 +5,7 @@
 use super::{
     MainView,
     choices::{Choice, choices},
+    grid::Reads as _,
     heard::Heard as _,
     pages::M,
     paragraph,
@@ -287,7 +288,7 @@ impl MainView {
             words(title)
                 .id("look-title")
                 // Without words while the answer is on its way.
-                .when(!name.is_empty(), |title| title.heads(1, name))
+                .when(!name.is_empty(), |title| title.a11y_title(name))
                 .w_full()
                 .pt(px(24.))
                 .children(
@@ -331,7 +332,7 @@ impl MainView {
                 .collect();
             let ranges = choices(
                 "look-range",
-                word("look-range"),
+                word("a11y-range"),
                 &ranges,
                 Some(&word("look-range-off")),
                 |this, at, _, cx| this.choose_look_range(at, cx),
@@ -668,7 +669,7 @@ impl MainView {
         let rows = shown.rows.iter().enumerate().map(|(at, row)| match row {
             Row::Day(day) => words(small)
                 .id(("look-day", at))
-                .reads(today.insert(day).clone())
+                .a11y_words(today.insert(day).clone())
                 .pt(px(12.))
                 .pb(px(4.))
                 .font_weight(small.strong)
@@ -741,7 +742,7 @@ impl MainView {
                 length,
             } => h_flex()
                 .id(("look-gap", at))
-                .reads(text(
+                .a11y_words(text(
                     "look-row",
                     &[("time", times), ("title", what), ("length", length)],
                 ))
@@ -808,7 +809,7 @@ impl MainView {
             }
             AppNow::Gone(words_now) => words(body)
                 .id("look-app-gone")
-                .reads(words_now.clone())
+                .a11y_words(words_now.clone())
                 .text_color(palette.ink_2)
                 .child(words_now.clone())
                 .into_any_element(),
@@ -825,7 +826,7 @@ impl MainView {
                 .child(
                     words(small)
                         .id("look-said-at")
-                        .heads(2, said.heading.clone())
+                        .heads(said.heading.clone())
                         .font_weight(small.strong)
                         .text_color(palette.ink_2)
                         .child(said.heading.clone()),
@@ -833,7 +834,7 @@ impl MainView {
                 .child(
                     words(sentence)
                         .id("look-said-words")
-                        .reads(said.sentence.plain())
+                        .a11y_words(said.sentence.plain())
                         .children(said.sentence.paragraphs.iter().map(|spans| {
                             div().child(paragraph(spans, sentence.strong, palette.rule_strong))
                         })),
@@ -841,7 +842,7 @@ impl MainView {
                 .child(
                     words(body)
                         .id("look-said-when")
-                        .reads(said.when.clone())
+                        .a11y_words(said.when.clone())
                         .mt(px(8.))
                         .text_color(palette.ink_2)
                         .child(said.when.clone()),
@@ -915,7 +916,7 @@ impl MainView {
                         .child(
                             words(body)
                                 .id("now-hour-title")
-                                .heads(2, heading.clone())
+                                .heads(heading.clone())
                                 .font_weight(body.strong)
                                 .child(heading),
                         )

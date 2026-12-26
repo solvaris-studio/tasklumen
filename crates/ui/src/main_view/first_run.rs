@@ -90,7 +90,7 @@ impl MainView {
             .child(
                 text(body)
                     .id("first-title")
-                    .heads(2, block.title.clone())
+                    .heads(block.title.clone())
                     .font_weight(body.strong)
                     .mb(px(HEADING))
                     .child(block.title),

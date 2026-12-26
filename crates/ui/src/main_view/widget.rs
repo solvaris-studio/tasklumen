@@ -3,6 +3,7 @@
 
 use super::{
     begin,
+    grid::Reads as _,
     heard::Heard as _,
     lit_paragraph,
     now_page::{height, text},
@@ -497,7 +498,7 @@ fn sentence_view(sentence: &Sentence, is_lit: bool, palette: &Palette) -> impl I
     v_flex()
         .id("widget-words")
         .debug_selector(|| "widget-words".to_owned())
-        .reads(sentence.plain())
+        .a11y_words(sentence.plain())
         .w_full()
         .font_family(words.family)
         .font_weight(words.weight)
@@ -552,7 +553,7 @@ impl Render for Widget {
                     text(body)
                         .id("widget-words")
                         // There is no room for the whole sentence, but it can be heard.
-                        .reads(now::sentence(latest.as_deref(), &self.texts).plain())
+                        .a11y_words(now::sentence(latest.as_deref(), &self.texts).plain())
                         .flex_none()
                         .child(words.clone()),
                 )

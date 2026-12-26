@@ -16,26 +16,18 @@ use crate::{
 use gpui_kit::{Div, Role, SharedString, Stateful, StatefulInteractiveElement as _, Task, Window};
 use tasklumen_core::{history::Erasing, model::Page};
 
-/// A text on the screen has no place of its own for the screen reader. These give it one.
+/// What the pages have besides the words and the tables of [`super::grid::Reads`].
 pub(super) trait Heard {
-    /// The words that stand here.
-    fn reads(self, words: impl Into<SharedString>) -> Self;
-    /// A heading of this level.
-    fn heads(self, level: usize, words: impl Into<SharedString>) -> Self;
+    /// A heading under the title of the page.
+    fn heads(self, words: impl Into<SharedString>) -> Self;
     /// One of the five readings, with how full its tube is.
     fn measures(self, reading: &Reading) -> Self;
 }
 
 impl Heard for Stateful<Div> {
-    fn reads(self, words: impl Into<SharedString>) -> Self {
-        // The name of a label is its value.
-        self.role(Role::Label).aria_value(words)
-    }
-
-    fn heads(self, level: usize, words: impl Into<SharedString>) -> Self {
-        self.role(Role::Heading)
-            .aria_level(level.saturating_sub(1))
-            .aria_label(words)
+    fn heads(self, words: impl Into<SharedString>) -> Self {
+        // The second level, counted from 0.
+        self.role(Role::Heading).aria_level(1).aria_label(words)
     }
 
     fn measures(self, reading: &Reading) -> Self {

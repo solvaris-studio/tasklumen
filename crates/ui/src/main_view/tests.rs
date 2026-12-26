@@ -1266,6 +1266,7 @@ mod reader_performance;
 mod reader_press;
 mod reader_settings;
 mod reader_small;
+mod reader_tables;
 mod replacement;
 mod services;
 mod startup;

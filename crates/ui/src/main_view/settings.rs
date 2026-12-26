@@ -5,6 +5,7 @@
 use super::{
     MainView,
     choices::{Choice, choices},
+    grid::Reads as _,
     heard::Heard as _,
     pages::{M, button, button_face},
     reach::Reach as _,
@@ -93,7 +94,7 @@ pub(super) fn group(
         .child(
             words(body)
                 .id("title")
-                .heads(2, title.clone())
+                .heads(title.clone())
                 .font_weight(body.strong)
                 .mt(px(if first { 12. } else { 32. }))
                 .mb(px(2.))
@@ -149,7 +150,7 @@ pub(super) fn row_as(
                 .child(
                     words(small)
                         .id("why")
-                        .reads(row.text.clone())
+                        .a11y_words(row.text.clone())
                         .mt(px(2.))
                         .text_color(palette.ink_2)
                         .child(row.text.clone()),
@@ -326,7 +327,7 @@ impl MainView {
             .child(
                 words(title)
                     .id("settings-title")
-                    .heads(1, word("nav-settings"))
+                    .a11y_title(word("nav-settings"))
                     .child(word("nav-settings")),
             )
             .child(
@@ -1074,7 +1075,7 @@ impl MainView {
                 .child(
                     words(small)
                         .id("settings-choices-head")
-                        .reads(head.clone())
+                        .a11y_words(head.clone())
                         .px(px(8.))
                         .py(px(6.))
                         .text_color(palette.ink_2)

@@ -2,7 +2,7 @@
 
 use super::{
     MainView,
-    heard::Heard as _,
+    grid::{self, Reads as _},
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -169,6 +169,8 @@ impl MainView {
         self.ask_look(super::look_back::Look::Hour, cx);
         let _ = self.close_menu(window, cx);
         window.focus(self.rest(), cx);
+        // The field may search another list now.
+        self.count_hits();
         if page == Page::Ports {
             self.enter_find(window, cx);
         }
@@ -268,8 +270,8 @@ impl MainView {
                 .role(Role::Tab)
                 .aria_label(word.clone())
                 .aria_selected(selected)
-                .aria_position_in_set(at + 1)
-                .aria_size_of_set(count);
+                // Counted from 0.
+                .aria_position_in_set(at);
             // The list keeps the focus, and the reader names the page that is open in it.
             let place = if selected {
                 place.aria_active_descendant()
@@ -327,6 +329,8 @@ impl MainView {
             .id("pages")
             .role(Role::TabList)
             .aria_label(name)
+            // Windows takes the size of a set from what contains it.
+            .aria_size_of_set(count)
             .w(px(list_width(window)))
             .flex_none()
             .h_full()
@@ -362,12 +366,15 @@ impl MainView {
             tokens.role("value"),
         );
         let Some(mut table) = table else {
+            let words = self.texts.text("short-checking", &[]).unwrap_or_default();
             return v_flex()
                 .p(px(48.))
                 .child(
                     text(body)
+                        .id("checking")
+                        .a11y_words(words.clone())
                         .text_color(palette.ink_2)
-                        .child(self.texts.text("short-checking", &[]).unwrap_or_default()),
+                        .child(words),
                 )
                 .into_any_element();
         };
@@ -378,10 +385,10 @@ impl MainView {
         self.row_bounds.set(None);
         let row_bounds = self.row_bounds.clone();
         // For the screen reader the heads are the first row of the tree grid (`system.md` 15).
+        let ear = self.ear(window);
         let heads = h_flex()
             .id("heads")
-            .role(Role::Row)
-            .aria_row_index(0)
+            .a11y_heads()
             .w_full()
             .h(px(56.))
             .ps(px(M))
@@ -391,9 +398,15 @@ impl MainView {
             .child(
                 v_flex()
                     .id("head-name")
-                    .role(Role::ColumnHeader)
-                    .aria_label(table.name.clone())
-                    .aria_description(table.count.clone())
+                    .a11y_head(
+                        table.name.clone(),
+                        self.head_words(
+                            &ear,
+                            &table.name,
+                            Some(&table.count),
+                            self.table.sort.is_none().then_some("a11y-sorted-a"),
+                        ),
+                    )
                     .flex_1()
                     .min_w_0()
                     .items_s()
@@ -413,20 +426,13 @@ impl MainView {
             )
             .children(table.heads.iter().map(|head| {
                 let measure = head.measure;
-                let sorted = head.sorted.then(|| {
-                    let column = tasklumen_i18n::Value::Text(head.name.clone());
-                    self.texts.text("a11y-sorted", &[("column", column)])
-                });
+                let sorted = head.sorted.then_some("a11y-sorted");
+                let total = ear.say(|texts| head.total_said(texts));
+                let words = self.head_words(&ear, &head.name, Some(&total), sorted);
                 // The sorted column writes its total where its numbers stand, on its band.
                 let column = v_flex()
                     .id(head.name.clone())
-                    .role(Role::ColumnHeader)
-                    .aria_label(head.name.clone());
-                let column = match sorted.flatten() {
-                    Some(sorted) => column.aria_description(sorted),
-                    None => column,
-                };
-                let column = column
+                    .a11y_head(head.name.clone(), words)
                     .flex_none()
                     .h_full()
                     .w(px(if head.sorted { WIDE } else { NARROW }))
@@ -485,6 +491,16 @@ impl MainView {
                 })
                 .collect(),
         );
+        // The selected row, which the reader follows, says all its values.
+        let chosen = table.rows.iter().find(|row| row.selected);
+        let chosen_words = chosen.and_then(|row| {
+            let values = row.cells.iter().zip(&table.heads).map(|(cell, head)| {
+                let words = ear.say(|texts| cell.said(head, texts));
+                grid::named(&head.name, words, cell.why.is_some())
+            });
+            let parts = row.detail_said(&self.texts).into_iter().chain(values);
+            self.row_words(&ear, format!("{:?}", row.id), parts)
+        });
         let rows = uniform_list("processes", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -545,12 +561,11 @@ impl MainView {
                             } else {
                                 palette.ink
                             })
-                            .child(words.clone());
+                            .child(words);
                         // The bar has no text of its own (`system.md` 15).
                         let place = h_flex()
                             .id(("cell", column))
-                            .role(Role::Cell)
-                            .aria_label(words);
+                            .a11y_cell(ear.say(|texts| cell.said(head, texts)));
                         if !head.sorted {
                             return place.flex_none().w(px(NARROW)).child(number);
                         }
@@ -578,25 +593,28 @@ impl MainView {
                             .child(number)
                             .child(h_flex().flex_1().children(bar))
                     });
-                    let place = places[at];
-                    let line = h_flex()
-                        .id(at)
-                        .role(Role::Row)
-                        .aria_label(heard[at].clone())
-                        .aria_row_index(at + 1)
-                        .aria_level(place.level)
-                        .aria_position_in_set(place.at)
-                        .aria_size_of_set(place.of)
-                        .aria_selected(row.selected);
-                    let line = match row.open {
-                        Some(open) => line.aria_expanded(open),
-                        None => line,
+                    let line = grid::Line {
+                        at,
+                        place: places[at],
+                        selected: Some(row.selected),
+                        open: row.open,
+                        more: chosen_words
+                            .clone()
+                            .filter(|_| row.selected)
+                            .or_else(|| {
+                                Some(ear.say(|texts| row.detail_said(texts).unwrap_or_default()))
+                            })
+                            .filter(|words| !words.is_empty()),
                     };
-                    let line = match &row.detail {
-                        Some(detail) => line.aria_description(detail.clone()),
-                        None => line,
+                    // A section has only its name.
+                    let what = match row.id {
+                        Some(id) => grid::row_id(id),
+                        None => grid::row_id(&row.name),
                     };
-                    line.w_full()
+                    h_flex()
+                        .id(what)
+                        .a11y_line(heard[at].clone(), line)
+                        .w_full()
                         .h(px(ROW))
                         .ps(px(M))
                         .pe(px(R))
@@ -606,8 +624,7 @@ impl MainView {
                         .child(
                             h_flex()
                                 .id("name")
-                                .role(Role::RowHeader)
-                                .aria_label(heard[at].clone())
+                                .a11y_name(heard[at].clone())
                                 .flex_1()
                                 .min_w_0()
                                 .overflow_hidden()
@@ -650,12 +667,10 @@ impl MainView {
             rows.flex_1()
         };
         // The heads and the rows are one tree grid; its rows say where they stand.
+        let page = self.texts.text("nav-processes", &[]).unwrap_or_default();
         let grid = v_flex()
             .id("table")
-            .role(Role::TreeGrid)
-            .aria_label(self.texts.text("nav-processes", &[]).unwrap_or_default())
-            .aria_row_count(table.rows.len() + 1)
-            .aria_column_count(table.heads.len() + 1)
+            .a11y_tree_grid(page.clone(), table.rows.len(), table.heads.len() + 1)
             .w_full()
             .min_h_0()
             .child(heads)
@@ -686,6 +701,8 @@ impl MainView {
         let commands = self.commands(snapshot, palette, cx);
         let question = self.question(palette, cx);
         v_flex()
+            .id("rows")
+            .a11y_rows(page)
             .relative()
             .size_full()
             .items_s()
@@ -711,6 +728,8 @@ impl MainView {
             )
             .child(
                 text(title)
+                    .id("title")
+                    .a11y_title(table.title.clone())
                     .w_full()
                     .text_start()
                     .ps(px(M))
@@ -790,7 +809,7 @@ impl MainView {
                     .children(
                         self.note
                             .clone()
-                            .map(|note| div().id("processes-note").reads(note.clone()).child(note)),
+                            .map(|note| div().id("note").a11y_words(note.clone()).child(note)),
                     ),
             )
             .child(
@@ -962,6 +981,7 @@ impl MainView {
     /// (`system.md` 10.7).
     pub(super) fn filter(&mut self, value: String, cx: &mut Context<Self>) {
         self.table.filter = value;
+        self.tell_hits(cx);
         if self.page == Page::Details {
             self.demand();
             cx.notify();

@@ -134,3 +134,9 @@ fn narrow_windows_lose_signed_in_and_processor_first() {
     assert_eq!(fit(244. + MEMORY + NUMBER), [false, false, false, true]);
     assert_eq!(fit(400.), [false; 4]);
 }
+
+#[test]
+fn a_total_that_cannot_be_read_is_not_a_zero() {
+    assert_eq!(total(None), "—");
+    assert_eq!(total(Some("0%".into())), "0%");
+}

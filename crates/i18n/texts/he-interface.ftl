@@ -440,6 +440,8 @@ startup-failed = אי אפשר לקרוא את התוכנות שנפתחות ע�
 startup-nothing = אף תוכנה לא נפתחת עם Windows.
 startup-on = לפתוח עם Windows
 startup-off = לא לפתוח
+startup-starts-with = התוכנה { $app } נפתחת עם Windows
+startup-asks = Windows יבקש אישור
 startup-name = שם
 startup-impact = מאט את ההפעלה
 startup-publisher = מפרסם
@@ -855,7 +857,6 @@ look-when = מ־{ $from } עד { $to }, { $length }.
 look-show-app = הצגת התוכנה { $app } בתהליכים
 look-app-gone = התוכנה { $app } לא פועלת עכשיו.
 look-open = מבט לאחור
-look-range = הזמן שמוצג
 look-range-off = ההיסטוריה לא נשמרת לזמן ארוך כל כך.
 look-list = מה האט את המחשב
 look-row = { $time }, { $title }, { $length }
@@ -901,6 +902,32 @@ theme-refused = הקובץ הזה הוא לא ערכת נושא של Tasklumen.
 ## For the screen reader only
 
 a11y-head = { $head }. { $text }
+a11y-percent = { $count ->
+    [one] { $value } אחוז
+   *[other] { $value } אחוזים
+}
+a11y-kilobytes = { $value } קילו־בייט
+a11y-megabytes = { $value } מגה־בייט
+a11y-gigabytes = { $value } ג'יגה־בייט
+a11y-kilobits = { $value } קילו־ביט
+a11y-megabits = { $value } מגה־ביט
+a11y-gigabits = { $value } ג'יגה־ביט
+a11y-per-second = { $value } לשנייה
+a11y-hours = { $count ->
+    [one] שעה אחת
+    [two] שעתיים
+   *[other] { $count } שעות
+}
+a11y-minutes = { $count ->
+    [one] דקה אחת
+    [two] שתי דקות
+   *[other] { $count } דקות
+}
+a11y-seconds = { $count ->
+    [one] שנייה אחת
+    [two] שתי שניות
+   *[other] { $count } שניות
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, מוזכרת במשפט
 a11y-row-lit = { $name }, מוזכרת במשפט
@@ -930,6 +957,7 @@ a11y-range = הזמן שמוצג
 a11y-core = ליבה { $core }, עכשיו { $now }, הגבוה ביותר { $high }
 a11y-core-two = ליבה { $core }, הליך משנה ראשון עכשיו { $now }, הגבוה ביותר { $high }, הליך משנה שני עכשיו { $other }, הגבוה ביותר { $other-high }
 a11y-thread = הליך משנה { $core }, עכשיו { $now }, הגבוה ביותר { $high }
+a11y-sorted-a = ממוין לפי { $column }, לפי סדר האלף־בית
 a11y-sorted = ממוין לפי { $column }, הגדול קודם
 a11y-sorted-up = ממוין לפי { $column }, הקטן קודם
 
@@ -1069,13 +1097,22 @@ find-no-other-side-udp = UDP עובד בלי צד שני קבוע.
 ## The question of the app while setup removes Tasklumen.
 
 uninstall-ask = למחוק גם את ההגדרות ואת ההיסטוריה?
-uninstall-text = הן נמצאות ב־{ $folder }. אי אפשר לשחזר היסטוריה שנמחקה. מה שנשאר יחזור כשמתקינים את Tasklumen בפעם הבאה.
+uninstall-text =
+    הן נמצאות בתיקייה הזאת:
+    { $folder }
+    אי אפשר לשחזר היסטוריה שנמחקה. מה שנשאר יחזור כשמתקינים את Tasklumen בפעם הבאה.
 # A copy for one user removes itself: Windows' own buttons Yes, No and Cancel answer it.
 uninstall-own-ask = להסיר את Tasklumen מהמחשב הזה?
-uninstall-own-data = ההגדרות וההיסטוריה שלך נמצאות ב־{ $folder }. "כן" מוחק גם אותן, ואי אפשר לשחזר היסטוריה שנמחקה. "לא" משאיר אותן להתקנה הבאה של Tasklumen. "ביטול" לא משנה שום דבר.
+uninstall-own-data =
+    ההגדרות וההיסטוריה שלך נמצאות בתיקייה הזאת:
+    { $folder }
+    "כן" מוחק גם אותן, ואי אפשר לשחזר היסטוריה שנמחקה. "לא" משאיר אותן להתקנה הבאה של Tasklumen. "ביטול" לא משנה שום דבר.
 uninstall-own-running = Tasklumen לא הסתיים, ולכן שום דבר לא הוסר. לפתוח את מנהל המשימות של Windows כדי לסיים אותו?
 uninstall-own-in-use = תוכנות משתמשות בקבצים האלה של Tasklumen: { $files }. שום דבר אחר לא הוסר. אחרי שסוגרים את התוכנות האלה, אפשר להסיר את Tasklumen שוב.
-uninstall-own-program = Tasklumen הוסר, אבל אי אפשר היה למחוק את התיקייה שלו: { $folder }. אפשר למחוק אותה ידנית.
+uninstall-own-program =
+    Tasklumen הוסר, אבל אי אפשר היה למחוק את התיקייה שלו:
+    { $folder }
+    אפשר למחוק אותה ידנית.
 
 ## The page Now at the first start.
 

@@ -218,7 +218,7 @@ fn the_range_is_a_choice_that_says_why_some_of_it_is_off(cx: &mut TestAppContext
     let tree = nodes(cx);
     let groups = with_role(&tree, "RadioGroup");
     assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0]["label"], "Time that is shown");
+    assert_eq!(groups[0]["label"], "Time shown");
     let off = with_role(&tree, "RadioButton");
     let off: Vec<_> = off
         .iter()

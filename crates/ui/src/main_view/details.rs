@@ -3,7 +3,7 @@
 
 use super::{
     MainView,
-    heard::Heard as _,
+    grid::{self, Reads as _},
     pages::{M, button},
     stops::{Stop as _, frame},
 };
@@ -42,8 +42,16 @@ fn width(sort: Sort) -> f32 {
         .map_or(80., |(_, w)| *w)
 }
 
-/// A cell: numbers at the end, words at the start; a dash has its reason as tooltip.
-fn cell(cell: &Cell, sort: Sort, top: bool, body: TypeRole, palette: &Palette) -> AnyElement {
+/// A cell: numbers at the end, words at the start; a dash has its reason as tooltip. `said` is for
+/// the screen reader.
+fn cell(
+    cell: &Cell,
+    said: String,
+    sort: Sort,
+    top: bool,
+    body: TypeRole,
+    palette: &Palette,
+) -> AnyElement {
     let face = words(body)
         .id(match sort {
             Sort::Name => "name",
@@ -54,6 +62,7 @@ fn cell(cell: &Cell, sort: Sort, top: bool, body: TypeRole, palette: &Palette) -
             Sort::Memory => "memory",
             Sort::CpuTime => "cpu-time",
         })
+        .a11y_cell(said)
         .w(px(width(sort)))
         .flex_none()
         .ps(px(16.))
@@ -99,24 +108,29 @@ impl MainView {
             tokens.role("body"),
             tokens.role("value"),
         );
+        let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
+        let page = word("nav-details");
         let Some(table) = self.details_table(snapshot) else {
             // The table has the keyboard also while the processes are read.
             return v_flex()
+                .id("rows")
+                .a11y_rows(page)
                 .size_full()
                 .key_context(super::TABLE)
                 .track_focus(&self.table_focus)
                 .p(px(M))
                 .child(
                     words(body)
+                        .id("checking")
+                        .a11y_words(word("short-checking"))
                         .text_color(palette.ink_2)
-                        .child(self.texts.text("short-checking", &[]).unwrap_or_default()),
+                        .child(word("short-checking")),
                 )
                 .into_any_element();
         };
         let room =
             f32::from(window.viewport_size().width) - super::pages::list_width(window) - M - R;
         let shown = Rc::new(details::fit(room, self.details.sort));
-        let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
 
         let target = self
             .details
@@ -145,17 +159,21 @@ impl MainView {
             )
             .children(self.note.clone().map(|note| {
                 words(small)
-                    .id("details-note")
-                    .reads(note.clone())
+                    .id("note")
+                    .a11y_words(note.clone())
                     .text_color(palette.ink_2)
                     .child(note)
             }));
 
         let sort = self.details.sort;
-        let head = |column: Sort, label: String, total: Option<String>| {
+        let ear = self.ear(window);
+        let head = |column: Sort, label: String, heard: String, total: Option<String>| {
             let sorted = column == sort;
+            let order = sorted.then(|| column.order());
+            let more = self.head_words(&ear, &heard, total.as_deref(), order);
             let face = v_flex()
                 .id(label.clone())
+                .a11y_head(heard, more)
                 .h_full()
                 .pt(px(8.))
                 .cursor_pointer()
@@ -192,6 +210,8 @@ impl MainView {
             }
         };
         let heads = h_flex()
+            .id("heads")
+            .a11y_heads()
             .w_full()
             .h(px(56.))
             .ps(px(M))
@@ -201,6 +221,7 @@ impl MainView {
             .child(head(
                 Sort::Name,
                 table.name.clone(),
+                table.name.clone(),
                 Some(table.count.clone()),
             ))
             .children(
@@ -208,10 +229,33 @@ impl MainView {
                     .heads
                     .iter()
                     .filter(|head| shown.contains(&head.sort))
-                    .map(|column| head(column.sort, column.label.clone(), column.total.clone())),
+                    .map(|column| {
+                        head(
+                            column.sort,
+                            column.label.clone(),
+                            column.heard.clone(),
+                            column.total.clone(),
+                        )
+                    }),
             );
 
         let none = table.none.clone();
+        // The selected row, which the reader follows, says all its values.
+        let chosen = table.rows.iter().find(|row| row.selected);
+        let chosen_words = chosen.and_then(|row| {
+            let values = row.cells.iter().zip(&table.heads);
+            let values = values.filter(|(_, head)| shown.contains(&head.sort));
+            let parts = values.map(|(cell, head)| {
+                let words = ear.say(|texts| {
+                    cell.said(&head.heard, texts, |written| {
+                        head.sort.aloud(written, texts)
+                    })
+                });
+                grid::named(&head.heard, words, cell.why.is_some())
+            });
+            self.row_words(&ear, format!("{:?}", row.id), parts)
+        });
+        let names: Rc<[String]> = table.heads.iter().map(|head| head.heard.clone()).collect();
         let rows = Rc::new(table.rows);
         let drawn = rows.clone();
         let columns = shown.clone();
@@ -228,12 +272,25 @@ impl MainView {
                     let cells = Sort::COLUMNS
                         .iter()
                         .zip(&row.cells)
-                        .filter(|((column, _), _)| columns.contains(column))
-                        .map(|((column, _), value)| {
-                            cell(value, *column, row.top && *column == sort, body, palette)
+                        .zip(names.iter())
+                        .filter(|(((column, _), _), _)| columns.contains(column))
+                        .map(|(((column, _), value), name)| {
+                            let said = ear.say(|texts| {
+                                value.said(name, texts, |written| column.aloud(written, texts))
+                            });
+                            let top = row.top && *column == sort;
+                            cell(value, said, *column, top, body, palette)
                         });
+                    let line = grid::Line {
+                        at,
+                        place: grid::flat(at, drawn.len()),
+                        selected: Some(row.selected),
+                        open: None,
+                        more: chosen_words.clone().filter(|_| row.selected),
+                    };
                     h_flex()
-                        .id(at)
+                        .id(grid::row_id(id))
+                        .a11y_line(row.name.clone(), line)
                         .w_full()
                         .h(px(ROW))
                         .ps(px(M))
@@ -243,6 +300,8 @@ impl MainView {
                         .hover(|style| style.bg(palette.hover))
                         .child(
                             words(body)
+                                .id("name")
+                                .a11y_name(row.name.clone())
                                 .flex_1()
                                 .min_w_0()
                                 .overflow_hidden()
@@ -267,8 +326,27 @@ impl MainView {
         .track_scroll(&self.details_scroll)
         .w_full()
         .flex_1();
+        let table_or_words = match none {
+            Some(none) => words(body)
+                .id("none")
+                .a11y_words(none.clone())
+                .ps(px(M))
+                .pt(px(8.))
+                .text_color(palette.ink_2)
+                .child(none),
+            None => v_flex()
+                .id("table")
+                .a11y_grid(page.clone(), rows.len(), shown.len() + 1)
+                .w_full()
+                .flex_1()
+                .min_h_0()
+                .child(heads)
+                .child(list),
+        };
 
         v_flex()
+            .id("rows")
+            .a11y_rows(page)
             .relative()
             .size_full()
             .items_s()
@@ -307,6 +385,8 @@ impl MainView {
             }))
             .child(
                 words(title)
+                    .id("title")
+                    .a11y_title(table.title.clone())
                     .w_full()
                     .ps(px(M))
                     .pe(px(R))
@@ -314,15 +394,7 @@ impl MainView {
                     .child(table.title.clone()),
             )
             .child(commands)
-            .when(none.is_none(), |page| page.child(heads))
-            .children(none.map(|none| {
-                words(body)
-                    .ps(px(M))
-                    .pt(px(8.))
-                    .text_color(palette.ink_2)
-                    .child(none)
-            }))
-            .child(list)
+            .child(table_or_words)
             .children(self.question(palette, cx))
             .into_any_element()
     }

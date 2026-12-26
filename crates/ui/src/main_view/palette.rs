@@ -1,7 +1,7 @@
 //! The command palette on the screen (`system-pages.md` 2.7): Ctrl+K, on every page. The keys stay in
 //! the field: Up and Down choose, Enter carries out, Esc closes and the focus goes back.
 
-use super::{MainView, heard::Heard as _, reach::Reach as _, title_bar};
+use super::{MainView, grid::Reads as _, reach::Reach as _, title_bar};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
@@ -313,14 +313,14 @@ impl MainView {
                 .child(
                     div()
                         .id("palette-nothing")
-                        .reads(nothing.clone())
+                        .a11y_words(nothing.clone())
                         .text_color(palette.ink)
                         .child(nothing),
                 )
                 .child(
                     div()
                         .id("palette-what")
-                        .reads(word("palette-what"))
+                        .a11y_words(word("palette-what"))
                         .font_family(small.family)
                         .text_size(small.size)
                         .text_color(palette.ink_2)
@@ -335,7 +335,7 @@ impl MainView {
                     rows.push(
                         div()
                             .id(("palette-heading", at))
-                            .reads(word(entry.heading.key()))
+                            .a11y_words(word(entry.heading.key()))
                             .h(px(HEADING))
                             .flex_none()
                             .flex()

@@ -30,6 +30,7 @@ mod replacement;
 mod services;
 mod settings;
 mod speed;
+mod spoken;
 mod startup_apps;
 pub mod theme;
 mod tray;

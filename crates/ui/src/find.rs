@@ -1,7 +1,7 @@
 //! What the page Find shows (`system-pages.md` 2.6): which app keeps a file or a folder open, and
 //! which app uses a port. Nothing is looked for while somebody types, and nothing is kept of it.
 
-use crate::{details, now::MISSING};
+use crate::{details, now::MISSING, spoken};
 use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
@@ -304,9 +304,7 @@ impl Row {
             }
         });
         let parts = self.detail.iter().cloned().chain(cells);
-        parts
-            .reduce(|before, next| texts.one_and_next(before, next))
-            .unwrap_or_default()
+        spoken::all(texts, parts).unwrap_or_default()
     }
 }
 

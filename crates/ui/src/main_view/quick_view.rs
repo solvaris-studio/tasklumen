@@ -4,6 +4,7 @@
 
 use super::{
     MainView, begin,
+    grid::Reads as _,
     heard::Heard as _,
     lit_paragraph,
     now_page::{clicks, heard_link, height, lines, plain, text},
@@ -538,7 +539,7 @@ impl Render for QuickView {
         let state = block.state.clone().map(|state| {
             text(small)
                 .id("quick-state")
-                .reads(state.clone())
+                .a11y_words(state.clone())
                 .font_weight(small.strong)
                 .mb(px(4.))
                 .child(state)
@@ -550,7 +551,7 @@ impl Render for QuickView {
             let label = label.unwrap_or_default();
             text(body)
                 .id("quick-progress")
-                .reads(label.clone())
+                .a11y_words(label.clone())
                 .mt(px(NOTE))
                 .text_color(palette.ink_2)
                 .child(label)
@@ -561,7 +562,7 @@ impl Render for QuickView {
             text(small)
                 .id("quick-note")
                 .debug_selector(|| "quick-note".to_owned())
-                .reads(note.clone())
+                .a11y_words(note.clone())
                 .w_full()
                 .mt(px(NOTE))
                 .text_color(palette.ink_2)
@@ -579,7 +580,7 @@ impl Render for QuickView {
             let heard: Vec<_> = shown.also.iter().map(Sentence::plain).collect();
             text(body)
                 .id("quick-also")
-                .reads(heard.join(" "))
+                .a11y_words(heard.join(" "))
                 .w_full()
                 .mt(px(GAP))
                 .text_color(palette.ink_2)
@@ -659,7 +660,7 @@ impl Render for QuickView {
                         v_flex()
                             .id("quick-words")
                             .debug_selector(|| "quick-words".to_owned())
-                            .heads(1, self.name.clone())
+                            .a11y_title(self.name.clone())
                             .w_full()
                             .font_family(words.family)
                             .font_weight(words.weight)

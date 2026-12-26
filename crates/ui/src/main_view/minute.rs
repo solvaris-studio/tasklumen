@@ -1,7 +1,7 @@
 //! "Record one minute" in the window: how it begins and ends, and its words in the title bar, where
 //! every page shows them. What is recorded stands in [`crate::minute`].
 
-use super::{MainView, heard::Heard as _, stops::Stop as _};
+use super::{MainView, grid::Reads as _, stops::Stop as _};
 use crate::direction::Sides as _;
 use crate::{
     minute::{self, Stage},
@@ -167,7 +167,12 @@ impl MainView {
             .font_family(body.family)
             .text_size(body.size)
             .text_color(palette.ink_2)
-            .child(div().id("minute-words").reads(words.clone()).child(words))
+            .child(
+                div()
+                    .id("minute-words")
+                    .a11y_words(words.clone())
+                    .child(words),
+            )
             .children(press)
             .children(close);
         Some((chip.into_any_element(), width))
