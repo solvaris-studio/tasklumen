@@ -19,7 +19,7 @@ use crate::{
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Role,
+    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window,
     component::{tooltip::Tooltip, v_flex},
     div,
@@ -49,7 +49,7 @@ fn words(role: TypeRole) -> gpui_kit::Div {
 
 /// A cell of words, cut with "…"; a dash has its reason as tooltip. `said` is for the screen reader.
 pub(super) fn cell(
-    id: (&'static str, usize),
+    id: impl Into<ElementId>,
     cell: &Cell,
     said: String,
     width: f32,
@@ -265,7 +265,7 @@ impl MainView {
         let all: usize = groups.iter().map(|group| group.rows.len()).sum();
         let mut at = 0;
         let mut parts = Vec::with_capacity(groups.len());
-        for (number, group) in groups.iter().enumerate() {
+        for group in &groups {
             let mut rows: Vec<AnyElement> = Vec::with_capacity(group.rows.len() + 1);
             rows.push(
                 h_flex()
@@ -295,7 +295,8 @@ impl MainView {
             }
             parts.push(
                 v_flex()
-                    .id(("startup-group", number))
+                    // Not its number: the first group can be empty and gone.
+                    .id(group.title.clone())
                     .a11y_group(group.title.clone(), group.rows.len())
                     .w_full()
                     .flex_none()
@@ -422,7 +423,7 @@ impl MainView {
                 }))
         };
         let face = h_flex()
-            .id(("startup-switch", at))
+            .id("switch")
             .debug_selector(|| format!("startup-switch-{}", row.name))
             .role(Role::Switch)
             .aria_label(ear.say(|texts| {
@@ -452,7 +453,8 @@ impl MainView {
             }
         };
         h_flex()
-            .id(("startup-row", at))
+            // A press that began on this row, or comes late from a reader, never reaches the next app.
+            .id(grid::row_id(&row.key))
             .a11y_line(
                 row.name.clone(),
                 grid::Line {
@@ -497,7 +499,7 @@ impl MainView {
             )
             .when(*impact, |line| {
                 line.child(cell(
-                    ("impact", at),
+                    "impact",
                     &row.impact,
                     said(&row.impact, "startup-impact"),
                     IMPACT,
@@ -507,7 +509,7 @@ impl MainView {
             })
             .when(*publisher, |line| {
                 line.child(cell(
-                    ("publisher", at),
+                    "publisher",
                     &row.publisher,
                     said(&row.publisher, "startup-publisher"),
                     PUBLISHER,

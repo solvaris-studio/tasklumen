@@ -5,13 +5,18 @@ use super::{
     reader::{in_front, nodes, with_role},
     run_until, services, sim, startup,
 };
-use crate::{Grant, Page, details::Cell, main_view::MainView, spoken, startup_apps};
-use gpui_kit::{Entity, ScrollStrategy, TestAppContext, VisualTestContext, px, size};
+use crate::{Grant, Page, details::Cell, main_view::MainView, speed::Held, spoken, startup_apps};
+use gpui_kit::{
+    Entity, Modifiers, MouseButton, ScrollStrategy, TestAppContext, VisualTestContext, px, size,
+};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 use tasklumen_core::{
     history::{MemStore, NoFile},
-    model::{ProbeSource as _, Sig, SignalId, Speed, Why},
+    model::{
+        Impact, ProbeSource as _, Sec, Sig, SignalId, Snapshot, Speed, StartupItem, StartupSource,
+        Why,
+    },
     sim::{Pc, Scenario, SimProbe, Story, pc},
 };
 use tasklumen_i18n::Texts;
@@ -244,10 +249,14 @@ fn the_reader_stays_on_the_selected_row_when_it_moves(cx: &mut TestAppContext) {
         (Page::Details, 46),
         (Page::Processes, 52),
         (Page::Users, 58),
+        (Page::Startup, 64),
+        (Page::Services, 70),
     ] {
         turn(page, &view, cx);
-        // Who is signed in is read only while the page is open.
+        // Who is signed in is read only while the page is open, and what starts with Windows is
+        // asked for then.
         run_until(&source, second);
+        view.update(cx, |view, _| view.take_answers());
         draw(cx);
         press("down", cx);
         let (node, row) = followed_node(cx);
@@ -256,6 +265,8 @@ fn the_reader_stays_on_the_selected_row_when_it_moves(cx: &mut TestAppContext) {
             match page {
                 Page::Details => view.details.sort = crate::details::Sort::Name,
                 Page::Processes => view.table.sort = None,
+                Page::Startup => is_not_measured(view),
+                Page::Services => a_service_comes_above(view, cx),
                 // The apps above the row go.
                 _ => view.users.open.clear(),
             }
@@ -267,6 +278,124 @@ fn the_reader_stays_on_the_selected_row_when_it_moves(cx: &mut TestAppContext) {
         assert_ne!(moved["row_index"], row["row_index"], "{page:?}: {row}");
         assert_eq!(same, node, "{page:?}: another node for the same row");
     }
+}
+
+/// The selected app goes to the end of its group: no impact is known any more.
+fn is_not_measured(view: &mut MainView) {
+    let selected = view.startup.selected.clone().expect("a selected app");
+    let Some(Ok(items)) = &mut view.startup.items else {
+        panic!("a list");
+    };
+    let mut items = items.iter_mut();
+    let item = items.find(|item| startup_apps::key(item) == selected);
+    item.unwrap().impact = Sig::Unavailable(Why::NotSampledYet);
+}
+
+fn a_service_comes_above(view: &mut MainView, cx: &mut gpui_kit::Context<MainView>) {
+    let mut snapshot = Snapshot::clone(&view.latest().unwrap());
+    let mut services = snapshot.services.get().unwrap().clone();
+    let mut new = services[0].clone();
+    (new.name, new.display_name) = ("New".into(), "0 is before every letter".into());
+    services.push(new);
+    snapshot.services = Sec::new(snapshot.at, services);
+    // The window keeps this picture.
+    view.choose_speed(Speed::Paused, cx);
+    view.held = Some(Held::new(Some(Arc::new(snapshot)), view.recent.clone()));
+}
+
+/// An app that starts with Windows. All of them have the same command.
+fn starts(name: &str, entry: &str, source: StartupSource) -> StartupItem {
+    StartupItem {
+        name: name.into(),
+        entry: entry.into(),
+        publisher: Sig::Value("Harbor".into()),
+        command: r"C:\Harbor\harbor.exe".into(),
+        source,
+        enabled: Sig::Value(true),
+        disabled_at: None,
+        running: None,
+        needs_admin: false,
+        impact: Sig::Value(Impact::Low),
+    }
+}
+
+/// The id that Windows gets for the switch of this app.
+fn switch_id(name: &str, cx: &mut VisualTestContext) -> String {
+    let json = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree: Value = serde_json::from_str(&json.expect("a tree for the reader")).unwrap();
+    let mut nodes = tree["nodes"].as_object().expect("nodes").values();
+    let label = format!("{name} starts with Windows");
+    let node = nodes.find(|node| node["aria"]["label"] == label.as_str());
+    let id = node.expect("the switch")["accesskit_id"].as_str();
+    id.expect("an id").to_owned()
+}
+
+#[gpui_kit::test]
+fn a_press_never_reaches_the_app_that_took_the_place(cx: &mut TestAppContext) {
+    let (_, view, cx) = startup::startup(cx);
+    in_front(cx);
+    view.update(cx, |view, cx| {
+        let of_user = |name| starts(name, name, StartupSource::UserRun);
+        view.startup.items = Some(Ok(vec![of_user("Alder"), of_user("Birch")]));
+        cx.notify();
+    });
+    draw(cx);
+    let [alder, birch] = ["Alder", "Birch"].map(|name| switch_id(name, cx));
+    let place = cx.debug_bounds("startup-switch-Alder").unwrap().center();
+    cx.simulate_mouse_down(place, MouseButton::Left, Modifiers::default());
+    // Alder goes to the apps that do not start, while the button is down.
+    view.update(cx, |view, cx| {
+        let Some(Ok(items)) = &mut view.startup.items else {
+            panic!("a list");
+        };
+        items[0].enabled = Sig::Value(false);
+        cx.notify();
+    });
+    draw(cx);
+    let now = cx.debug_bounds("startup-switch-Birch").unwrap().center();
+    assert_eq!(now, place);
+    cx.simulate_mouse_up(place, MouseButton::Left, Modifiers::default());
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.startup.note, None);
+        assert_eq!(view.startup.selected, None);
+    });
+    // A reader presses by the id.
+    assert_eq!(switch_id("Birch", cx), birch);
+    assert_ne!(birch, alder);
+
+    // A whole press does reach it. The simulated PC does not know this app, and the page says so.
+    cx.simulate_click(place, Modifiers::default());
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        let note = view.startup.note.as_deref().unwrap();
+        assert!(note.starts_with("Birch is not in the list"), "{note}");
+    });
+}
+
+#[gpui_kit::test]
+fn two_startup_tasks_of_one_app_are_two_rows(cx: &mut TestAppContext) {
+    let (_, view, cx) = startup::startup(cx);
+    in_front(cx);
+    view.update(cx, |view, cx| {
+        let task = |entry| starts("Harbor", entry, StartupSource::Package);
+        let tasks = [r"Harbor_1\Sync", r"Harbor_1\Tray"].map(task);
+        view.startup.items = Some(Ok(tasks.into()));
+        cx.notify();
+    });
+    draw(cx);
+    let mut ids = Vec::new();
+    for at in 1..=2 {
+        press("down", cx);
+        let (id, row) = followed_node(cx);
+        assert_eq!(row["row_index"], at, "{row}");
+        ids.push(id);
+        let rows = rows(&nodes(cx));
+        assert_eq!(rows.len(), 2);
+        let selected = rows.iter().filter(|row| row["selected"] == true);
+        assert_eq!(selected.count(), 1, "{rows:?}");
+    }
+    assert_ne!(ids[0], ids[1]);
 }
 
 #[gpui_kit::test]

@@ -111,9 +111,10 @@ fn locked(item: &StartupItem, admin: Option<Missing>) -> Option<&'static str> {
     }
 }
 
-/// Two entries can have the same name, never the same command from the same place.
+/// What a row is, wherever it stands. Two entries can have the same name and the same command, such
+/// as two startup tasks of one app, never the same [`StartupItem::entry`] from the same place.
 pub(crate) fn key(item: &StartupItem) -> Arc<str> {
-    format!("{:?}\u{1f}{}", item.source, item.command).into()
+    format!("{:?}\u{1f}{}", item.source, item.entry).into()
 }
 
 #[derive(Clone, Debug, PartialEq)]
