@@ -157,6 +157,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Make setup and the portable ZIP
+        shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
         # The cache of main can hold the result of an earlier run, and the packer never writes over one.
