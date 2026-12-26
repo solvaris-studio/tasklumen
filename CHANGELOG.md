@@ -13,13 +13,14 @@ GitHub once a day, if you say yes to it: setup asks at a first install, and ever
 Settings, under Updates. The programs have no code signature yet. The
 [roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) says what comes next.
 
-Measured on one PC with Windows 11 x64, with a release build of this version, as a portable copy. Other programs
-used {{OTHERS-LOW}} to {{OTHERS-HIGH}} of the processor. Real data is on the screen {{START}} after the start (median of
-{{START-RUNS}} warm starts), and a page changes in {{PAGE}} (median of {{PAGE-RUNS}} changes, at most {{PAGE-MOST}}). The
-open window, keeping its history, uses {{WINDOW}} of the processor ({{WINDOW-MINUTES}} minutes), and the icon in the
-tray alone {{TRAY}} ({{TRAY-HOW}}). Memory over 2 hours: {{MEMORY}}. For this
-version the release gate is 2 hours, not the 8 that the betas named: a run of a beta that was to last 8 hours
-ended after a little over 4, and its memory was flat until then (100.4 MB after the first minute, 101.8 MB in the last).
+Measured on one PC with Windows 11 x64, with a release build of this version, as a portable copy. The processor
+was 10% to 22% busy, unless another load is named. Real data is on the screen 0.22 s after the start (median of 10 warm starts, 0.21 to
+0.23 s), and a page changes in 4.8 ms (median of 54 changes, at most 38 ms). The open window, keeping its history,
+uses 0.07% of the processor (5 minutes), and the icon in the tray alone about 0.01% to 0.05%: 0.01% over 2 minutes, and
+at most 0.05% in turns of 30 seconds beside beta 8, the most while the PC was at 73% load. Memory over 2 hours:
+{{MEMORY}}. For this version the release gate is 2 hours, not the 8 that the betas named: a run of a beta that was to
+last 8 hours ended after a little over 4, and its memory was flat until then (100.4 MB after the first minute,
+101.8 MB in the last).
 
 ### Added
 
