@@ -99,13 +99,28 @@ say about a beta, about keys, or about updates that do not come by themselves is
   `README.he.md`, `docs/INSTALL.md`, `docs/COMMAND_LINE.md`, `SECURITY.md`, `PRIVACY.md` ("Today"),
   `ROADMAP.md`, `AGENTS.md`, `.github/ISSUE_TEMPLATE/antivirus_alarm.yml`, and in this folder `download.md`
   and, with the keys, "There are none yet" above. Setup has to ask about updates from then on:
-  `ASKS_ABOUT_UPDATES` in `apps/setup/src/win/page.rs`.
+  `ASKS_ABOUT_UPDATES` in `apps/setup/src/win/page.rs`. The app itself has to ask those who were never asked,
+  because they come from a beta or have the portable copy. That question is not written yet.
 - **After it is published**, because until then the website offers the version before: `MEASURED` in
   `site/config.mjs`, and in `site/text` the files `en.mjs`, `he.mjs`, `help.en.md`, `help.he.md` and
   `privacy.he.md`.
 - **Then the tests**, because until then the way from the last beta counts: `EARLIER` and its checksums in
   `.github/workflows/ci.yml` and `.github/workflows/update-rehearsal.yml`. The invented versions of
   `.github/scripts/update-rehearsal.ps1` have to be higher than that one.
+
+## Tests
+
+Two scripts try what cannot be tried on GitHub without a release. They need no key, no compiler and no network,
+and CI runs both:
+
+```text
+pwsh tools/release/sign-release.test.ps1
+bash .github/scripts/release-steps.test.sh
+```
+
+The first one runs `sign-release.ps1` against a pretended GitHub in a folder, with a stand-in for
+`tasklumen-release`. The second one takes the steps out of `release.yml` and runs them. It needs `jq` and
+`python3`.
 
 ## Where the files go
 
@@ -126,7 +141,9 @@ gh release create beta --prerelease --title "Updates: beta" --notes "Copies of T
 | 3 | `release.json` and `release.sig` | the release of their own channel. For a stable version also `beta`, unless a newer beta is there |
 
 The script replaces no package. If one with the same name is there and is another file, or if another
-`release.json` has the same number, it stops and says with which number to sign again: a copy refuses both.
+`release.json` has the same number, it stops and says with which number to sign again: a copy refuses both. A
+package whose upload broke off can be deleted instead. A version older than the one in its channel is refused,
+whatever its number.
 
 A copy that asks between the two small files refuses both and asks again later. Packages of older manifests
 can go a few days later, but those that `recovery.json` names must stay.
@@ -154,8 +171,10 @@ tools\release\sign-release.ps1 -Version 1.4.0 -Folder D:\release-1.4.0-again -Pu
 
 The next version then needs a `seq` above 8.
 
-If a newer beta is in `beta`, the script leaves that channel alone and says so. That beta has a manifest of its
-own, which also ends after 90 days: sign it again too, in a checkout of its tag and with one more number.
+If a newer beta is in `beta`, the script leaves that channel alone and says so. Sign that beta again right after
+the stable version, in a checkout of its tag and with one more number. A copy remembers one number for both
+channels: one that has seen the new stable manifest and then asks `beta` finds a lower number there, and refuses
+it as old until the beta is signed again. The manifest of the beta also ends after 90 days, like the other one.
 
 ## A key is lost or stolen
 

@@ -24,7 +24,7 @@ New programs that few people have are sometimes reported by mistake. Do not turn
 
 ### Somebody asks me to paste a command {#commands}
 
-That is not us. Nobody from the project asks you to paste a command, to turn off a protection or to install a certificate. Tasklumen is published in one place: the [releases on GitHub]({repo}/releases).
+That is not us. Nobody from the project will contact you first and ask you to paste a command, to turn off a protection of Windows or to install a certificate. Tasklumen is published in one place: the [releases on GitHub]({repo}/releases).
 
 ## Every day
 

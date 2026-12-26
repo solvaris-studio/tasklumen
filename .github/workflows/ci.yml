@@ -300,6 +300,20 @@ jobs:
         with:
           advanced-security: false
 
+  # What makes and signs a release, against a pretended GitHub: it runs for real only with a tag.
+  release-scripts:
+    name: Scripts for a release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/release-steps.test.sh
+      - run: pwsh tools/release/sign-release.test.ps1
+
   # The website needs no packages. The build takes the newest version from the releases on GitHub.
   website:
     name: Website
@@ -318,7 +332,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [format, portable, check, app, machine, lifecycle, vendor, worker, dependencies, secrets, workflows, website]
+    needs: [format, portable, check, app, machine, lifecycle, vendor, worker, dependencies, secrets, workflows, release-scripts, website]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
