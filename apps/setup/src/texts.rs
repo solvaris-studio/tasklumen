@@ -288,7 +288,7 @@ mod tests {
         }
         // A long line breaks anywhere, and the rest of a path would lose its order there.
         for (language, name, text, _) in all() {
-            for path in ["{path}", "{folder}"] {
+            for path in ["{path}", "{folder}", "{tool}"] {
                 if language.is_from_right() && text.contains(path) {
                     assert!(text.lines().any(|line| line == path), "{name}");
                 }
