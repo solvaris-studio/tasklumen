@@ -190,6 +190,7 @@ end-title-one = Terminer { $app } (PID { $pid }) ?
 end-title-many = Terminer { $count } tâches ?
 end-text = Elle ne pourra pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
 end-text-many = Elles ne pourront pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
+end-text-started = Tout ce qu’elle a lancé se termine aussi : { $count } processus au total. Ils ne pourront pas vous proposer d’enregistrer. Leur travail non enregistré est perdu.
 end-text-windows = C’est un composant de Windows. Windows risque de cesser de fonctionner ou de redémarrer.
 end-cancel = Annuler
 end-failed = Impossible de terminer { $app }. Windows ne le permet pas.
@@ -482,6 +483,11 @@ value-per-second = { $count } par seconde
 value-active = occupé à { $pct }
 value-uptime = { $days } jours { $hours } h
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Le fichier des paramètres ne peut pas être lu. Rien n’est donc enregistré, et rien ne peut être modifié ici. Tasklumen réessaie pendant quelques secondes, puis à son prochain démarrage.
+settings-damaged = Le fichier des paramètres était endommagé, Tasklumen utilise donc de nouveau les valeurs par défaut. La liste des applications non enregistrées est vide, elle aussi.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Historique
@@ -544,7 +550,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Supprimer l’historique de la dernière heure ?
 ask-delete-day = Supprimer l’historique des dernières 24 heures ?
-ask-delete-part-text = Il ne peut pas être récupéré. Vos paramètres restent.
+ask-delete-part-text = « Historique des applications » additionne des jours entiers : chaque jour touché par cette période y est donc supprimé en entier. Un historique supprimé ne peut pas être récupéré. Vos paramètres restent.
 ask-delete-button = Supprimer
 ask-turn-off = Désactiver l’historique ?
 ask-turn-off-text = { $days ->
@@ -813,6 +819,18 @@ look-when = De { $from } à { $to }, { $length }.
 look-show-app = Afficher { $app } dans Processus
 look-app-gone = { $app } n’est pas en cours d’exécution.
 look-open = Rétrospective
+look-range-off = L’historique n’est pas conservé aussi longtemps.
+look-list = Ce qui a ralenti le PC
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Rien n’était au-dessus de la ligne.
+    [one] Une fois au-dessus de la ligne.
+   *[other] { $count } fois au-dessus de la ligne.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -842,6 +860,7 @@ theme-refused = Ce fichier n’est pas un thème Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $value } pour cent
 a11y-kilobytes = { $count ->
     [one] { $value } kilooctet

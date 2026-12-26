@@ -1,5 +1,5 @@
-use super::{Kind, Measure, Place, View, find, offer, places, table, target};
-use tasklumen_core::model::{Actions, Mono, ProbeSource, RowRef, Section};
+use super::{Kind, Measure, Place, Target, View, end_reason, find, offer, places, table, target};
+use tasklumen_core::model::{Actions, GroupId, Mono, ProbeSource, ProcId, RowRef, Section};
 use tasklumen_core::sim::{SimProbe, Story};
 use tasklumen_i18n::{Texts, Units};
 
@@ -274,7 +274,7 @@ fn the_menu_offers_what_can_be_done_and_the_tree_of_what_an_app_started() {
         .iter()
         .find(|group| texts.title(&group.title) == "Lanternfish Video")
         .unwrap();
-    let menu = offer(snapshot, RowRef::App(hog.id), &texts).unwrap();
+    let menu = offer(snapshot, RowRef::App(hog.id), None, &texts).unwrap();
     assert!(menu.target.closable);
     assert_eq!(menu.copy, format!("Lanternfish Video\t{}", hog.lead.pid));
     assert!(menu.eco_on);
@@ -285,13 +285,13 @@ fn the_menu_offers_what_can_be_done_and_the_tree_of_what_an_app_started() {
         .iter()
         .find(|group| group.section == Section::Windows)
         .unwrap();
-    let menu = offer(snapshot, RowRef::App(windows.id), &texts).unwrap();
+    let menu = offer(snapshot, RowRef::App(windows.id), None, &texts).unwrap();
     assert!(menu.eco.is_empty());
 
     // Every tree ends with the app itself, and each process in it was started by one before.
     let mut trees = 0;
     for group in apps.iter() {
-        let menu = offer(snapshot, RowRef::App(group.id), &texts).unwrap();
+        let menu = offer(snapshot, RowRef::App(group.id), None, &texts).unwrap();
         let Some(tree) = menu.tree else {
             continue;
         };
@@ -309,6 +309,51 @@ fn the_menu_offers_what_can_be_done_and_the_tree_of_what_an_app_started() {
         }
     }
     assert!(trees > 0, "no app of the story started another one");
+}
+
+#[test]
+fn tasklumen_is_never_ended_with_what_started_it() {
+    let texts = Texts::english();
+    let source = after(Story::CpuHog, 40);
+    let snapshot = source.latest();
+    let snapshot = snapshot.as_deref();
+    let own = source.own().expect("Tasklumen runs on the simulated PC");
+    let apps = snapshot.unwrap().apps.data.value().unwrap();
+    let tree = |group: GroupId, own| offer(snapshot, RowRef::App(group), own, &texts)?.tree;
+
+    let mut above = 0;
+    for group in apps.iter() {
+        let Some(all) = tree(group.id, None).filter(|tree| tree.ids.contains(&own)) else {
+            continue;
+        };
+        if group.members.contains(&own) {
+            assert_eq!(tree(group.id, Some(own)), None);
+            continue;
+        }
+        above += 1;
+        let rest = tree(group.id, Some(own)).expect("it started others too");
+        assert!(!rest.ids.contains(&own));
+        assert!(rest.ids.iter().all(|id| all.ids.contains(id)));
+    }
+    assert!(above > 0, "nothing started Tasklumen");
+}
+
+#[test]
+fn the_question_counts_all_that_was_started_in_every_language() {
+    let target = |windows| Target {
+        name: "Windows Explorer".into(),
+        ids: (1..=7).map(|pid| ProcId { pid, start: 1 }).collect(),
+        closable: false,
+        windows,
+        with_started: true,
+    };
+    for language in ["de", "en", "es", "fr", "he", "ja", "pt", "ru", "zh"] {
+        let texts = Texts::for_languages(&[language]);
+        let reason = end_reason(&target(false), &texts);
+        assert!(reason.contains('7'), "{language:?}: {reason}");
+        let of_windows = end_reason(&target(true), &texts);
+        assert!(of_windows.ends_with(&reason) && of_windows != reason);
+    }
 }
 
 #[test]

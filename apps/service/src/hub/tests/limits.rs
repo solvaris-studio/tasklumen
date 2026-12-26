@@ -263,8 +263,9 @@ fn plans_are_few_and_do_not_last() {
     assert_eq!(app.commit(&plans[2]), Err(Error::Expired));
     assert_eq!(bench.os.done(), [""; 0]);
 
-    // All plans together hold at most 256 processes.
-    let children = (0..199).map(|index| running(1000 + index, 90, 8));
+    // All plans together hold at most 256 processes. The service leaves out its own process, which is
+    // that of this test. No number of Windows is odd, so none of these is it.
+    let children = (0..199).map(|index| running(1001 + 2 * index, 90, 8));
     let family = children.chain([process]);
     bench.os.pc().processes = family.collect();
     let action = Action::EndTree { root };

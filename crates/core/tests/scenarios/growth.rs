@@ -6,7 +6,7 @@ use super::{
 };
 use tasklumen_core::{
     model::{Page, RowRef, Title},
-    rules::{ActionId, Evidence, VariantId},
+    rules::{ActionId, Arg, ArgName, Evidence, VariantId},
 };
 
 const WORKER: &str = "Saltmarsh Backup";
@@ -59,6 +59,21 @@ fn the_more_memory_a_pc_has_the_longer_it_takes() {
             }
         }
     }
+}
+
+/// Whoever stores the finding has to know from when its first number is.
+#[test]
+fn it_says_when_it_was_as_much_as_the_sentence_says() {
+    let curve = |minute: f64| 900. + 30. * minute;
+    let story = story("30 MB more every minute", 8, 125, curve);
+    let finding = story.last().headline.as_ref().unwrap();
+    let Some(Arg::Bytes(from)) = finding.args.get(ArgName::From) else {
+        panic!("{finding:?}");
+    };
+    let minute = (finding.since.0 - Pc::BEGINS.0) as f64 / 60_000.;
+    let then = curve(minute);
+    let said = *from as f64 / MB as f64;
+    assert!((then - said).abs() <= 45., "{then} {said} {minute}");
 }
 
 #[test]

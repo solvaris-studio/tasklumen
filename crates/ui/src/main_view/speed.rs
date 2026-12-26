@@ -2,7 +2,12 @@
 //! while the numbers stand still. What a picture is and when the next one is taken stands in
 //! [`crate::speed`].
 
-use super::{MainView, look_back::Look, stops::Stop as _};
+use super::{
+    MainView,
+    look_back::Look,
+    shapes::{Drawn as _, Shapes as _},
+    stops::Stop as _,
+};
 use crate::direction::Sides as _;
 use crate::{
     find::What,
@@ -11,7 +16,7 @@ use crate::{
     theme::{Palette, Tokens},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use std::sync::Arc;
@@ -211,6 +216,9 @@ impl MainView {
         let chip = div()
             .id("speed-go-on")
             .debug_selector(|| "speed-go-on".into())
+            .role(Role::Button)
+            .aria_label(go_on.clone())
+            .aria_description(words.clone())
             .flex()
             .reading()
             .items_center()
@@ -225,12 +233,12 @@ impl MainView {
             .font_family(body.family)
             .text_size(body.size)
             .text_color(palette.ink_2)
-            .hover(|style| style.bg(palette.well))
+            .pointed_face(Some(palette.well), palette)
             .child(words)
             .child(
                 div()
                     .font_weight(body.strong)
-                    .text_color(palette.ink)
+                    .ink_inside(palette.ink, palette)
                     .child(go_on),
             )
             .stop(palette)

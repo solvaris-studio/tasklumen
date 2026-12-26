@@ -5,6 +5,7 @@ use super::{
     MainView,
     grid::{self, Reads as _},
     pages::{M, button},
+    shapes::{self, Shapes as _},
     stops::frame,
 };
 use crate::direction::{Sides as _, h_flex};
@@ -17,11 +18,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, ScrollStrategy,
-    StatefulInteractiveElement as _, Styled as _, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px, uniform_list,
+    StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    prelude::FluentBuilder as _, px, uniform_list,
 };
 use std::rc::Rc;
 use tasklumen_core::model::Snapshot;
@@ -66,7 +64,7 @@ fn cell(
     match &cell.why {
         Some(why) => {
             let why = why.clone();
-            face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx))
                 .into_any_element()
         }
         None => face.into_any_element(),
@@ -265,6 +263,8 @@ impl MainView {
             range
                 .map(|at| {
                     let row: &Row = &shown[at];
+                    let colours = palette.chosen(row.selected);
+                    let palette = &*colours;
                     let key = row.key.clone();
                     let view = view.clone();
                     let mark = div()
@@ -292,8 +292,8 @@ impl MainView {
                         .ps(px(M))
                         .pe(px(R))
                         .relative()
-                        .when(row.selected, |row| row.bg(palette.raise))
-                        .hover(|style| style.bg(palette.hover))
+                        .chosen_row(row.selected, palette)
+                        .pointed(Some(palette.hover), palette)
                         .child(
                             words(body)
                                 .id("name")
@@ -469,7 +469,7 @@ trait Marks: Sized {
 impl<E: gpui_kit::Styled> Marks for E {
     fn when_running(self, running: bool, palette: &Palette) -> Self {
         if running {
-            self.bg(palette.column)
+            self.bg(palette.cap())
         } else {
             self.border_1().border_color(palette.control_edge)
         }

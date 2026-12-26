@@ -48,8 +48,25 @@ ended after a little over 4, and its memory was flat until then (100.4 MB after 
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
   numbers that change every second, and nothing while another window is in front.
+- A screen reader finds Settings with its groups, switches and choices and why something is off, Look back
+  with its findings as a list and its picture in words, the search for who uses a file or port as a table,
+  the command palette, the menu of a row, the note at the first start, the small window at the tray and the
+  widget. It says once what came of a click, how a search ended, and which entry of the palette is chosen. On
+  these pages it can also press what is scrolled out of view, but nothing that lies under an open question.
+- On Settings and Look back each choice is one stop of the Tab key, and the arrows choose in it. On "Keep for"
+  and the crash reports each entry is a stop of its own and waits for Enter, because a shorter time deletes and
+  "Always" sends. The list of apps on Settings, the findings of Look back and every link and word in the small
+  window at the tray work without a mouse too.
 - In a contrast theme of Windows the window takes its colours from Windows: grounds, text, lines, links,
-  disabled text, and a frame in the colour of highlight around the selected page and row.
+  disabled text, and a frame in the colour of highlight around the open page.
+- In a contrast theme of Windows a state is a shape and not only a colour. The selected row, the chosen
+  range, and a button or an entry of a menu under the pointer are filled with highlight and take its text.
+  Only the line of a text field under the pointer changes nothing but its colour. Quiet columns and bars are
+  outlines, free memory is only a line at its height, and the column that the sentence names is solid. A
+  switch that cannot be used is a gray outline, and there are no shadows and no grid lines.
+- In every theme the search field, the scroll bars and the hints now have the colours of the window, and the
+  hints have the corners of its buttons. A text field in use has a line of 2 pixels, and the logo has its
+  light only while something slows the PC down.
 - A screen reader says a question as an alert, with its reason, and the name of every button in it. On
   Now it finds the picture as a figure whose columns say the app and the amount, and which of them the
   sentence names, and the main button and the link under the reason by their words.
@@ -77,6 +94,14 @@ ended after a little over 4, and its memory was flat until then (100.4 MB after 
 - "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
   history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
   start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
+- What is older than "Keep for" is now also deleted at the start. Before, Tasklumen had to run for about two minutes
+  first, so whoever only looked for a moment kept more than they had chosen. After more than a day without a run,
+  Tasklumen first makes sure that the clock of the PC is right, and then some of it can stay for another day or until
+  a later start.
+- If Windows is so busy at the sign-in that the first reading takes longer than ten seconds, the history is still
+  kept. Before, that run recorded nothing, although Settings showed the history as on.
+- A drive without any free space no longer makes the weekly check set a good history aside and begin an empty one.
+- "Last hour" and "Last day" now say before the deletion that App history loses every day that this time touches.
 - When the sentence on Now is about the memory, the map of the memory frames the app that it names.
 - On the page Performance the light is on the device that Now is about, also when another one that a rule
   reports stands above it in the list.
@@ -109,6 +134,9 @@ ended after a little over 4, and its memory was flat until then (100.4 MB after 
   at Tasklumen. After ten minutes there it goes away, and you are not asked to close the app.
 - After a reading that came late, the next one no longer follows within milliseconds. A disk could look fully busy
   over so short a time.
+- In Hebrew the words that the sentence marks have their lines under them, also a name in Latin letters
+  or a number among them. The same goes for a Hebrew name in the list of Processes or in Ctrl+K whose letters
+  match what you typed. The frame that shows where the keyboard is stands around the same letters.
 - On Users and Details, the total of a column that cannot be read is a dash. It was 0.
 - On Details, the number in the search field counts the rows that this page found. It counted those of
   Processes.
@@ -138,12 +166,42 @@ ended after a little over 4, and its memory was flat until then (100.4 MB after 
 - Opened with Ctrl+Shift+Esc or from the Start menu, Tasklumen has high priority only until its window is there.
   Before, it kept it until it ended. A high priority that you chose yourself stays.
 - `tl why` no longer says that Tasklumen is not running when another version runs or it does not answer.
+- A settings file that another program has open at the start is read a moment later. If it still cannot be read,
+  Tasklumen leaves it alone, records nothing and says so in Settings. Until now the defaults took its place, and
+  with them a history that was turned off came back.
+- A damaged settings file is kept under another name when a new one takes its place. Tasklumen says that it uses
+  the defaults again and that the list of apps that are not recorded is empty, and records nothing before that.
+  The update check stays off until you turn it on again, and crash reports are "Never" again. A new settings file
+  is on the disk before it replaces the old one.
+- While the history is off, nothing is recorded, also not in memory. Until now, turning it on again wrote what
+  had happened meanwhile into the file. A finding that says how much an app has grown is not recorded either if
+  it reaches back to a time when the history was off or paused, or that was deleted. Now still shows it.
+- A change in Settings that could not be saved, because another program had the file open, is tried again when
+  Tasklumen ends. Before, a history that was turned off could be on again at the next start.
+- While the settings cannot be read, Look back says so, and no longer that it needs the history.
+- Removing Tasklumen with your settings and the history also removes a damaged settings file that was kept, and
+  what the update check stored.
+- The icon in the tray also comes back when Explorer starts again while the menu of the icon is open.
 - A download can be checked without an account on GitHub: each release has the statement of where its files
   come from as a file, `tasklumen-attestation.json`. [Install, check and
   remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) says how, and what to do if
   Windows or an antivirus program objects. The README and each release now say before the download that
   Tasklumen will probably not start if Smart App Control is on, and that nobody has tested it on Windows 10
   yet. `tl` without a command lists its commands and ends with 0.
+- If Tasklumen crashes after its start and Windows asks what to do, for example whether to open a debugger, it
+  ends after 15 seconds. Before, no new Tasklumen opened until somebody had answered. If you do open a
+  debugger in that time, Tasklumen stays until the debugger lets it go.
+- A question that was left open on a page, such as the one before a task is ended, is taken back when you open
+  another page or when a question for an administrator comes over it. Before, the next Enter could answer it
+  although nobody saw it, and ask that app to close.
+- "End task and everything it started" says how many processes end and that unsaved work in them is lost, and
+  its main button is "Cancel". Tasklumen itself is never among them, and no longer makes it look as if the end
+  had failed.
+- If the finding on Now or the list of Ctrl+K changes while you press, the press does not go to another app than
+  the one you pressed.
+- After a right click on a row of Processes, the arrow keys move in its menu. They moved the row under it, and
+  the menu then acted on another app.
+- On Details, "End task", Delete and Ctrl+C do nothing for a selected process that the search field hides.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

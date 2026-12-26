@@ -33,7 +33,8 @@ roadmap: there is no separate project board.
 - [x] **Eighth beta**, 0.1.0-beta.8: Hebrew, from right to left, when it is the display language of Windows;
   and the group Updates in Settings, which waits for the keys
 - [x] **1.0**: updates signed with our own key, which begin with this version; all nine languages in the
-  window and in setup; the colours of a contrast theme of Windows; and names and values for a screen reader
+  window and in setup; the colours of a contrast theme of Windows, where a state is also a shape; and names and values for a
+  screen reader on every page, in the questions, the menus, the quick view and the widget
 
 ## Next
 
@@ -50,8 +51,7 @@ Version 1.0 took only repairs at the end. What had to wait comes now:
    - The buttons that delete history come back sooner after two damaged files within a day, and "Last hour"
      is not forgotten if Tasklumen closes before it is done. Both are very rare.
    - A clock that is years ahead does not make old history go too early.
-3. **Buttons and commands.** "Ask to close" works for apps of the Microsoft Store too, such as Calculator, and
-   `tl why` no longer says that Tasklumen is not running when it only got no answer.
+3. **Buttons.** "Ask to close" works for apps of the Microsoft Store too, such as Calculator.
 4. **Screen reader and keyboard.** Groups on Processes open and close with the command of the reader, Find says
    the values of a row once, the quick view on a very small screen scrolls to the selected control, and the
    arrow keys on Now follow the direction of a language that reads from right to left.

@@ -3,9 +3,11 @@
 //! When Tasklumen ends through a panic or a crash, a small file stays on this PC ([`record`]). The
 //! next start looks for it once real data is on the screen, on a thread of its own. Then the setting
 //! counts: "never" deletes it, "ask each time" shows it and waits for the answer, "always" sends it.
-//! What is sent is the text that was shown, and never something that was read again.
+//! What is sent is the text that was shown, and never something that was read again. While the
+//! settings cannot be read, nobody knows the choice: nothing is asked, sent, written or deleted.
 //!
-//! While [`SERVER`] is `None` nothing of all this happens: nothing is written, asked or sent.
+//! While [`SERVER`] is `None` nothing of all this happens: nothing is written, asked or sent. A crash
+//! that something holds ends the program after a time in any case.
 
 mod record;
 
@@ -98,8 +100,14 @@ impl Default for Control {
 }
 
 impl Control {
-    /// Looks for the record of an earlier start. Once the start is settled.
+    /// Limits the time of a crash, also without a server, and looks for the record of an earlier start.
+    /// Once the start is settled.
     pub(crate) fn settled(&self) {
+        record::end_in_time();
+        #[cfg(feature = "fault-switches")]
+        if !has_server() {
+            crate::faults::crash_after_start();
+        }
         self.work(|pc, shared| {
             settings::load();
             record::prepare();
@@ -167,7 +175,10 @@ impl CrashReportsControl for Control {
 /// Does with the report what the setting and the answer of the user say. `answer`: whether to send
 /// the report that the question has shown.
 fn step(pc: &impl Pc, shared: &Shared, answer: Option<bool>) {
-    let choice = pc.choice();
+    let Some(choice) = pc.choice() else {
+        pc.want_next(false);
+        return;
+    };
     pc.want_next(choice != CrashChoice::Never);
     shared.change(|now| now.choice = choice);
     let Some(report) = shared.report.lock().clone() else {
@@ -212,8 +223,8 @@ fn is_refused(error: FetchError) -> bool {
 
 /// What the steps need of the PC. The tests have one of their own.
 trait Pc {
-    /// What the user has chosen.
-    fn choice(&self) -> CrashChoice;
+    /// What the user has chosen. `None`: the settings cannot be read.
+    fn choice(&self) -> Option<CrashChoice>;
     /// Whether the next crash leaves a record.
     fn want_next(&self, wanted: bool);
     fn read(&self) -> Option<Report>;
@@ -226,8 +237,8 @@ struct ThisPc {
 }
 
 impl Pc for ThisPc {
-    fn choice(&self) -> CrashChoice {
-        settings::current().crash_reports.choice()
+    fn choice(&self) -> Option<CrashChoice> {
+        settings::are_read().then(|| settings::current().crash_reports.choice())
     }
 
     fn want_next(&self, wanted: bool) {
@@ -257,7 +268,7 @@ mod tests {
     const REPORT: &str = r#"{"format":1,"version":"0.1.0","arch":"x64","windows":"26100.4652","file":"crates/ui/src/now.rs","line":412}"#;
 
     struct Fake {
-        choice: Cell<CrashChoice>,
+        choice: Cell<Option<CrashChoice>>,
         answers: Result<(), FetchError>,
         sent: RefCell<Vec<String>>,
         deleted: Cell<usize>,
@@ -267,7 +278,7 @@ mod tests {
     impl Fake {
         fn with(choice: CrashChoice, answers: Result<(), FetchError>) -> Self {
             Self {
-                choice: Cell::new(choice),
+                choice: Cell::new(Some(choice)),
                 answers,
                 sent: RefCell::default(),
                 deleted: Cell::new(0),
@@ -277,7 +288,7 @@ mod tests {
     }
 
     impl Pc for Fake {
-        fn choice(&self) -> CrashChoice {
+        fn choice(&self) -> Option<CrashChoice> {
             self.choice.get()
         }
 
@@ -325,6 +336,17 @@ mod tests {
     }
 
     #[test]
+    fn while_the_choice_is_not_known_nothing_is_asked_sent_or_deleted() {
+        let pc = Fake::with(CrashChoice::Always, Ok(()));
+        pc.choice.set(None);
+        let shared = started(&pc);
+        assert_eq!(now(&shared).question, None);
+        step(&pc, &shared, Some(true));
+        assert!(pc.sent.borrow().is_empty());
+        assert_eq!((pc.deleted.get(), pc.wants.get()), (0, Some(false)));
+    }
+
+    #[test]
     fn ask_sends_only_after_the_answer_and_exactly_what_it_showed() {
         let pc = Fake::with(CrashChoice::Ask, Ok(()));
         let shared = started(&pc);
@@ -348,7 +370,7 @@ mod tests {
             let pc = Fake::with(CrashChoice::Ask, Ok(()));
             let shared = started(&pc);
             // Also if the setting has changed in another window meanwhile.
-            pc.choice.set(choice);
+            pc.choice.set(Some(choice));
             step(&pc, &shared, Some(false));
             assert!(pc.sent.borrow().is_empty());
             assert_eq!(pc.deleted.get(), 1);
@@ -383,7 +405,7 @@ mod tests {
             assert_eq!(now(&shared).sending, Some(Sending::Failed), "{error}");
             assert_eq!(pc.deleted.get(), 0, "{error}");
             // "Never" deletes it at once.
-            pc.choice.set(CrashChoice::Never);
+            pc.choice.set(Some(CrashChoice::Never));
             step(&pc, &shared, None);
             assert_eq!(pc.deleted.get(), 1);
             assert_eq!(pc.sent.borrow().len(), 1);
@@ -404,7 +426,7 @@ mod tests {
     fn whoever_chooses_ask_later_is_asked_about_the_report_that_is_still_there() {
         let pc = Fake::with(CrashChoice::Always, Err(FetchError::Server(500)));
         let shared = started(&pc);
-        pc.choice.set(CrashChoice::Ask);
+        pc.choice.set(Some(CrashChoice::Ask));
         step(&pc, &shared, None);
         assert_eq!(now(&shared).question.as_deref(), Some(REPORT));
     }

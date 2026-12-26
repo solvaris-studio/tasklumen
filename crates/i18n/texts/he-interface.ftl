@@ -212,6 +212,10 @@ end-title-many = { $count ->
 }
 end-text = היא לא תוכל לבקש ממך לשמור. עבודה שלא נשמרה תאבד.
 end-text-many = הן לא יוכלו לבקש ממך לשמור. עבודה שלא נשמרה תאבד.
+end-text-started = { $count ->
+    [two] יסתיים גם כל מה שהיא הפעילה, שני תהליכים בסך הכול. הם לא יוכלו לבקש ממך לשמור. עבודה שלא נשמרה בהם תאבד.
+   *[other] יסתיים גם כל מה שהיא הפעילה, { $count } תהליכים בסך הכול. הם לא יוכלו לבקש ממך לשמור. עבודה שלא נשמרה בהם תאבד.
+}
 end-text-windows = זה חלק מ־Windows. ייתכן ש־Windows יפסיק לעבוד או יופעל מחדש.
 end-cancel = ביטול
 end-failed = אי אפשר לסיים את התוכנה { $app }. Windows לא מאפשר זאת.
@@ -517,6 +521,11 @@ value-per-second = { $count } בשנייה
 value-active = { $pct } עסוק
 value-uptime = { $days } ימים ו־{ $hours } שעות
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = אי אפשר לקרוא את קובץ ההגדרות, ולכן שום דבר לא נרשם ואי אפשר לשנות כאן כלום. Tasklumen ממשיך לנסות כמה שניות, ומנסה שוב בהפעלה הבאה.
+settings-damaged = קובץ ההגדרות היה פגום, ולכן Tasklumen חזר להגדרות ברירת המחדל. גם רשימת התוכנות שלא נרשמות ריקה.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = היסטוריה
@@ -581,7 +590,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = למחוק את ההיסטוריה של השעה האחרונה?
 ask-delete-day = למחוק את ההיסטוריה של 24 השעות האחרונות?
-ask-delete-part-text = אי אפשר יהיה לשחזר אותה. ההגדרות שלך נשארות.
+ask-delete-part-text = הדף "היסטוריית תוכנות" מסכם ימים שלמים, ולכן כל יום שהזמן הזה נוגע בו יימחק שם לגמרי. אי אפשר לשחזר היסטוריה שנמחקה. ההגדרות שלך נשארות.
 ask-delete-button = מחיקה
 ask-turn-off = לכבות את ההיסטוריה?
 ask-turn-off-text = { $days ->
@@ -858,6 +867,19 @@ look-when = מ־{ $from } עד { $to }, { $length }.
 look-show-app = הצגת התוכנה { $app } בתהליכים
 look-app-gone = התוכנה { $app } לא פועלת עכשיו.
 look-open = מבט לאחור
+look-range-off = ההיסטוריה לא נשמרת לזמן ארוך כל כך.
+look-list = מה האט את המחשב
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] שום דבר לא היה מעל הקו.
+    [one] פעם אחת מעל הקו.
+    [two] פעמיים מעל הקו.
+   *[other] { $count } פעמים מעל הקו.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -889,6 +911,7 @@ theme-refused = הקובץ הזה הוא לא ערכת נושא של Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $count ->
     [one] { $value } אחוז
    *[other] { $value } אחוזים

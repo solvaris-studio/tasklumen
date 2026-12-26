@@ -1,31 +1,44 @@
 //! The command palette on the screen (`system-pages.md` 2.7): Ctrl+K, on every page. The keys stay in
 //! the field: Up and Down choose, Enter carries out, Esc closes and the focus goes back.
 
-use super::{MainView, title_bar};
+use super::{
+    MainView,
+    grid::Reads as _,
+    marked::marked,
+    reach::Reach as _,
+    shapes::{self, Drawn as _, Shapes as _},
+    title_bar,
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     palette::{self, Command, Does, Entry, Kind, Open},
-    processes,
     settings::Pause,
     theme::{Palette, Tokens},
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, HighlightStyle,
-    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, ScrollStrategy,
-    StatefulInteractiveElement as _, Styled as _, StyledText, UnderlineStyle, Window,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Role, ScrollStrategy,
+    StatefulInteractiveElement as _, Styled as _, UnderlineStyle, Window,
     component::{
         Icon, IconName, Sizable as _,
         input::{Enter, Escape, Input, InputEvent, InputState, MoveDown, MoveUp},
         v_flex,
     },
-    div, px,
+    div,
+    prelude::FluentBuilder as _,
+    px,
 };
+use std::time::Duration;
 use tasklumen_core::model::{Page, RowRef, Speed};
+use tasklumen_i18n::Value;
 
 /// The height of an entry.
 const ENTRY: f32 = 36.;
 /// The height of a heading: 8 over its words and 4 under them.
 const HEADING: f32 = 28.;
+/// The screen reader says how many entries there are this long after the last key (`system-pages.md`
+/// 6), so that it does not speak into the typing.
+const TYPED: Duration = Duration::from_millis(500);
 
 impl MainView {
     /// Ctrl+K: opens the palette, or closes it. Not over a question.
@@ -44,11 +57,19 @@ impl MainView {
         let _ = self.close_menu(window, cx);
         self.palette_return = window.focused(cx);
         self.palette = Some(Open::default());
+        self.choose_first_entry();
         self.palette_field(window, cx).update(cx, |field, cx| {
             field.set_value("", window, cx);
             field.focus(window, cx);
         });
         cx.notify();
+    }
+
+    fn choose_first_entry(&mut self) {
+        let list = self.palette_entries();
+        if let Some(open) = &mut self.palette {
+            open.choose_first(&list);
+        }
     }
 
     /// The field of the palette, made the first time it opens.
@@ -73,6 +94,9 @@ impl MainView {
         if self.palette.take().is_none() {
             return false;
         }
+        self.news.palette = None;
+        self.news.typed = None;
+        self.news.stale = true;
         let back = self
             .palette_return
             .take()
@@ -87,12 +111,51 @@ impl MainView {
         let snapshot = self.latest();
         if let Some(open) = &mut self.palette {
             open.typed(query, snapshot.as_deref(), &self.texts);
+            self.choose_first_entry();
             self.palette_scroll.scroll_to_item(0);
             cx.notify();
+            self.news.palette = None;
+            self.news.typed = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(TYPED).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.news.palette = Some(this.palette_found());
+                    cx.notify();
+                });
+            }));
         }
     }
 
-    fn palette_entries(&self) -> Vec<Entry> {
+    /// What the screen reader says once nobody types any more: how many entries there are, and the
+    /// first of them, or that there is none.
+    fn palette_found(&self) -> String {
+        let list = self.palette_entries();
+        let query = self.palette.as_ref().map(|open| open.query.trim());
+        let Some(first) = list.first() else {
+            let typed = Value::Text(query.unwrap_or_default().to_owned());
+            return self
+                .texts
+                .text("palette-nothing", &[("text", typed)])
+                .unwrap_or_default();
+        };
+        let count = [("count", Value::Number(list.len() as f64))];
+        let count = self.texts.text("find-entries", &count).unwrap_or_default();
+        self.texts.head_and_text(count, self.entry_heard(first))
+    }
+
+    /// An entry for the screen reader: "Northwind Browser, 8.5 GB".
+    fn entry_heard(&self, entry: &Entry) -> String {
+        let Some(fact) = &entry.fact else {
+            return entry.words.clone();
+        };
+        let args = [
+            ("app", Value::Text(entry.words.clone())),
+            ("value", Value::Text(fact.clone())),
+        ];
+        let heard = self.texts.text("a11y-column", &args);
+        heard.unwrap_or_else(|| entry.words.clone())
+    }
+
+    pub(super) fn palette_entries(&self) -> Vec<Entry> {
         let Some(open) = &self.palette else {
             return Vec::new();
         };
@@ -113,18 +176,23 @@ impl MainView {
     fn palette_step(&mut self, by: isize, cx: &mut Context<Self>) {
         let list = self.palette_entries();
         if let Some(open) = &mut self.palette {
-            open.chosen = palette::step(&list, open.chosen, by);
+            open.choose_next(&list, by);
             self.palette_scroll
                 .scroll_to_item(palette::place(&list, open.chosen));
+            // The keyboard stays in the field, so the reader does not follow by itself.
+            let chosen = list.get(open.chosen);
+            self.news.typed = None;
+            self.news.palette = chosen.map(|entry| self.entry_heard(entry));
             cx.notify();
         }
     }
 
-    /// Carries out the entry at this place. The palette closes first. An app is shown on Processes,
-    /// selected, before one of its commands, so that its note and its question are seen there.
-    pub(super) fn carry_out(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let list = self.palette_entries();
-        let Some(entry) = list.get(at).filter(|entry| entry.on).cloned() else {
+    /// Carries out this entry, if it is still offered: another one can stand in its place by now. The
+    /// palette closes first. An app is shown on Processes, selected, before one of its commands, so
+    /// that its note and its question are seen there.
+    pub(super) fn carry_out(&mut self, does: &Does, window: &mut Window, cx: &mut Context<Self>) {
+        let mut list = self.palette_entries().into_iter();
+        let Some(entry) = list.find(|entry| entry.on && entry.does == *does) else {
             return;
         };
         self.close_palette(window, cx);
@@ -134,7 +202,7 @@ impl MainView {
             self.palette_last.truncate(palette::LAST);
         }
         let snapshot = self.latest();
-        let offer = |id| processes::offer(snapshot.as_deref(), RowRef::App(id), &self.texts);
+        let offer = |id| self.offer(snapshot.as_deref(), RowRef::App(id));
         match entry.does {
             Does::Show(id) => self.show_app(id, window, cx),
             Does::AskToClose(id) => {
@@ -157,9 +225,9 @@ impl MainView {
                         .as_deref()
                         .is_some_and(|file| self.actions.show_file(file).is_ok());
                     let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-                    self.note = (!shown)
-                        .then(|| self.texts.text("file-failed", &[("app", app)]))
-                        .flatten();
+                    let failed = || self.texts.text("file-failed", &[("app", app)]);
+                    let note = (!shown).then(failed).flatten();
+                    self.set_note(note);
                 }
             }
             Does::Find(typed) => self.find_at_once(&typed, window, cx),
@@ -219,16 +287,15 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_default();
-        let chosen = palette::step(&list, open.chosen, 0);
+        let chosen = open.place(&list);
         let field = h_flex()
             .h(px(40.))
             .ps(px(10.))
             .pe(px(10.))
             .gap(px(8.))
             .rounded(px(4.))
-            .bg(palette.layer)
-            .border_1()
-            .border_color(palette.accent)
+            .id("palette-field")
+            .field(true, palette)
             .text_color(palette.ink_2)
             .child(Icon::new(IconName::Search).small())
             .child(
@@ -260,9 +327,17 @@ impl MainView {
                 .gap(px(4.))
                 .font_family(body.family)
                 .text_size(body.size)
-                .child(div().text_color(palette.ink).child(nothing))
                 .child(
                     div()
+                        .id("palette-nothing")
+                        .a11y_words(nothing.clone())
+                        .text_color(palette.ink)
+                        .child(nothing),
+                )
+                .child(
+                    div()
+                        .id("palette-what")
+                        .a11y_words(word("palette-what"))
                         .font_family(small.family)
                         .text_size(small.size)
                         .text_color(palette.ink_2)
@@ -276,6 +351,8 @@ impl MainView {
                 if at == 0 || list[at - 1].heading != entry.heading {
                     rows.push(
                         div()
+                            .id(("palette-heading", at))
+                            .a11y_words(word(entry.heading.key()))
                             .h(px(HEADING))
                             .flex_none()
                             .flex()
@@ -290,10 +367,13 @@ impl MainView {
                             .into_any_element(),
                     );
                 }
-                rows.push(self.palette_row(at, entry, at == chosen, palette, cx));
+                rows.push(self.palette_row(at, entry, Some(at) == chosen, palette, cx));
             }
             v_flex()
                 .id("palette-list")
+                .role(Role::ListBox)
+                .aria_label(word("palette-field"))
+                .aria_size_of_set(list.len())
                 .max_h(px(ENTRY * palette::SHOWN as f32 + HEADING * 2.))
                 .overflow_y_scroll()
                 .track_scroll(&self.palette_scroll)
@@ -309,6 +389,8 @@ impl MainView {
         };
         let panel = v_flex()
             .id("palette")
+            .role(Role::Dialog)
+            .aria_label(word("palette-field"))
             .w(width)
             .p(px(8.))
             .gap(px(4.))
@@ -316,14 +398,16 @@ impl MainView {
             .bg(palette.raise)
             .border_1()
             .border_color(palette.rule_strong)
-            // The shadow of a dialog: 0, 24, 48.
-            .shadow(vec![gpui_kit::BoxShadow {
-                color: shade(0.24, 0.5),
-                offset: gpui_kit::point(px(0.), px(24.)),
-                blur_radius: px(48.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            // The shadow of a dialog: 0, 24, 48. A contrast theme has none.
+            .when(palette.contrast.is_none(), |panel| {
+                panel.shadow(vec![gpui_kit::BoxShadow {
+                    color: shade(0.24, 0.5),
+                    offset: gpui_kit::point(px(0.), px(24.)),
+                    blur_radius: px(48.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+            })
             // The field has the keyboard; these keys are the palette's, not the field's.
             .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
                 this.palette_step(-1, cx);
@@ -334,10 +418,9 @@ impl MainView {
                 cx.stop_propagation();
             }))
             .capture_action(cx.listener(|this, _: &Enter, window, cx| {
-                let list = this.palette_entries();
-                let chosen = this.palette.as_ref().map(|open| open.chosen);
-                if let Some(chosen) = chosen {
-                    this.carry_out(palette::step(&list, chosen, 0), window, cx);
+                let chosen = this.palette.as_ref().and_then(|open| open.does.clone());
+                if let Some(does) = chosen {
+                    this.carry_out(&does, window, cx);
                 }
                 cx.stop_propagation();
             }))
@@ -360,7 +443,9 @@ impl MainView {
                 .justify_center()
                 .items_start()
                 .pt(px(8.))
-                .bg(shade(0.32, 0.56))
+                .bg(shapes::scrim(shade(0.32, 0.56), palette))
+                // A screen reader does not press through it either.
+                .occlude()
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| {
@@ -382,6 +467,8 @@ impl MainView {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let (around, colours) = (palette, palette.chosen(chosen));
+        let palette = &*colours;
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let icon = match entry.kind {
@@ -421,8 +508,19 @@ impl MainView {
                 )
             })
             .collect();
+        // An entry that does something else is another one, also in the same place: a press that
+        // began on the one that was there does not carry it out.
+        let does = entry.does.clone();
         let row = h_flex()
-            .id(("palette-entry", at))
+            .id(gpui_kit::ElementId::Name(
+                format!("palette-entry {does:?}").into(),
+            ))
+            .debug_selector(move || format!("palette-entry-{at}"))
+            .role(Role::ListBoxOption)
+            .aria_label(self.entry_heard(entry))
+            .aria_selected(chosen)
+            .aria_disabled(!entry.on)
+            .aria_position_in_set(at)
             .h(px(ENTRY))
             .flex_none()
             .pe(px(12.))
@@ -440,20 +538,20 @@ impl MainView {
             } else {
                 gpui_kit::transparent_black()
             }))
-            .child(Icon::new(icon).size(px(16.)).text_color(icon_ink))
+            .child(Icon::new(icon).size(px(16.)).ink_inside(icon_ink, palette))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .child(StyledText::new(entry.words.clone()).with_highlights(marks)),
+                    .child(marked(entry.words.clone(), marks)),
             )
             .children(entry.fact.clone().map(|fact| {
                 div()
                     .font_family(small.family)
                     .text_size(small.size)
-                    .text_color(palette.ink_3)
+                    .ink_inside(palette.ink_3, palette)
                     .child(fact)
             }));
         let row = if chosen {
@@ -462,11 +560,11 @@ impl MainView {
             row
         };
         if entry.on {
-            let hover = palette.hover_raise;
-            row.cursor_pointer()
-                .hover(move |style| style.bg(hover))
+            row.in_reach_of(&self.palette_scroll)
+                .cursor_pointer()
+                .pointed_face(Some(palette.hover_raise), around)
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.carry_out(at, window, cx);
+                    this.carry_out(&does, window, cx);
                 }))
                 .into_any_element()
         } else {

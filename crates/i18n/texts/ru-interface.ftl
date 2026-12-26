@@ -198,6 +198,12 @@ end-title-one = Завершить { $app } (PID { $pid })?
 end-title-many = Снять задачи ({ $count })?
 end-text = Оно не сможет предложить вам сохранить работу. Несохранённая работа пропадёт.
 end-text-many = Они не смогут предложить вам сохранить работу. Несохранённая работа пропадёт.
+end-text-started = { $count ->
+    [one] Завершится и всё, что оно запустило: всего { $count } процесс. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+    [few] Завершится и всё, что оно запустило: всего { $count } процесса. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+    [many] Завершится и всё, что оно запустило: всего { $count } процессов. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+   *[other] Завершится и всё, что оно запустило: всего { $count } процесса. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+}
 end-text-windows = Это часть Windows. Windows может перестать работать или перезагрузиться.
 end-cancel = Отмена
 end-failed = Не удалось завершить { $app }. Windows не разрешает.
@@ -516,6 +522,11 @@ value-per-second = { $count } в секунду
 value-active = занят на { $pct }
 value-uptime = { $days } дн. { $hours } ч
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Не удаётся прочитать файл параметров, поэтому ничего не записывается и здесь ничего нельзя изменить. Tasklumen пробует ещё несколько секунд, а затем снова при следующем запуске.
+settings-damaged = Файл параметров был повреждён, поэтому Tasklumen снова использует значения по умолчанию. Список приложений, которые не записываются, тоже пуст.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Журнал
@@ -582,7 +593,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Удалить журнал за последний час?
 ask-delete-day = Удалить журнал за последние 24 часа?
-ask-delete-part-text = Его нельзя восстановить. Ваши параметры сохранятся.
+ask-delete-part-text = «Журнал приложений» складывает целые дни, поэтому каждый день, который затрагивает это время, будет удалён там полностью. Удалённый журнал нельзя восстановить. Ваши параметры сохранятся.
 ask-delete-button = Удалить
 ask-turn-off = Выключить журнал?
 ask-turn-off-text = { $days ->
@@ -867,6 +878,20 @@ look-when = С { $from } до { $to }, { $length }.
 look-show-app = Показать { $app } в Процессах
 look-app-gone = { $app } сейчас не выполняется.
 look-open = Взгляд назад
+look-range-off = Журнал не хранится так долго.
+look-list = Что замедляло компьютер
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Ничто не было выше линии.
+    [one] { $count } раз выше линии.
+    [few] { $count } раза выше линии.
+    [many] { $count } раз выше линии.
+   *[other] { $count } раза выше линии.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -900,6 +925,7 @@ theme-refused = Этот файл не является темой Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $count ->
     [one] { $value } процент
     [few] { $value } процента

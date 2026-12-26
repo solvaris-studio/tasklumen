@@ -5,6 +5,7 @@ use super::{
     MainView,
     grid::{self, Reads as _},
     pages::{M, button},
+    shapes::{self, Drawn as _, Shapes as _},
     stops::frame,
 };
 use crate::direction::{Sides as _, h_flex};
@@ -17,11 +18,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px,
+    StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    prelude::FluentBuilder as _, px,
 };
 use tasklumen_core::model::Snapshot;
 
@@ -73,7 +71,7 @@ fn number(
     match &cell.why {
         Some(why) => {
             let why = why.clone();
-            face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx))
                 .into_any_element()
         }
         None => face.into_any_element(),
@@ -158,7 +156,7 @@ impl MainView {
                     button(id, word(label), false, false, palette)
                         .aria_label(said)
                         .aria_description(later.clone())
-                        .tooltip(move |window, cx| Tooltip::new(later.clone()).build(window, cx))
+                        .tooltip(move |window, cx| shapes::tip(later.clone(), window, cx))
                 }),
             );
 
@@ -194,7 +192,7 @@ impl MainView {
             .w(px(MEMORY))
             .flex_none()
             .h_full()
-            .bg(palette.well)
+            .band(palette)
             .child(total(word("users-memory"), table.totals[1].clone(), VALUE))
             .child(
                 div()
@@ -338,6 +336,8 @@ impl MainView {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let colours = palette.chosen(line.selected);
+        let palette = &*colours;
         let Shown {
             columns: [signed_in, cpu, disk, net],
             ruler,
@@ -431,7 +431,7 @@ impl MainView {
             .w(px(MEMORY))
             .flex_none()
             .h_full()
-            .bg(palette.well)
+            .band(palette)
             .child(number(
                 "memory",
                 &line.memory,
@@ -455,11 +455,14 @@ impl MainView {
                         div()
                             .h(px(if child { 6. } else { 12. }))
                             .w(px(bar.max(if line.gigabytes > 0. { 1. } else { 0. })))
-                            .bg(if child {
-                                palette.column_2
-                            } else {
-                                palette.column
-                            }),
+                            .quiet(
+                                if child {
+                                    palette.column_2
+                                } else {
+                                    palette.column
+                                },
+                                palette,
+                            ),
                     ),
             );
         h_flex()
@@ -480,9 +483,9 @@ impl MainView {
             .ps(px(M - 24.))
             .pe(px(R))
             .relative()
-            .when(line.selected, |row| row.bg(palette.raise))
+            .chosen_row(line.selected, palette)
             .when(!child, |row| {
-                row.cursor_pointer().hover(|style| style.bg(palette.hover))
+                row.cursor_pointer().pointed(Some(palette.hover), palette)
             })
             .child(name)
             .when(signed_in, |row| {

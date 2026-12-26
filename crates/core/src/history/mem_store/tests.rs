@@ -5,7 +5,7 @@ use crate::{
         downsample::testing::{Load, Pc},
     },
     model::AppKind,
-    rules::{Args, RuleId, VariantId},
+    rules::{Arg, ArgName, Args, Confidence, Finding, RuleId, Slot, VariantId, VerdictState},
 };
 use std::{collections::BTreeMap, time::Duration};
 
@@ -377,6 +377,99 @@ fn what_the_user_deletes_is_gone() {
     record(&mut pc, &mut store, 120);
     assert!(store.minutes(always).len() >= 2);
     assert!(!format!("{:?}", store.parts(10, always)).contains("secret"));
+}
+
+/// An app has grown since then.
+fn grown(since: Mono) -> Verdict {
+    Verdict {
+        state: VerdictState::Finding,
+        headline: Some(Finding {
+            rule: RuleId::R07,
+            variant: VariantId::MemGrowingHours,
+            args: Args::from([
+                (ArgName::From, Arg::Bytes(900 << 20)),
+                (ArgName::To, Arg::Bytes(4 << 30)),
+                (ArgName::Hours, Arg::Hours(5)),
+            ]),
+            subject: None,
+            evidence: Default::default(),
+            score: 40.,
+            confidence: Confidence::High,
+            slot: Slot::Headline,
+            action: None,
+            since,
+        }),
+        ..Verdict::checking()
+    }
+}
+
+#[test]
+fn no_finding_says_how_much_it_was_while_nothing_was_recorded() {
+    let always = range(i64::MIN, i64::MAX);
+    let a: BTreeSet<_> = [AppKey::of_program(None, "a.exe")].into();
+    type Break<'a> = (&'a str, &'a dyn Fn(&MemStore));
+    let breaks: [Break<'_>; 5] = [
+        ("the history was off", &|store| {
+            store.forget_all();
+            store.begin_anew();
+        }),
+        ("everything was deleted", &MemStore::forget_all),
+        ("the last hour was deleted", &|store| {
+            store.forget(range(START, i64::MAX));
+        }),
+        ("a pause", &|store| {
+            store.pause();
+            store.resume();
+        }),
+        ("an app is recorded again", &|store| {
+            store.leave_out(a.clone());
+            store.leave_out(BTreeSet::new());
+        }),
+    ];
+    for (name, breaks) in breaks {
+        let mut pc = Pc::new(500, START);
+        pc.apps = vec![Pc::load("a.exe", 0.25)];
+        let old = grown(Mono(pc.mono_ms + 1));
+        let mut store = start(&mut pc);
+        pc.record(600, |frame, _| store.push(frame, &old));
+        assert_eq!(store.verdicts(always).len(), 1, "{name}");
+
+        breaks(&store);
+        pc.wait(5 * 3_600_000);
+        let again = pc.unix_ms / 1000;
+        pc.record(60, |frame, _| store.push(frame, &old));
+        let later = store.verdicts(always).into_iter();
+        let later = later.filter(|one| one.t_start >= again);
+        assert_eq!(later.count(), 0, "{name}");
+
+        // What has grown since then can be said.
+        let new = grown(Mono(pc.mono_ms));
+        pc.record(60, |frame, _| store.push(frame, &new));
+        let later = store.verdicts(range(again, i64::MAX));
+        assert_eq!(later.len(), 1, "{name}: {later:?}");
+    }
+}
+
+/// The total of a day has nothing of the time in which the history was off.
+#[test]
+fn the_totals_of_a_day_begin_with_the_history() {
+    let always = range(i64::MIN, i64::MAX);
+    for off_ms in [0, 5 * 3_600_000] {
+        let mut pc = Pc::new(500, START);
+        pc.apps = vec![Pc::load("a.exe", 0.25)];
+        let mut store = start(&mut pc);
+        record(&mut pc, &mut store, 600);
+        store.forget_all();
+        pc.wait(off_ms);
+        store.begin_anew();
+        record(&mut pc, &mut store, 120);
+        // A second of it takes one of the four processors for a second.
+        let totals = store.app_totals(always);
+        assert_eq!(totals.len(), 1, "{totals:?}");
+        let used = totals[0].cpu_ms;
+        assert!((115_000..=120_000).contains(&used), "{used}");
+        assert!((115..=121).contains(&totals[0].cov_s), "{totals:?}");
+    }
 }
 
 #[test]

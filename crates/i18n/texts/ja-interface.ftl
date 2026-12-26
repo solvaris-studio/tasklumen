@@ -183,6 +183,7 @@ end-title-one = { $app } (PID { $pid }) を終了しますか?
 end-title-many = { $count } 個のタスクを終了しますか?
 end-text = 保存するかどうかを確認できません。保存していない作業は失われます。
 end-text-many = 保存するかどうかを確認できません。保存していない作業は失われます。
+end-text-started = 起動したものもすべて終了します。プロセスは合計 { $count } 個です。保存するかどうかを確認できません。保存していない作業は失われます。
 end-text-windows = これは Windows の一部です。Windows が動作を停止するか、再起動する可能性があります。
 end-cancel = キャンセル
 end-failed = { $app } を終了できませんでした。Windows が許可していません。
@@ -438,6 +439,11 @@ value-per-second = 1 秒あたり { $count }
 value-active = 使用中 { $pct }
 value-uptime = { $days } 日 { $hours } 時間
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = 設定ファイルを読み取れないため、何も記録されず、ここでは何も変更できません。Tasklumen は数秒間再試行し、次回の起動時にもう一度試します。
+settings-damaged = 設定ファイルが壊れていたため、Tasklumen は既定の設定に戻りました。記録しないアプリの一覧も空になっています。
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = 履歴
@@ -494,7 +500,7 @@ ask-delete-all = すべての履歴を削除しますか?
 ask-delete-all-text = 直近 { $days } 日間の履歴がこの PC から削除され、元に戻せません。設定はそのまま残ります。
 ask-delete-hour = 直近 1 時間の履歴を削除しますか?
 ask-delete-day = 直近 24 時間の履歴を削除しますか?
-ask-delete-part-text = 元に戻せません。設定はそのまま残ります。
+ask-delete-part-text = 「アプリの履歴」は 1 日単位で集計するため、この時間を含む日の分はすべて削除されます。削除した履歴は元に戻せません。設定はそのまま残ります。
 ask-delete-button = 削除
 ask-turn-off = 履歴をオフにしますか?
 ask-turn-off-text = 直近 { $days } 日間の履歴がこの PC から削除され、今後は何も保存されません。元に戻せません。
@@ -723,6 +729,17 @@ look-when = { $from } – { $to }、{ $length }。
 look-show-app = { $app } を [プロセス] で表示
 look-app-gone = { $app } は現在実行されていません。
 look-open = 振り返り
+look-range-off = 履歴はそれほど長く保存されません。
+look-list = PC を遅くしたもの
+look-row = { $time }、{ $title }、{ $length }
+look-row-day = { $day }、{ $time }、{ $title }、{ $length }
+look-picture = { $range }。{ $times }。{ $count ->
+    [0] 線より上になったことはありません。
+   *[other] 線より上になったのは { $count } 回です。
+}
+look-picture-gap = { $times }、{ $words }。
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }。{ $times }。
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -746,6 +763,7 @@ theme-refused = このファイルは Tasklumen のテーマではありませ�
 
 ## For the screen reader only
 
+a11y-head = { $head }。{ $text }
 a11y-percent = { $value } パーセント
 a11y-kilobytes = { $value } キロバイト
 a11y-megabytes = { $value } メガバイト

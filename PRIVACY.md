@@ -32,8 +32,14 @@ These rules apply to every release:
   answer is up to it: most assistants send what they read to their maker. Turn the switch off, and the next
   question gets no answer.
 - **History** is a file in your user folder, or next to the program in the portable version. It is kept for
-  30 days unless you choose otherwise, and you can turn it off or delete it. When you remove Tasklumen, it
-  asks whether the history and your settings should go too.
+  30 days unless you choose otherwise, and you can turn it off or delete it. What is older is deleted while
+  Tasklumen runs. After more than a day without a run, some of it can stay for another day or until a later
+  start, because Tasklumen first makes sure that the clock of the PC is right. When you remove Tasklumen, it
+  asks whether the history and your settings should go too; the folder `update`, see below, goes with them.
+  While it is off, nothing is recorded, also not in memory, so nothing of that time is there when you turn it
+  on again. The same holds while the settings cannot be read. A damaged settings file is kept as
+  `settings.bad-` with a number, next to the new one, and nothing is recorded, also not in memory, until the
+  window has told you again that a history is kept.
 - **Find** keeps nothing of what you look for. If the path leads to another computer, the app asks you
   first, each time. Only after your yes does Windows open the path there, and it signs in to that
   computer with your name, as Explorer does.
@@ -41,9 +47,10 @@ These rules apply to every release:
   the newest version. GitHub sees your IP address, as with any download; what it does with it is in
   [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
   The app keeps the date of the last answer in its settings, and what that answer said in a folder `update` next
-  to them. You can turn the check off. Only when you press Install does the app download the new version from
-  GitHub, into the same folder; setup checks it again before it installs it, or in a copy for one user or a
-  portable copy the app itself. The app deletes it once it is not newer than the version you have.
+  to them. You can turn the check off, and after a damaged settings file it is off until you turn it on again.
+  Only when you press Install does the app download the new version from GitHub, into the same folder; setup
+  checks it again before it installs it, or in a copy for one user or a portable copy the app itself. The app
+  deletes it once it is not newer than the version you have.
 - **Crash reports** are sent only after you agree, each time or always. They contain the version, the
   version of Windows and the place in the code, and no names of your processes, your files or users. The
   version says whether it is the one for x64 or ARM64, and that of Windows is the exact one, such as
@@ -52,7 +59,8 @@ These rules apply to every release:
   a crash anywhere else. When Tasklumen crashes, it writes the report into the file `crash.json` next to the
   settings, and nothing else about the crash. The next start asks you and shows the report as it would be
   sent, sends it, or deletes it, as you chose. If it crashes before it has read the settings, it writes the
-  file in any case, and with "Never" the next start deletes it.
+  file in any case, and with "Never" the next start deletes it. After a damaged settings file the choice is
+  "Never" again, and while the settings cannot be read, nothing is asked, sent or deleted.
   The reports go to Solvaris, the publisher of Tasklumen, on a server at Cloudflare. The server keeps what is in a
   report and the day on which it arrived, without the time. Equal reports of a day become one entry with a
   number, so the entry of a rare crash can stand for a single PC, but it does not say which. The server deletes

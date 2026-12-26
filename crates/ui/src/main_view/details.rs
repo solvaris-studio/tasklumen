@@ -5,6 +5,7 @@ use super::{
     MainView,
     grid::{self, Reads as _},
     pages::{M, button},
+    shapes::{self, Shapes as _},
     stops::{Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
@@ -15,14 +16,11 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, ClipboardItem, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    ScrollStrategy, StatefulInteractiveElement as _, Styled as _, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px, uniform_list,
+    ScrollStrategy, StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    prelude::FluentBuilder as _, px, uniform_list,
 };
 use std::rc::Rc;
-use tasklumen_core::model::{RowRef, Snapshot};
+use tasklumen_core::model::{ProcId, RowRef, Snapshot};
 
 const R: f32 = 40.;
 const ROW: f32 = 32.;
@@ -82,7 +80,7 @@ fn cell(
     match &cell.why {
         Some(why) => {
             let why = why.clone();
-            face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx))
                 .into_any_element()
         }
         None => face.into_any_element(),
@@ -92,6 +90,13 @@ fn cell(
 impl MainView {
     pub(super) fn details_table(&self, snapshot: Option<&Snapshot>) -> Option<Table> {
         details::table(snapshot, &self.details, &self.table.filter, &self.texts)
+    }
+
+    /// The selected process, if its row is in the table. The filter can hide it, and what cannot be
+    /// seen is not ended or copied.
+    fn details_chosen(&self, snapshot: Option<&Snapshot>) -> Option<ProcId> {
+        let table = self.details_table(snapshot)?;
+        table.rows.iter().find(|row| row.selected).map(|row| row.id)
     }
 
     pub(super) fn details_page(
@@ -132,10 +137,9 @@ impl MainView {
             f32::from(window.viewport_size().width) - super::pages::list_width(window) - M - R;
         let shown = Rc::new(details::fit(room, self.details.sort));
 
-        let target = self
-            .details
-            .selected
-            .and_then(|id| processes::target(snapshot, RowRef::Process(id), &self.texts));
+        let chosen = table.rows.iter().find(|row| row.selected);
+        let target = chosen
+            .and_then(|row| processes::target(snapshot, RowRef::Process(row.id), &self.texts));
         let commands = h_flex()
             .w_full()
             .ps(px(M))
@@ -177,8 +181,8 @@ impl MainView {
                 .h_full()
                 .pt(px(8.))
                 .cursor_pointer()
-                .when(sorted, |face| face.bg(palette.well))
-                .hover(|style| style.bg(palette.well))
+                .when(sorted, |face| face.band(palette))
+                .pointed(Some(palette.well), palette)
                 .child(
                     words(small)
                         .text_color(palette.ink_2)
@@ -267,6 +271,8 @@ impl MainView {
             range
                 .map(|at| {
                     let row = &drawn[at];
+                    let colours = palette.chosen(row.selected);
+                    let palette = &*colours;
                     let id = row.id;
                     let view = view.clone();
                     let cells = Sort::COLUMNS
@@ -296,8 +302,8 @@ impl MainView {
                         .ps(px(M))
                         .pe(px(R))
                         .relative()
-                        .when(row.selected, |line| line.bg(palette.raise))
-                        .hover(|style| style.bg(palette.hover))
+                        .chosen_row(row.selected, palette)
+                        .pointed(Some(palette.hover), palette)
                         .child(
                             words(body)
                                 .id("name")
@@ -364,7 +370,7 @@ impl MainView {
             }))
             .on_action(cx.listener(|this, _: &crate::EndTask, window, cx| {
                 let snapshot = this.latest();
-                let target = this.details.selected.and_then(|id| {
+                let target = this.details_chosen(snapshot.as_deref()).and_then(|id| {
                     processes::target(snapshot.as_deref(), RowRef::Process(id), &this.texts)
                 });
                 if let Some(target) = target {
@@ -373,7 +379,7 @@ impl MainView {
             }))
             .on_action(cx.listener(|this, _: &crate::Copy, _, cx| {
                 let snapshot = this.latest();
-                let row = this.details.selected.and_then(|id| {
+                let row = this.details_chosen(snapshot.as_deref()).and_then(|id| {
                     let procs = snapshot.as_ref()?.procs.data.value()?;
                     let row = procs.get(id)?;
                     Some(format!("{}\t{}", this.texts.name(&row.name), id.pid))

@@ -89,12 +89,24 @@ pub(crate) fn settled(
 
 /// Whether Tasklumen goes on without a window: the user wants it, and the icon is there.
 pub(crate) fn stays() -> bool {
-    settings::current().tray.stay == Some(true) && THERE.load(Ordering::Relaxed)
+    let stay = settings::current().tray.stay;
+    wants_to_stay(settings::are_read(), stay, *START.lock()) && THERE.load(Ordering::Relaxed)
 }
 
-/// Whether the user has to be asked before the window closes.
+/// While the settings are not read, nobody knows the answer of the user. Then the start with Windows
+/// says the same: it only brings the icon, and who turns the icon off turns it off too.
+fn wants_to_stay(are_read: bool, stay: Option<bool>, start: Start) -> bool {
+    if are_read {
+        stay == Some(true)
+    } else {
+        matches!(start, Start::On | Start::Refused(true))
+    }
+}
+
+/// Whether the user has to be asked before the window closes. Not while the settings cannot be read:
+/// perhaps they hold an answer, and a new one could not be kept.
 pub(crate) fn has_to_ask() -> bool {
-    settings::current().tray.stay.is_none() && THERE.load(Ordering::Relaxed)
+    settings::are_read() && settings::current().tray.stay.is_none() && THERE.load(Ordering::Relaxed)
 }
 
 /// The program ends: the icon goes with it. Otherwise it would stay until the pointer moves over it.
@@ -351,5 +363,23 @@ fn open_inbox() {
 fn in_background(work: impl FnOnce() + Send + 'static) {
     if let Err(error) = thread::Builder::new().name("tray-open".into()).spawn(work) {
         eprintln!("Nothing could be opened: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn while_the_settings_are_not_read_the_start_with_windows_answers() {
+        for start in [Start::On, Start::Refused(true)] {
+            assert!(wants_to_stay(false, None, start), "{start:?}");
+            assert!(!wants_to_stay(true, None, start), "{start:?}");
+            assert!(!wants_to_stay(true, Some(false), start), "{start:?}");
+        }
+        for start in [Start::Off, Start::Refused(false)] {
+            assert!(!wants_to_stay(false, None, start), "{start:?}");
+            assert!(wants_to_stay(true, Some(true), start), "{start:?}");
+        }
     }
 }
