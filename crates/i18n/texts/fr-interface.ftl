@@ -186,6 +186,7 @@ menu-details = Afficher les détails
 menu-file = Ouvrir l’emplacement du fichier
 menu-copy = Copier le nom et le PID
 end-title = Terminer { $app } ?
+end-title-one = Terminer { $app } (PID { $pid }) ?
 end-title-many = Terminer { $count } tâches ?
 end-text = Elle ne pourra pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
 end-text-many = Elles ne pourront pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
@@ -876,6 +877,7 @@ a11y-sorted-up = Trié par { $column }, du plus petit au plus grand
 
 ## The names of groups that are parts of Windows
 title-shared-host = Hôte de service ({ $count } services)
+title-nothing-to-see = (nom sans caractères visibles)
 title-virtual-machines = Machines virtuelles
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -982,6 +984,10 @@ find-folder-itself = Le dossier lui-même
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } et { $count } autres
 find-more = et { $count } autres
+find-rows-more = { $count ->
+    [one] { $count } autre connexion n’est pas affichée.
+   *[other] { $count } autres connexions ne sont pas affichées.
+}
 find-so-far = { $count } jusqu’ici
 find-entries = { $count ->
     [one] { $count } entrée

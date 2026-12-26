@@ -200,7 +200,7 @@ fn clock(start: u64, utc_offset_s: i64) -> String {
 
 fn person_name(texts: &Texts, session: &SessionRow) -> String {
     match &session.user {
-        Sig::Value(user) => user.to_string(),
+        Sig::Value(user) => texts.name(user).into_owned(),
         Sig::Unavailable(_) => texts
             .text("users-session", &[("id", Value::Number(session.id.into()))])
             .unwrap_or_default(),
@@ -263,9 +263,10 @@ pub(crate) fn table(
         let who = of(row);
         sums.entry(who).or_default().add(row);
         all.add(row);
-        let name = apps
-            .and_then(|apps| apps.group(row.group))
-            .map_or_else(|| row.name.to_string(), |group| texts.title(&group.title));
+        let name = apps.and_then(|apps| apps.group(row.group)).map_or_else(
+            || texts.name(&row.name).into_owned(),
+            |group| texts.title(&group.title),
+        );
         groups
             .entry((who, row.group))
             .or_insert_with(|| (Sum::default(), name))

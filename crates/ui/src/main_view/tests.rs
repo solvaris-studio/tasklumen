@@ -1248,6 +1248,7 @@ mod crash_reports;
 mod direction;
 mod find;
 mod first_run;
+mod foreign_names;
 mod keyboard;
 mod minute;
 mod now;
