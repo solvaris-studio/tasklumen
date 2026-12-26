@@ -303,7 +303,10 @@ pub(crate) fn question(ask: Ask, state: &HistoryState, texts: &Texts) -> Questio
         ),
         Ask::LeaveOut(app) => (
             texts
-                .text("ask-not-record", &[("app", Value::Text(app.name))])
+                .text(
+                    "ask-not-record",
+                    &[("app", Value::Text(texts.name(&app.name).into_owned()))],
+                )
                 .unwrap_or_default(),
             word(texts, "ask-not-record-text"),
             word(texts, "ask-not-record-button"),

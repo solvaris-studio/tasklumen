@@ -805,11 +805,8 @@ impl MainView {
     ) -> Option<gpui_kit::AnyElement> {
         let target = self.question.clone()?;
         let texts = &self.texts;
-        let app = || tasklumen_i18n::Value::Text(target.name.clone());
         let word = |id: &str| texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-        let heading = texts
-            .text("end-title", &[("app", app())])
-            .unwrap_or_default();
+        let heading = processes::end_title(&target, texts);
         let reason = word(if target.windows {
             "end-text-windows"
         } else {

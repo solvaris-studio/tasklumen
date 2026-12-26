@@ -1,6 +1,8 @@
 //! Text on its way to the console, to a file or to another program.
 
 use std::io::{self, ErrorKind, Write};
+use tasklumen_core::shown;
+use tasklumen_i18n::Texts;
 use unicode_width::UnicodeWidthStr;
 use windows::Win32::System::Console::{
     CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_OUTPUT_HANDLE,
@@ -39,16 +41,22 @@ pub(crate) fn width() -> usize {
     }
 }
 
-/// Without characters that mean something else to a console than a letter. The name of an app or of
-/// a window can hold anything, also what moves the cursor or turns the direction of the text.
+/// The texts of an answer. With `--json` a script reads it, and gets every name whole. In a table, and
+/// in the answers of `tl mcp`, the middle of a long one is left out.
+pub(crate) fn texts(json: bool) -> Texts {
+    let texts = Texts::english();
+    if json {
+        texts.with_whole_names()
+    } else {
+        texts
+    }
+}
+
+/// Without characters that mean something else to a console, or to an AI assistant, than a letter. The
+/// name of an app or of a window can hold anything, also what moves the cursor, turns the direction of
+/// the text or is not seen.
 pub(crate) fn clean(text: &str) -> String {
-    let acts = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}')
-            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-            || matches!(c, '\u{2028}' | '\u{2029}')
-    };
-    text.chars().filter(|c| !acts(*c)).collect()
+    shown::line(text).into_owned()
 }
 
 /// Breaks a text between words, so that no line has more than `width` columns. Only a word that is
@@ -119,7 +127,10 @@ mod tests {
 
     #[test]
     fn a_name_cannot_act_on_the_console() {
-        assert_eq!(clean("App\u{1b}[2J\r\n\u{202e}A\u{9b}"), "App[2JA");
+        assert_eq!(clean("App\u{1b}[2J\r\n\u{202e}A\u{9b}"), "App[2J A");
+        assert_eq!(clean("a\u{200b}b\u{e0041}\u{2060}c"), "abc");
+        // A letter of Persian that joins no other.
+        assert_eq!(clean("می\u{200c}خواهم"), "می\u{200c}خواهم");
         assert_eq!(clean("דפדפן é 浏"), "דפדפן é 浏");
     }
 

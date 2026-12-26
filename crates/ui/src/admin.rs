@@ -339,8 +339,8 @@ fn with(texts: &Texts, id: &str, values: &[(&str, Value)]) -> String {
     texts.text(id, values).unwrap_or_else(|| id.to_owned())
 }
 
-fn name(name: &str) -> (&'static str, Value) {
-    ("name", Value::Text(name.to_owned()))
+fn name(raw: &str, texts: &Texts) -> (&'static str, Value) {
+    ("name", Value::Text(texts.name(raw).into_owned()))
 }
 
 fn count(count: usize) -> (&'static str, Value) {
@@ -371,7 +371,7 @@ fn names(names: &[&str], texts: &Texts) -> String {
     let shown = names
         .iter()
         .take(NAMES)
-        .copied()
+        .map(|name| texts.name(name))
         .collect::<Vec<_>>()
         .join(", ");
     match names.len().saturating_sub(NAMES) {
@@ -390,7 +390,11 @@ pub(crate) fn question(work: &Work, texts: &Texts) -> Option<Question> {
         return None;
     };
     let op = ask.word();
-    let title = with(texts, &format!("admin-title-{op}"), &[name(ask.name())]);
+    let title = with(
+        texts,
+        &format!("admin-title-{op}"),
+        &[name(ask.name(), texts)],
+    );
     // The one that was asked for comes last; the others need it.
     let others: Vec<&str> = targets
         .split_last()
@@ -464,7 +468,7 @@ pub(crate) fn note(admin: &Admin, page: Kind, texts: &Texts) -> Option<String> {
         Work::Acting(ask) => with(
             texts,
             &format!("admin-acting-{}", ask.word()),
-            &[name(ask.name())],
+            &[name(ask.name(), texts)],
         ),
         Work::Done { ask, results } => done(ask, results, texts),
         Work::Failed { why: failure, .. } => match failure {
@@ -480,7 +484,7 @@ pub(crate) fn note(admin: &Admin, page: Kind, texts: &Texts) -> Option<String> {
             } => with(
                 texts,
                 "admin-refused",
-                &[name(who), ("why", Value::Text(why(*refusal, texts)))],
+                &[name(who, texts), ("why", Value::Text(why(*refusal, texts)))],
             ),
         },
     };
@@ -494,11 +498,15 @@ fn done(ask: &Ask, results: &[(String, Outcome)], texts: &Texts) -> String {
         .find(|(_, outcome)| !matches!(outcome, Outcome::Done | Outcome::AlreadyGone));
     let Some((who, outcome)) = failed else {
         return match results.len().saturating_sub(1) {
-            0 => with(texts, &format!("admin-done-{op}"), &[name(ask.name())]),
+            0 => with(
+                texts,
+                &format!("admin-done-{op}"),
+                &[name(ask.name(), texts)],
+            ),
             more => with(
                 texts,
                 &format!("admin-done-{op}-more"),
-                &[name(ask.name()), count(more)],
+                &[name(ask.name(), texts), count(more)],
             ),
         };
     };
@@ -515,7 +523,7 @@ fn done(ask: &Ask, results: &[(String, Outcome)], texts: &Texts) -> String {
     with(
         texts,
         &format!("admin-not-{op}"),
-        &[name(who), ("why", Value::Text(reason))],
+        &[name(who, texts), ("why", Value::Text(reason))],
     )
 }
 
