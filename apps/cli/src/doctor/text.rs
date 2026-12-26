@@ -1,6 +1,6 @@
 //! The report for people.
 
-use super::{App, REASONS, Report, kind_of_pc, windows};
+use super::{App, REASONS, Report, device, kind_of_pc, windows};
 use crate::output::{clean, width, wrap};
 use std::fmt::Write as _;
 use tasklumen_core::model::{CollectorCost, CollectorState, GpuKind, ServiceLink, Sig, Why};
@@ -66,8 +66,8 @@ fn about_the_pc(report: &Report) -> Vec<String> {
         ),
     ];
     let cpu = &statics.cpu;
-    let name = cpu.name.value().map_or("Unknown processor", |name| &**name);
-    let mut line = clean(name);
+    let name = device(cpu.name.value().map(|name| &**name));
+    let mut line = name.unwrap_or_else(|| "Unknown processor".to_owned());
     if let Some(cores) = cpu.cores.value() {
         let _ = write!(line, ", {cores} cores");
     }
@@ -84,7 +84,7 @@ fn about_the_pc(report: &Report) -> Vec<String> {
             GpuKind::Gpu => "Unknown graphics card",
             GpuKind::Npu => "Unknown processor for AI",
         };
-        let name = clean(name.unwrap_or(unknown));
+        let name = device(name).unwrap_or_else(|| unknown.to_owned());
         lines.push(match driver {
             Some(driver) => format!("{name}, driver {}", clean(driver)),
             None => name,

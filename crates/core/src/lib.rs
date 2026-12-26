@@ -16,4 +16,5 @@ pub mod model;
 pub mod naming;
 pub mod replay;
 pub mod rules;
+pub mod shown;
 pub mod sim;

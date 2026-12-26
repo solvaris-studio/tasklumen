@@ -114,17 +114,18 @@ struct Table {
 }
 
 pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
+    let texts = output::texts(options.json);
+    let found = measure(options, &texts)?;
     let words = if options.json {
-        answer(options)?
+        json::of(&found)?
     } else {
-        let texts = Texts::english();
-        text::of(&measure(options, &texts)?, &texts)
+        text::of(&found, &texts)
     };
     output::print(&words).context("The answer could not be written")?;
     Ok(ExitCode::SUCCESS)
 }
 
-/// The answer as `--json` prints it.
+/// The answer for an assistant: the fields of `--json`, with long names cut.
 pub(crate) fn answer(options: &Options) -> anyhow::Result<String> {
     Ok(json::of(&measure(options, &Texts::english())?)?)
 }
@@ -186,7 +187,7 @@ fn table(snapshot: &Snapshot, options: &Options, texts: &Texts) -> Option<Table>
         let members = apps.iter().flat_map(|app| &app.members);
         let rows = members.filter_map(|id| procs.get(*id));
         rows.map(|row| Line {
-            name: row.name.to_string(),
+            name: texts.name(&row.name).into_owned(),
             pids: vec![row.id.pid],
             parent: row.parent.map(|parent| parent.pid),
             depth: 0,
