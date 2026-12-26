@@ -217,6 +217,8 @@ pub mod exit {
     /// because the user wants it, its app has not ended, or programs use its files. A copy that is
     /// gone ends with [`OK`], also if settings and history stay.
     pub const NOT_REMOVED: u32 = 14;
+    /// The app: it has crashed, and Windows had not ended it after some time.
+    pub const CRASH_HELD: u32 = 15;
 
     /// Setup: it failed, and almost always everything is as it was before. If the way back failed
     /// too, or the new version is in place and something around it is not done, the next setup
