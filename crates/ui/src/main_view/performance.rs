@@ -6,6 +6,7 @@ use super::{
     grid::Reads as _,
     pages::M,
     paragraph,
+    shapes::{self, Drawn as _, Shapes as _, tip},
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
     title_bar::measure,
 };
@@ -19,8 +20,10 @@ use gpui_kit::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Role,
     Stateful, StatefulInteractiveElement as _, Styled as _, Window,
     accesskit::{Node, Toggled},
-    component::{tooltip::Tooltip, v_flex},
-    div, px, rgb,
+    component::v_flex,
+    div,
+    prelude::FluentBuilder as _,
+    px, rgb,
 };
 use tasklumen_core::model::{Page, PerfView, Section, Snapshot};
 
@@ -44,9 +47,12 @@ fn words(role: TypeRole) -> gpui_kit::Div {
         .line_height(role.line)
 }
 
-/// The two colours of two series in one chart (`system.md` 3.6).
-fn series(dark: bool) -> [Hsla; 2] {
-    if dark {
+/// The two colours of two series in one chart (`system.md` 3.6). In a contrast theme only their
+/// shapes differ.
+fn series(palette: &Palette) -> [Hsla; 2] {
+    if palette.contrast.is_some() {
+        [palette.ink; 2]
+    } else if palette.dark {
         [rgb(0x5B9BDC).into(), rgb(0xC9588F).into()]
     } else {
         [rgb(0x2A6FB0).into(), rgb(0xA83A74).into()]
@@ -216,8 +222,12 @@ impl MainView {
             .gap(px(12.))
             .rounded(px(4.))
             .cursor_pointer()
-            .when_open(open, palette)
-            .hover(|style| style.bg(palette.well))
+            .relative()
+            .open_page(open, palette)
+            .children(
+                (open && palette.contrast.is_some()).then(|| shapes::bar(18., palette.accent)),
+            )
+            .pointed(Some(palette.well), palette)
             .child(tube(entry.fill, entry.lit, 8., 34., palette))
             .child(
                 v_flex()
@@ -274,6 +284,7 @@ impl MainView {
                     .items_center()
                     .rounded(px(4.));
                 if at == 0 {
+                    let palette = palette.chosen(true);
                     chip.bg(palette.well)
                         .text_color(palette.ink)
                         .font_weight(small.strong)
@@ -285,7 +296,7 @@ impl MainView {
                         .aria_description(later.clone())
                         .text_color(palette.ink_off)
                         .child(label)
-                        .tooltip(move |window, cx| Tooltip::new(later.clone()).build(window, cx))
+                        .tooltip(move |window, cx| tip(later.clone(), window, cx))
                         .into_any_element()
                 }
             }))
@@ -414,7 +425,7 @@ impl MainView {
                                 div()
                                     .h(px(8.))
                                     .w(px((width * 0.22 * row.share).max(1.).floor()))
-                                    .bg(palette.column),
+                                    .quiet(palette.column, palette),
                             ),
                         )
                         .child(
@@ -476,10 +487,12 @@ pub(super) fn tube(
         .flex_col()
         .justify_end()
         .children(filled.filter(|height| *height > 0.).map(|height| {
-            div()
-                .w_full()
-                .h(px(height))
-                .bg(if lit { palette.lit } else { palette.column })
+            let fill = div().w_full().h(px(height));
+            if lit {
+                fill.bg(palette.lit)
+            } else {
+                fill.capped(palette.column, palette)
+            }
         }))
         .into_any_element()
 }
@@ -503,13 +516,15 @@ fn chart_view(
     );
     let (height, pitch) = (chart.height, layout.pitch);
     let plot = layout.width - RULER;
-    let colours = series(palette.dark);
+    let colours = series(palette);
     let two = chart.lines.len() > 1;
     let y = |at: f32| height - (height * at).round();
 
     let mut area = div().relative().w(px(layout.width)).h(px(height));
-    // The grid at every numeral but zero.
-    for (at, _) in chart.ticks.iter().skip(1) {
+    // The grid at every numeral but zero. A contrast theme has none: its lines would be as strong as
+    // the columns.
+    let grid = chart.ticks.iter().skip(1);
+    for (at, _) in grid.filter(|_| palette.contrast.is_none()) {
         area = area.child(
             div()
                 .absolute()
@@ -567,7 +582,7 @@ fn chart_view(
                                     .w(px(wide))
                                     .top(px((top - 2.).max(0.)))
                                     .h(px(2.))
-                                    .bg(palette.column),
+                                    .bg(palette.cap()),
                             );
                     }
                 }
@@ -806,8 +821,9 @@ fn cores_view(
                         .relative()
                         .w(px(column))
                         .h(px(HIGH))
-                        .border_t_1()
-                        .border_color(palette.rule)
+                        .when(palette.contrast.is_none(), |column| {
+                            column.border_t_1().border_color(palette.rule)
+                        })
                         .child(
                             div()
                                 .absolute()
@@ -815,7 +831,7 @@ fn cores_view(
                                 .left_0()
                                 .w_full()
                                 .h(px(fill))
-                                .bg(palette.column),
+                                .quiet(palette.column, palette),
                         )
                         .child(
                             div()
@@ -922,7 +938,7 @@ fn facts_view(
         match &fact.why {
             Some(why) => {
                 let why = why.clone();
-                line.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+                line.tooltip(move |window, cx| tip(why.clone(), window, cx))
                     .into_any_element()
             }
             None => line.into_any_element(),
@@ -1057,7 +1073,14 @@ fn map_view(
                 .p(px(7.))
                 .overflow_hidden()
                 .bg(fill(group.section));
-            if tile.lit {
+            // In a contrast theme the lit tile is filled, and its words have the colour of the ground.
+            let ink = match palette.contrast.filter(|_| tile.lit) {
+                Some(colors) => colors.window,
+                None => palette.ink,
+            };
+            if tile.lit && palette.contrast.is_some() {
+                face = face.bg(palette.lit);
+            } else if tile.lit {
                 face = face.border_2().border_color(palette.lit);
             }
             // Words in a tile, the first that fits, never cut (`system.md` 11.4): name and value,
@@ -1073,9 +1096,7 @@ fn map_view(
             };
             let (name_h, value_h) = (lines * f32::from(small.line), f32::from(value.line));
             if w >= 34. && lines > 0. && name_h <= inside_h {
-                let name = words(small)
-                    .text_color(palette.ink)
-                    .child(tile.name.clone());
+                let name = words(small).text_color(ink).child(tile.name.clone());
                 face = face.child(if lines == 1. {
                     name.whitespace_nowrap()
                 } else {
@@ -1084,7 +1105,7 @@ fn map_view(
                 if name_h + value_h <= inside_h && wide(&tile.value) * 1.1 <= inside_w {
                     face = face.child(
                         words(value)
-                            .text_color(palette.ink)
+                            .text_color(ink)
                             .whitespace_nowrap()
                             .child(tile.value.clone()),
                     );
@@ -1092,6 +1113,20 @@ fn map_view(
             }
             area = area.child(face);
         }
+    }
+    if palette.contrast.is_some() {
+        // Between the tiles the ground shows through. At the top and the start there is none.
+        area = area.child(
+            div()
+                .absolute()
+                .inset_s(px(0.))
+                .top_0()
+                .w(px(map.free.0))
+                .h_full()
+                .border_t(px(1.))
+                .border_s(px(1.))
+                .border_color(palette.ink_3),
+        );
     }
     // The scale under it, a tick for each step and a numeral at every fourth.
     let mut ruler = div()
@@ -1148,14 +1183,4 @@ fn map_view(
         .child(area)
         .child(ruler)
         .into_any_element()
-}
-
-trait Open: Sized {
-    fn when_open(self, open: bool, palette: &Palette) -> Self;
-}
-
-impl<E: gpui_kit::Styled> Open for E {
-    fn when_open(self, open: bool, palette: &Palette) -> Self {
-        if open { self.bg(palette.well) } else { self }
-    }
 }

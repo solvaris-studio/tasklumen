@@ -7,7 +7,8 @@ use super::{
     MainView,
     grid::{self, Reads as _},
     pages::M,
-    settings::switch,
+    settings::{locked_switch, switch},
+    shapes::{self, Shapes as _},
     stops::frame,
 };
 use crate::direction::{Sides as _, h_flex};
@@ -20,11 +21,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Role,
-    StatefulInteractiveElement as _, Styled as _, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px,
+    StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    prelude::FluentBuilder as _, px,
 };
 use std::sync::Arc;
 use tasklumen_core::model::{Consumer, Query, Refused};
@@ -74,7 +72,7 @@ pub(super) fn cell(
     match &cell.why {
         Some(why) => {
             let why = why.clone();
-            face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx))
                 .into_any_element()
         }
         None => face.into_any_element(),
@@ -351,6 +349,8 @@ impl MainView {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let colours = palette.chosen(row.selected);
+        let palette = &*colours;
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
@@ -401,6 +401,8 @@ impl MainView {
         let on = row.on == Some(true);
         let track = if row.locked.is_none() {
             switch(on, palette)
+        } else if palette.contrast.is_some() {
+            locked_switch(on, palette)
         } else {
             // It shows the state, and the tooltip says why it cannot be used.
             h_flex()
@@ -441,9 +443,7 @@ impl MainView {
             .child(track)
             .child(words(body).text_color(palette.ink_2).child(state));
         let switch = match row.locked.clone() {
-            Some(why) => {
-                face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
-            }
+            Some(why) => face.tooltip(move |window, cx| shapes::tip(why.clone(), window, cx)),
             None => {
                 let key = key.clone();
                 // The click also reaches the row, which becomes the selected one.
@@ -472,8 +472,8 @@ impl MainView {
             .pe(px(R))
             .cursor_pointer()
             .relative()
-            .when(row.selected, |line| line.bg(palette.raise))
-            .hover(|style| style.bg(palette.hover))
+            .chosen_row(row.selected, palette)
+            .pointed(Some(palette.hover), palette)
             .child(
                 h_flex()
                     .id("name")

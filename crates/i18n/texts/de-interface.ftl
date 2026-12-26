@@ -190,6 +190,7 @@ end-title-one = { $app } (PID { $pid }) beenden?
 end-title-many = { $count } Tasks beenden?
 end-text = Es kann nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
 end-text-many = Sie können nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
+end-text-started = Damit endet auch alles, was es gestartet hat, zusammen { $count } Prozesse. Sie können nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit darin geht verloren.
 end-text-windows = Das ist ein Teil von Windows. Windows funktioniert dann vielleicht nicht mehr oder startet neu.
 end-cancel = Abbrechen
 end-failed = { $app } konnte nicht beendet werden. Windows lässt das nicht zu.
@@ -482,6 +483,11 @@ value-per-second = { $count } pro Sekunde
 value-active = zu { $pct } ausgelastet
 value-uptime = { $days } Tage { $hours } Std.
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Die Datei der Einstellungen kann nicht gelesen werden. Deshalb wird nichts aufgezeichnet, und hier lässt sich nichts ändern. Tasklumen versucht es noch einige Sekunden und dann wieder beim nächsten Start.
+settings-damaged = Die Datei der Einstellungen war beschädigt, deshalb gelten wieder die Standardwerte. Auch die Liste der Apps, die nicht aufgezeichnet werden, ist leer.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Verlauf
@@ -544,7 +550,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Den Verlauf der letzten Stunde löschen?
 ask-delete-day = Den Verlauf der letzten 24 Stunden löschen?
-ask-delete-part-text = Er kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
+ask-delete-part-text = „App-Verlauf“ zählt ganze Tage zusammen. Deshalb wird dort jeder Tag, den dieser Zeitraum berührt, vollständig gelöscht. Ein gelöschter Verlauf kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
 ask-delete-button = Löschen
 ask-turn-off = Den Verlauf ausschalten?
 ask-turn-off-text = { $days ->
@@ -812,6 +818,18 @@ look-when = Von { $from } bis { $to }, { $length }.
 look-show-app = { $app } in Prozesse zeigen
 look-app-gone = { $app } läuft gerade nicht.
 look-open = Rückblick
+look-range-off = So lange wird der Verlauf nicht aufbewahrt.
+look-list = Was den PC gebremst hat
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nichts lag über der Linie.
+    [one] Einmal über der Linie.
+   *[other] { $count }-mal über der Linie.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -841,6 +859,7 @@ theme-refused = Diese Datei ist kein Tasklumen-Design.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $value } Prozent
 a11y-kilobytes = { $value } Kilobyte
 a11y-megabytes = { $value } Megabyte

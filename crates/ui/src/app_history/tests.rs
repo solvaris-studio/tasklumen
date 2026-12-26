@@ -203,6 +203,19 @@ fn reading_nothing_and_off_have_no_rows() {
 }
 
 #[test]
+fn while_the_settings_cannot_be_read_it_does_not_say_that_the_history_is_off() {
+    let texts = Texts::english();
+    let state = HistoryState {
+        choices: Choices::Unknown,
+        keep: false,
+        ..HistoryState::default()
+    };
+    let shown = page_with(&Asked::default(), &state, 0, &texts);
+    assert_eq!(shown.note, texts.text("settings-unreadable", &[]));
+    assert!(shown.rows.is_empty() && !shown.can_clear);
+}
+
+#[test]
 fn the_first_day_is_the_date_of_this_pc() {
     let texts = Texts::english();
     // 2025-11-02 23:00 UTC is already 3 November two hours east of it.

@@ -1,5 +1,6 @@
 //! Starts that go wrong on request, so that tests can see what the user gets then.
 
+use tasklumen_core::history::{Deletion, HistoryControl};
 use windows::Win32::System::Diagnostics::Debug::{SEM_NOGPFAULTERRORBOX, SetErrorMode};
 
 /// Does what the variable `TASKLUMEN_START` says: `fails`, `hangs` or `panics`.
@@ -60,6 +61,53 @@ pub(crate) fn data() -> Option<std::path::PathBuf> {
     std::env::var_os("TASKLUMEN_DATA").map(Into::into)
 }
 
+/// Clicks in the settings of the history, as early as they can come, from the variable
+/// `TASKLUMEN_HISTORY`: `on`, `off`, `delete`, `told`, and a number for seconds to wait, with commas
+/// between them. Only in the folder of a test.
+pub(crate) fn click_history(control: &'static dyn HistoryControl) {
+    let (Ok(clicks), Some(_)) = (std::env::var("TASKLUMEN_HISTORY"), data()) else {
+        return;
+    };
+    let click = move || {
+        for click in clicks.split(',') {
+            eprintln!("A test clicks: {click}.");
+            match click {
+                "on" => control.set_keep(true),
+                "off" => control.set_keep(false),
+                "delete" => control.delete(Deletion::All),
+                "told" => control.told(),
+                seconds => {
+                    let seconds = seconds.parse().unwrap_or_default();
+                    std::thread::sleep(std::time::Duration::from_secs(seconds));
+                }
+            }
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("fault-clicks".into())
+        .spawn(click);
+}
+
+/// The disk never has what was written, if the variable `TASKLUMEN_DISK` is `hangs`.
+pub(crate) fn disk() {
+    if std::env::var_os("TASKLUMEN_DISK").is_some_and(|value| value == "hangs") {
+        loop {
+            std::thread::park();
+        }
+    }
+}
+
+/// The file of the history opens slowly the first time, if the variable `TASKLUMEN_DISK` is `slow`.
+pub(crate) fn slow_history() {
+    static OPENED: std::sync::Once = std::sync::Once::new();
+    if std::env::var_os("TASKLUMEN_DISK").is_some_and(|value| value == "slow") {
+        OPENED.call_once(|| {
+            eprintln!("The history opens slowly.");
+            std::thread::sleep(std::time::Duration::from_secs(10));
+        });
+    }
+}
+
 /// Where reports about crashes go, from the variable `TASKLUMEN_REPORTS`.
 pub(crate) fn reports() -> Option<String> {
     std::env::var("TASKLUMEN_REPORTS").ok()
@@ -90,9 +138,10 @@ pub(crate) fn panic_after_start() {
 /// What may never be in a report.
 const PRIVATE: &str = r"Somebody, D:\Home\Somebody\letter.docx";
 
-/// Once the setting for crash reports is known: `TASKLUMEN_CRASH` is `crashes` or `overflows`.
+/// Once the setting for crash reports is known: `TASKLUMEN_CRASH` is `crashes`, `overflows`, or
+/// `hangs` for a crash that never comes to its end.
 pub(crate) fn crash_after_start() {
-    if is_to_crash("crashes") {
+    if is_to_crash("crashes") || is_to_crash("hangs") {
         // SAFETY: Windows never puts anything at this address, so the program ends here. That is what
         // the test wants to see.
         unsafe { std::ptr::without_provenance_mut::<u8>(8).write_volatile(1) };
@@ -100,6 +149,18 @@ pub(crate) fn crash_after_start() {
     if is_to_crash("overflows") {
         overflow(1);
     }
+}
+
+/// The last step of a crash before Windows goes on: whether the app ends now. `hangs`: as if
+/// something held it.
+///
+/// The error mode that [`is_to_crash`] sets is not enough. With several apps at once Windows asked
+/// now and then all the same what to do about the crash, and waited for a click.
+pub(crate) fn ends_the_crash() -> bool {
+    while is_to_crash("hangs") {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+    is_to_crash("crashes") || is_to_crash("overflows")
 }
 
 fn overflow(depth: u64) -> u64 {

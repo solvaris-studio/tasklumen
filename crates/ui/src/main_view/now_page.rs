@@ -6,9 +6,12 @@ use super::{
     MainView,
     evidence::{self, Line, Place, Table},
     grid::Reads as _,
-    lit_paragraph, on,
+    heard::Heard as _,
+    lit_paragraph,
+    marked::Marked,
     pages::list_width,
     paragraph,
+    shapes::{self, Drawn as _, Shapes as _},
     stops::{self, Stop as _},
     title_bar,
 };
@@ -21,14 +24,12 @@ use crate::{
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Font, InteractiveElement as _, InteractiveText, IntoElement,
     ParentElement as _, Role, ScrollStrategy, StatefulInteractiveElement as _, Styled as _,
-    StyledText, TextRun, Window,
-    component::{tooltip::Tooltip, v_flex},
-    div, font, px,
+    TextRun, Window, component::v_flex, div, font, px,
 };
 use tasklumen_core::history::UserMark;
 use tasklumen_core::model::{GroupId, Page, PageRef, PerfView, RowRef, Snapshot};
 use tasklumen_core::rules::{ActionId, Verdict, VerdictState};
-use tasklumen_i18n::{Sentence, Span, Value};
+use tasklumen_i18n::{Sentence, Span, Texts, Value};
 
 /// The margins of the page at both sides.
 const SIDE: f32 = 40.;
@@ -391,25 +392,12 @@ impl MainView {
                                 div()
                                     .w_full()
                                     .h(px((34. * fill.clamp(0., 1.)).max(1.)))
-                                    .bg(palette.column)
+                                    .capped(palette.column, palette)
                             }));
-                        // The reader hears the reading with its detail, also where it is not shown.
                         let cell = h_flex()
                             .id(("now-reading", at))
                             .debug_selector(|| format!("now-reading-{at}"))
-                            .role(Role::Meter)
-                            .aria_label(reading.heard.clone())
-                            .aria_min_numeric_value(0.)
-                            .aria_max_numeric_value(100.);
-                        // In f64, as the words on the screen, so that the value is their number.
-                        let cell = match reading.fill {
-                            Some(fill) => cell.aria_numeric_value((f64::from(fill) * 100.).round()),
-                            None => cell,
-                        };
-                        let cell = match &reading.told {
-                            Some(told) => cell.aria_description(told.clone()),
-                            None => cell,
-                        };
+                            .measures(&reading);
                         let detail = reading.detail.filter(|_| !space.dense);
                         let cell = cell
                             .flex_1()
@@ -436,7 +424,7 @@ impl MainView {
                             None => cell,
                             Some(device) => cell
                                 .cursor_pointer()
-                                .hover(|style| style.bg(palette.well))
+                                .pointed(Some(palette.well), palette)
                                 .stop(palette)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.carry_out_now(now::to_device(device), None, window, cx);
@@ -550,7 +538,7 @@ impl MainView {
     fn words_that_lead(
         &self,
         id: (&'static str, usize),
-        words: StyledText,
+        words: Marked,
         spans: &[Span],
         (ranges, actions): (Vec<std::ops::Range<usize>>, Vec<ActionId>),
         stop: &mut usize,
@@ -559,11 +547,15 @@ impl MainView {
     ) -> gpui_kit::Div {
         let said: String = spans.iter().map(|span| span.text.as_str()).collect();
         let stops = ranges.iter().zip(&actions).map(|(range, action)| {
-            let heard = self.heard_link(said.get(range.clone()).unwrap_or_default(), *action);
+            let heard = said.get(range.clone()).unwrap_or_default();
+            let heard = heard_link(&self.texts, heard, *action);
             let (action, place) = (*action, *stop);
             *stop += 1;
             let press = cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.carry_out_now(action, None, window, cx);
+                // The word has no place of its own, so nothing that lies over it takes the press.
+                if !this.asks() && this.palette.is_none() {
+                    this.carry_out_now(action, None, window, cx);
+                }
             });
             let focus = self.word_focus.get(place)?;
             let layout = words.layout().clone();
@@ -579,11 +571,13 @@ impl MainView {
         });
         let stops: Vec<_> = stops.flatten().collect();
         let view = cx.weak_entity();
-        let words = InteractiveText::new(id, words).on_click(ranges, move |which, window, cx| {
-            // The window can be gone, and then there is nothing to open.
-            let _ = view.update(cx, |this, cx| {
-                this.carry_out_now(actions[which], None, window, cx);
-            });
+        let words = words.interactive(|words| {
+            InteractiveText::new(id, words).on_click(ranges, move |which, window, cx| {
+                // The window can be gone, and then there is nothing to open.
+                let _ = view.update(cx, |this, cx| {
+                    this.carry_out_now(actions[which], None, window, cx);
+                });
+            })
         });
         div()
             .relative()
@@ -591,23 +585,6 @@ impl MainView {
             .debug_selector(|| format!("{}-{}", id.0, id.1))
             .child(words)
             .children(stops)
-    }
-
-    /// What the screen reader says of words that lead to a page: "memory, show in Performance".
-    fn heard_link(&self, words: &str, action: ActionId) -> String {
-        let ActionId::OpenPage(to) = action else {
-            return words.to_owned();
-        };
-        let page = super::pages::word_of(to.page).and_then(|id| self.texts.text(id, &[]));
-        let Some(page) = page else {
-            return words.to_owned();
-        };
-        let args = [
-            ("words", Value::Text(words.trim().to_owned())),
-            ("page", Value::Text(page)),
-        ];
-        let heard = self.texts.text("a11y-show-in", &args);
-        heard.unwrap_or_else(|| words.to_owned())
     }
 
     /// The picture, whose columns open their app. It is one stop of the Tab key: the arrows go from
@@ -927,7 +904,7 @@ impl MainView {
                 );
             words = words.child(match sure {
                 Some(sure) => {
-                    reason.tooltip(move |window, cx| Tooltip::new(sure.clone()).build(window, cx))
+                    reason.tooltip(move |window, cx| shapes::tip(sure.clone(), window, cx))
                 }
                 None => reason,
             });
@@ -974,17 +951,12 @@ impl MainView {
         }
         if let Some(button) = &block.button {
             let Button { action, app, .. } = *button;
-            let face = if button.outlined {
-                div()
-                    .border_1()
-                    .border_color(palette.control_edge)
-                    .text_color(palette.ink)
-            } else {
-                div().bg(palette.accent).text_color(on(palette.accent))
-            };
+            let face = div()
+                .id(does("now-button", button))
+                .face(!button.outlined, palette)
+                .pointed_button(None, palette);
             words = words.child(
-                face.id("now-button")
-                    .debug_selector(|| "now-button".to_owned())
+                face.debug_selector(|| "now-button".to_owned())
                     .role(Role::Button)
                     .aria_label(button.label.clone())
                     .mt(px(gaps.button))
@@ -999,6 +971,7 @@ impl MainView {
                     .text_size(body.size)
                     .font_weight(body.strong)
                     .cursor_pointer()
+                    .track_focus(&self.now_focus[0])
                     .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if action != ActionId::StillSlow {
@@ -1021,12 +994,13 @@ impl MainView {
             let Button { action, app, .. } = *second;
             words = words.child(
                 text(body)
-                    .id("now-link")
+                    .id(does("now-link", second))
                     .debug_selector(|| "now-link".to_owned())
                     .role(Role::Link)
                     .aria_label(second.label.clone())
                     .cursor_pointer()
-                    .hover(|style| style.text_color(palette.ink).underline())
+                    .hover(|style| style.text_color(palette.pointed_ink()).underline())
+                    .track_focus(&self.now_focus[1])
                     .stop(palette)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.carry_out_now(action, app, window, cx);
@@ -1042,6 +1016,29 @@ impl MainView {
         }
         words.children(below.map(|table| self.evidence_below(table, palette, cx)))
     }
+}
+
+/// A button that does something else is another one, also in the same place: a press that began on
+/// "Ask Northwind Browser to close" does not end on the app that the next reading names.
+fn does(place: &str, button: &Button) -> gpui_kit::ElementId {
+    gpui_kit::ElementId::Name(format!("{place} {:?} {:?}", button.action, button.app).into())
+}
+
+/// What the screen reader says of words that lead to a page: "memory, show in Performance".
+pub(super) fn heard_link(texts: &Texts, words: &str, action: ActionId) -> String {
+    let ActionId::OpenPage(to) = action else {
+        return words.to_owned();
+    };
+    let page = super::pages::word_of(to.page).and_then(|id| texts.text(id, &[]));
+    let Some(page) = page else {
+        return words.to_owned();
+    };
+    let args = [
+        ("words", Value::Text(words.trim().to_owned())),
+        ("page", Value::Text(page)),
+    ];
+    let heard = texts.text("a11y-show-in", &args);
+    heard.unwrap_or_else(|| words.to_owned())
 }
 
 /// The words of a paragraph that lead somewhere, and where: the name of the app to the app, the word
@@ -1150,7 +1147,10 @@ fn picture(
     let (small, value) = (tokens.role("small"), tokens.role("value-l"));
     let fill = |lit: bool, hollow: bool| {
         let column = div().w(px(9.));
-        if hollow || outlined {
+        if hollow && palette.contrast.is_some() {
+            // The other quiet columns are outlines there, so what is free has only its cap.
+            column.capped(palette.column, palette)
+        } else if hollow || outlined {
             column.border_1().border_color(if lit {
                 palette.ink_2
             } else {
@@ -1162,7 +1162,7 @@ fn picture(
                 .border_e(px(2.))
                 .border_color(palette.lit_edge)
         } else {
-            column.bg(palette.column)
+            column.quiet(palette.column, palette)
         }
     };
     match chart {
@@ -1219,9 +1219,14 @@ fn picture(
                 .children(values.into_iter().enumerate().map(|(at, share)| {
                     let newest = at == last;
                     match share {
-                        Some(share) => fill(newest, false)
-                            .w(px(if newest { 6. } else { 2. }))
-                            .h(px((plot * share).max(1.))),
+                        Some(share) => {
+                            let column = if newest {
+                                fill(true, false).w(px(6.))
+                            } else {
+                                div().w(px(2.)).capped(palette.column, palette)
+                            };
+                            column.h(px((plot * share).max(1.)))
+                        }
                         None => div().w(px(2.)),
                     }
                 }));

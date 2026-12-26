@@ -289,7 +289,9 @@ impl Writer {
         };
         thoroughly(&file.db, &self.shared.gate, delete, |_| {})?;
         file.ids.forget();
-        schema::shrink(&file.db)
+        schema::shrink(&file.db)?;
+        self.delete_old_bad_files(now);
+        Ok(())
     }
 
     /// Adds what the apps used that are left out to the sum of all others, and deletes their names.

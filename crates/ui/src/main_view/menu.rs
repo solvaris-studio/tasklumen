@@ -2,7 +2,11 @@
 //! selected row is disabled, not hidden. It opens at the pointer, or under the row when the
 //! keyboard opened it, and stays inside the window.
 
-use super::{MainView, pages::M};
+use super::{
+    MainView,
+    pages::M,
+    shapes::{self, Drawn as _},
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     Confirm, Down, First, Last, ShowMenu, Up,
@@ -11,13 +15,13 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Bounds, ClipboardItem, Context, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window,
+    ParentElement as _, Pixels, Point, Role, StatefulInteractiveElement as _, Styled as _, Window,
     anchored,
     component::{Icon, IconName, v_flex},
     deferred, div, point, px,
 };
 use std::{cell::Cell, rc::Rc};
-use tasklumen_core::model::{Page, Refused};
+use tasklumen_core::model::{Page, Refused, RowRef, Snapshot};
 
 /// The name under which the keys of the menu are bound.
 pub(crate) const MENU: &str = "Menu";
@@ -62,7 +66,7 @@ pub(super) fn entry_at(at: usize) -> Option<Entry> {
 pub(super) type RowBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
 
 impl Entry {
-    fn enabled(self, offer: &Offer) -> bool {
+    pub(super) fn enabled(self, offer: &Offer) -> bool {
         match self {
             Self::Ask => offer.target.closable,
             Self::End | Self::Copy => true,
@@ -104,6 +108,10 @@ impl Entry {
 }
 
 impl MainView {
+    pub(super) fn offer(&self, snapshot: Option<&Snapshot>, selected: RowRef) -> Option<Offer> {
+        processes::offer(snapshot, selected, self.actions.own(), &self.texts)
+    }
+
     /// Opens the menu for what is selected, at this point of the window.
     pub(super) fn open_menu(
         &mut self,
@@ -115,7 +123,7 @@ impl MainView {
         let offer = self
             .table
             .selected
-            .and_then(|selected| processes::offer(snapshot.as_deref(), selected, &self.texts));
+            .and_then(|selected| self.offer(snapshot.as_deref(), selected));
         if let Some(offer) = offer {
             self.menu = Some(Open {
                 at,
@@ -162,7 +170,7 @@ impl MainView {
             .table
             .selected
             .filter(|_| self.page == Page::Processes)
-            .and_then(|selected| processes::offer(snapshot.as_deref(), selected, &self.texts));
+            .and_then(|selected| self.offer(snapshot.as_deref(), selected));
         match (offer, &mut self.menu) {
             (Some(offer), Some(open)) => open.offer = offer,
             _ => {
@@ -271,9 +279,9 @@ impl MainView {
                     .as_deref()
                     .is_some_and(|file| self.actions.show_file(file).is_ok());
                 let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-                self.note = (!shown)
-                    .then(|| self.texts.text("file-failed", &[("app", app)]))
-                    .flatten();
+                let failed = || self.texts.text("file-failed", &[("app", app)]);
+                let note = (!shown).then(failed).flatten();
+                self.set_note(note);
             }
             Entry::Copy => {
                 let copy = tasklumen_i18n::unmarked(&offer.copy);
@@ -307,9 +315,9 @@ impl MainView {
             })
             .count();
         let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-        self.note = (failed > 0)
-            .then(|| self.texts.text("efficiency-failed", &[("app", app)]))
-            .flatten();
+        let words = || self.texts.text("efficiency-failed", &[("app", app)]);
+        let note = (failed > 0).then(words).flatten();
+        self.set_note(note);
         self.show_what_follows();
     }
 
@@ -319,6 +327,7 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let entries = ENTRIES.iter().enumerate().map(|(at, entry)| {
+            let place = ENTRIES[..at].iter().flatten().count();
             let Some(entry) = *entry else {
                 return div()
                     .py(px(4.))
@@ -326,6 +335,10 @@ impl MainView {
                     .into_any_element();
             };
             let enabled = entry.enabled(&open.offer);
+            // The keyboard is on it: in a contrast theme it is filled, as under the pointer.
+            let is_chosen = open.chosen == Some(at);
+            let (around, colours) = (palette, palette.chosen(is_chosen));
+            let palette = &*colours;
             let word = self
                 .texts
                 .text(entry.word(&open.offer), &[])
@@ -339,6 +352,11 @@ impl MainView {
             };
             let row = h_flex()
                 .id(("menu", at))
+                .debug_selector(move || format!("menu-{at}"))
+                .role(Role::MenuItem)
+                .aria_label(word.clone())
+                .aria_disabled(!enabled)
+                .aria_position_in_set(place)
                 .h(px(32.))
                 .ps(px(10.))
                 .pe(px(12.))
@@ -351,42 +369,59 @@ impl MainView {
                 } else {
                     palette.ink_off
                 })
-                .child(entry.icon().size(px(16.)).text_color(icon))
+                .child(entry.icon().size(px(16.)).ink_inside(icon, palette))
                 .child(div().flex_1().child(word))
                 .children(entry.keys().map(|keys| {
                     div()
                         .ps(px(24.))
                         .font_family(small.family)
                         .text_size(small.size)
-                        .text_color(if enabled {
-                            palette.ink_2
-                        } else {
-                            palette.ink_off
-                        })
+                        .ink_inside(
+                            if enabled {
+                                palette.ink_2
+                            } else {
+                                palette.ink_off
+                            },
+                            palette,
+                        )
                         .child(keys)
                 }));
+            let row = match entry.keys() {
+                Some(keys) => row.aria_keyshortcuts(keys),
+                None => row,
+            };
             // The keyboard is on it: the ground of the pointer and a frame of 2 px inside.
-            let row = if open.chosen == Some(at) {
-                row.bg(palette.hover_raise)
+            let row = if is_chosen {
+                row.aria_active_descendant()
+                    .bg(palette.hover_raise)
                     .border_2()
                     .border_color(palette.ink)
             } else {
                 row
             };
             if enabled {
-                let (hover, press) = (palette.hover_raise, palette.press_raise);
-                row.hover(move |style| style.bg(hover))
-                    .active(move |style| style.bg(press))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.perform(entry, window, cx);
-                    }))
-                    .into_any_element()
+                // In a contrast theme the chosen one is filled already, and the look of the pointer
+                // would hide its frame.
+                let row = if is_chosen && around.contrast.is_some() {
+                    row
+                } else {
+                    shapes::entry(row, around)
+                };
+                row.on_click(cx.listener(move |this, _, window, cx| {
+                    this.perform(entry, window, cx);
+                }))
+                .into_any_element()
             } else {
                 row.into_any_element()
             }
         });
         let panel = v_flex()
             .id("menu")
+            // What lies under it cannot be pressed through it.
+            .occlude()
+            .role(Role::Menu)
+            .aria_label(open.offer.target.name.clone())
+            .aria_size_of_set(ENTRIES.iter().flatten().count())
             .key_context(MENU)
             .track_focus(&self.menu_focus)
             .on_action(cx.listener(Self::menu_up))
@@ -403,7 +438,7 @@ impl MainView {
             .bg(palette.raise)
             .border_1()
             .border_color(palette.rule_strong)
-            .shadow_lg()
+            .above_page(palette)
             .children(entries);
         Some(
             deferred(

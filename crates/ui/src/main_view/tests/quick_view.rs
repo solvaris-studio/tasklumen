@@ -16,8 +16,8 @@ use tasklumen_i18n::Texts;
 
 /// Where the window led to, and the heights that it asked for.
 #[derive(Default)]
-struct Seen {
-    went: RefCell<Vec<Goes>>,
+pub(super) struct Seen {
+    pub(super) went: RefCell<Vec<Goes>>,
     high: RefCell<Vec<f32>>,
 }
 
@@ -49,7 +49,7 @@ fn open(
 }
 
 /// The window on a simulated PC after this many seconds.
-fn after(
+pub(super) fn after(
     story: Story,
     seconds: u64,
     cx: &mut TestAppContext,
@@ -90,7 +90,7 @@ fn click(what: &'static str, cx: &mut VisualTestContext) {
     cx.simulate_click(bounds.center(), Modifiers::default());
 }
 
-fn is_open(cx: &VisualTestContext) -> bool {
+pub(super) fn is_open(cx: &VisualTestContext) -> bool {
     !cx.windows().is_empty()
 }
 

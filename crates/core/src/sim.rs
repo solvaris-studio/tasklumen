@@ -198,6 +198,10 @@ impl Actions for SimProbe {
     fn user_marked(&self, what: UserMark) {
         self.mark(what);
     }
+
+    fn own(&self) -> Option<ProcId> {
+        self.lock().play.as_ref()?.world.tasklumen()
+    }
 }
 
 impl ProbeSource for SimProbe {

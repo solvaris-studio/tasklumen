@@ -4,6 +4,7 @@
 
 use super::{
     MainView,
+    heard::Heard as _,
     now_page::{height, plain, text},
     pages::button,
     settings::{COLUMN, row},
@@ -13,10 +14,10 @@ use super::{
 use crate::direction::Sides as _;
 use crate::{
     settings::{self, Ask, FirstRun},
-    theme::{Palette, Tokens},
+    theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, px,
 };
 use tasklumen_core::model::Page;
@@ -28,7 +29,7 @@ const LINK: f32 = 36.;
 /// Whether this window says it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Told {
-    /// The settings were not read yet, or the page Now was not open.
+    /// The settings were not read yet, or the user could not see the page Now.
     #[default]
     NotYet,
     Now,
@@ -37,10 +38,13 @@ pub(super) enum Told {
 }
 
 impl MainView {
-    /// Says it once the settings are read, if no start before this one did.
+    /// Says it once the settings are read, if no start before this one did. Not in a window that
+    /// nobody can see, such as a minimized one: that does not count as told.
     pub(super) fn look_for_first_run(&mut self) -> bool {
-        let tells =
-            self.told == Told::NotYet && self.page == Page::Now && self.history.state().is_news;
+        let tells = self.told == Told::NotYet
+            && self.page == Page::Now
+            && self.is_visible
+            && self.history.state().is_news;
         if tells {
             self.told = Told::Now;
             self.history.told();
@@ -58,12 +62,17 @@ impl MainView {
     pub(super) fn first_run_height(block: &FirstRun, width: f32, window: &Window) -> f32 {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
+        let strong = TypeRole {
+            weight: body.strong,
+            ..body
+        };
+        let title = height(window, &plain(&block.title), strong, width.min(COLUMN));
         let button = title_bar::measure(window, &block.off, body).ceil() + 26.;
         let words = width.min(COLUMN) - 24. - button;
         let name = height(window, &plain(&block.history.name), body, words);
         let why = height(window, &plain(&block.history.text), small, words);
         let row = (20. + name + 2. + why).max(48.) + 1.;
-        f32::from(body.line) + HEADING + row + LINK
+        title + HEADING + row + LINK
     }
 
     pub(super) fn first_run_block(
@@ -80,12 +89,17 @@ impl MainView {
         v_flex()
             .id("first-run")
             .debug_selector(|| "first-run".to_owned())
+            .role(Role::Group)
+            .aria_label(block.title.clone())
             .flex_none()
             .w_full()
             .max_w(px(COLUMN))
             .items_s()
             .child(
                 text(body)
+                    .id("first-title")
+                    .heads(block.title.clone())
+                    .w_full()
                     .font_weight(body.strong)
                     .mb(px(HEADING))
                     .child(block.title),
@@ -99,11 +113,13 @@ impl MainView {
                 text(body)
                     .id("first-settings")
                     .debug_selector(|| "first-settings".to_owned())
+                    .role(Role::Link)
+                    .aria_label(block.more.clone())
                     .h(px(LINK))
                     .pt(px(8.))
                     .cursor_pointer()
                     .text_color(palette.ink_2)
-                    .hover(|style| style.text_color(palette.ink).underline())
+                    .hover(|style| style.text_color(palette.pointed_ink()).underline())
                     .stop(palette)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_page(Page::Settings, window, cx);

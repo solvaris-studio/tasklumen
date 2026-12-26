@@ -6,7 +6,9 @@
 
 use super::MainView;
 use crate::{processes::Place, spoken};
-use gpui_kit::{Div, ElementId, Role, Stateful, StatefulInteractiveElement as _, Window};
+use gpui_kit::{
+    Div, ElementId, Role, SharedString, Stateful, StatefulInteractiveElement as _, Window,
+};
 use std::{fmt::Debug, sync::Arc, time::Duration};
 use tasklumen_core::model::{Mono, Speed};
 use tasklumen_i18n::{Texts, Value};
@@ -94,9 +96,9 @@ pub(super) trait Reads: Sized {
     /// not drawn, because it was scrolled or sorted out of sight.
     fn a11y_rows(self, name: String) -> Self;
     /// The title of the page.
-    fn a11y_title(self, words: String) -> Self;
+    fn a11y_title(self, words: impl Into<SharedString>) -> Self;
     /// Words that stand by themselves, such as why there are no rows.
-    fn a11y_words(self, words: String) -> Self;
+    fn a11y_words(self, words: impl Into<SharedString>) -> Self;
 }
 
 impl Reads for Stateful<Div> {
@@ -170,12 +172,12 @@ impl Reads for Stateful<Div> {
         self.role(Role::Group).aria_label(name)
     }
 
-    fn a11y_title(self, words: String) -> Self {
+    fn a11y_title(self, words: impl Into<SharedString>) -> Self {
         // The first level: AccessKit counts from 0 and adds the 1 for Windows.
         self.role(Role::Heading).aria_level(0).aria_label(words)
     }
 
-    fn a11y_words(self, words: String) -> Self {
+    fn a11y_words(self, words: impl Into<SharedString>) -> Self {
         // The name of a label is its value.
         self.role(Role::Label).aria_value(words)
     }

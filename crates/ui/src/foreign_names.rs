@@ -135,7 +135,7 @@ fn the_page_processes_and_its_menu() {
         let table = processes::table(Some(&snapshot), &view, &texts).unwrap();
         all_fit([table.title.as_str()]);
         all_fit(table.rows.iter().map(|row| row.name.as_str()));
-        let offer = processes::offer(Some(&snapshot), selected, &texts).unwrap();
+        let offer = processes::offer(Some(&snapshot), selected, None, &texts).unwrap();
         all_fit([offer.target.name.as_str()]);
         // The tab between the name and the PID is ours.
         let copied: Vec<&str> = offer.copy.split('\t').collect();

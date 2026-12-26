@@ -1,17 +1,21 @@
 use crate::direction::{Sides as _, h_flex};
-use crate::{now, processes, theme::Tokens};
+use crate::{
+    now, processes,
+    theme::{self, Tokens},
+};
 use gpui_kit::{
     AppContext as _, Context, Entity, FocusHandle, FontWeight, HighlightStyle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
-    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task, UnderlineStyle,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, UnderlineStyle,
     UniformListScrollHandle, Window, accesskit,
     component::{
-        ActiveTheme as _, Theme,
+        ActiveTheme as _,
         input::{InputEvent, InputState},
         v_flex,
     },
     div, px,
 };
+use marked::{Marked, marked};
 use std::sync::Arc;
 use tasklumen_core::history::HistoryControl;
 pub use tasklumen_core::model::Page;
@@ -97,6 +101,8 @@ pub struct MainView {
     pages_focus: FocusHandle,
     devices_focus: FocusHandle,
     word_focus: [FocusHandle; stops::WORDS],
+    /// The main button on Now and the link under it. They stay while what they do changes.
+    now_focus: [FocusHandle; 2],
     /// The picture on Now, and the column that the arrows chose in it.
     picture_focus: FocusHandle,
     picture_at: usize,
@@ -104,6 +110,10 @@ pub struct MainView {
     page_scroll: gpui_kit::ScrollHandle,
     reveal: std::rc::Rc<stops::Reveal>,
     _focus_lost: Subscription,
+    /// The stops of Settings that stay where a control goes.
+    stops: settings::Stops,
+    /// What the screen reader is told by itself, besides a new finding.
+    news: heard::News,
     /// The question before a task is ended: Enter presses its main button.
     question_focus: FocusHandle,
     /// The menu of a row, while it is open, and its keys.
@@ -180,6 +190,8 @@ pub struct MainView {
     history_ask: Option<crate::settings::Ask>,
     /// Whether this window says that a history is kept.
     told: first_run::Told,
+    /// Not while the window is minimized.
+    is_visible: bool,
     tray: Arc<dyn crate::TrayControl>,
     /// The question at the first close is open.
     stay_ask: bool,
@@ -210,6 +222,7 @@ pub(crate) const QUESTION: &str = "Question";
 pub(crate) const PAGES: &str = "Pages";
 /// The columns of the picture on Now.
 pub(crate) const COLUMNS: &str = "Columns";
+pub(crate) use choices::CHOICES;
 pub(crate) use menu::MENU;
 pub(crate) use quick_view::QUICK;
 pub use quick_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
@@ -226,9 +239,9 @@ fn begin<V: 'static>(texts: &Texts, window: &mut Window, cx: &mut Context<V>) {
     // The face of the words, by the same texts: Hebrew, Japanese and Chinese have their own.
     crate::theme::Voice::of(&texts.language()).set();
     // Light or dark as chosen in Windows, also when that changes while the window is open.
-    Theme::sync_system_appearance(Some(window), cx);
+    theme::follow(window, cx);
     cx.observe_window_appearance(window, |_, window, cx| {
-        Theme::sync_system_appearance(Some(window), cx);
+        theme::follow(window, cx);
     })
     .detach();
 }
@@ -244,6 +257,13 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Self {
         begin(&texts, window, cx);
+        cx.observe_window_visibility(window, |this, visibility, _, cx| {
+            this.is_visible = visibility.is_visible();
+            if this.look_for_first_run() {
+                cx.notify();
+            }
+        })
+        .detach();
         pages::measure_list(&texts, window);
         let news = source.subscribe(Consumer::Window);
         let news = cx.spawn(async move |this, cx| {
@@ -324,6 +344,8 @@ impl MainView {
         let (table_focus, pages_focus, devices_focus) = (stop(), stop(), stop());
         let picture_focus = stop();
         let word_focus = std::array::from_fn(|_| stop());
+        let now_focus = std::array::from_fn(|_| stop());
+        let stops = settings::Stops::new(stop);
         // The content of the first page has the keyboard: on Processes the table.
         window.focus(
             if stops::has_rows(started.page) {
@@ -366,11 +388,14 @@ impl MainView {
             pages_focus,
             devices_focus,
             word_focus,
+            now_focus,
             picture_focus,
             picture_at: 0,
             page_scroll: gpui_kit::ScrollHandle::new(),
             reveal: std::rc::Rc::default(),
             _focus_lost: cx.on_focus_lost(window, Self::focus_lost),
+            stops,
+            news: heard::News::default(),
             question_focus: cx.focus_handle(),
             menu: None,
             menu_focus: cx.focus_handle(),
@@ -421,6 +446,7 @@ impl MainView {
             history,
             history_ask: None,
             told: first_run::Told::default(),
+            is_visible: window.is_visible(),
             tray: started.tray,
             stay_ask: false,
             palette: None,
@@ -490,6 +516,7 @@ impl Render for MainView {
 
         let aloud = self.aloud(snapshot, window);
         let palette = Tokens::get().now(cx.theme().mode.is_dark());
+        theme::dress(&palette, cx);
         // The table is made once a frame: the page and the hits in the search field share it.
         let table = (self.page == Page::Processes)
             .then(|| processes::table(snapshot, &self.table, &self.texts))
@@ -572,7 +599,7 @@ impl Render for MainView {
                             .border_t_1()
                             .border_s(px(1.))
                             .border_color(palette.rule)
-                            .rounded_ts(px(8.))
+                            .rounded_ts(shapes::clip_radius(8.))
                             .capture_action(to_rows::<crate::Up>(cx))
                             .capture_action(to_rows::<crate::Down>(cx))
                             .capture_action(to_rows::<crate::First>(cx))
@@ -612,18 +639,26 @@ fn told_aloud(tree: &mut gpui_kit::A11ySubtreeBuilder, words: gpui_kit::SharedSt
 impl MainView {
     /// The words of a new finding for the screen reader, made only when one comes: numbers that
     /// change every second are never told again. Nothing is told while another window is active;
-    /// the message of the tray does that.
+    /// the message of the tray does that. The rest of what is told is in [`heard`].
     fn aloud(
         &mut self,
         snapshot: Option<&tasklumen_core::model::Snapshot>,
         window: &Window,
     ) -> gpui_kit::SharedString {
+        let mut words = self.news(window);
         let told = now::told(&now::verdict(snapshot));
         if told.is_some() && told != self.finding_told {
             self.finding_told = told;
             if window.is_a11y_active() && window.is_window_active() {
-                self.aloud = now::aloud(snapshot, &self.texts).into();
+                words.insert(0, now::aloud(snapshot, &self.texts));
             }
+        }
+        // Words about a page that is gone would mislead whoever reads on to them.
+        let stale = std::mem::take(&mut self.news.stale);
+        if !words.is_empty() {
+            self.say(words.join(" "));
+        } else if stale {
+            self.aloud = gpui_kit::SharedString::default();
         }
         self.aloud.clone()
     }
@@ -649,18 +684,9 @@ fn to_rows<A: gpui_kit::Action>(
     }
 }
 
-/// Black or white, whichever reads better on a face of this colour.
-fn on(face: Hsla) -> Hsla {
-    if face.l > 0.6 {
-        gpui_kit::black()
-    } else {
-        gpui_kit::white()
-    }
-}
-
 /// One paragraph of the sentence. The subject, the word for a resource and the name of an app are
 /// strong; a resource also has a thin line (`system.md` 7).
-fn paragraph(spans: &[tasklumen_i18n::Span], strong: FontWeight, line: Hsla) -> StyledText {
+fn paragraph(spans: &[tasklumen_i18n::Span], strong: FontWeight, line: Hsla) -> Marked {
     lit_paragraph(spans, strong, line, None)
 }
 
@@ -670,7 +696,7 @@ fn lit_paragraph(
     strong: FontWeight,
     line: Hsla,
     light: Option<(Hsla, f32)>,
-) -> StyledText {
+) -> Marked {
     let mut text = String::new();
     let mut highlights = Vec::new();
     for span in spans {
@@ -699,7 +725,7 @@ fn lit_paragraph(
             ));
         }
     }
-    StyledText::new(text).with_highlights(highlights)
+    marked(text, highlights)
 }
 
 /// For the tests: the sentence as it stands on the screen.
@@ -710,14 +736,17 @@ fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
 
 mod admin;
 mod app_history;
+mod choices;
 mod crash_reports;
 mod details;
 mod evidence;
 mod find;
 mod first_run;
 mod grid;
+mod heard;
 mod keys;
 mod look_back;
+mod marked;
 mod menu;
 mod minute;
 mod now_page;
@@ -725,8 +754,10 @@ mod pages;
 mod palette;
 mod performance;
 mod quick_view;
+mod reach;
 mod services;
 mod settings;
+mod shapes;
 mod speed;
 mod startup_apps;
 mod stops;

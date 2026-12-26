@@ -184,6 +184,7 @@ end-title-one = 结束 { $app }（PID { $pid }）？
 end-title-many = 结束 { $count } 个任务？
 end-text = 它将无法提示你保存。未保存的工作会丢失。
 end-text-many = 它们将无法提示你保存。未保存的工作会丢失。
+end-text-started = 它启动的所有内容也会结束，共 { $count } 个进程。它们将无法提示你保存。其中未保存的工作会丢失。
 end-text-windows = 这是 Windows 的一部分。Windows 可能会停止工作或重启。
 end-cancel = 取消
 end-failed = 无法结束 { $app }。Windows 不允许。
@@ -439,6 +440,11 @@ value-per-second = 每秒 { $count }
 value-active = 忙碌 { $pct }
 value-uptime = { $days } 天 { $hours } 小时
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = 无法读取设置文件，因此不会录制任何内容，也无法在此处更改设置。Tasklumen 会继续重试几秒钟，并在下次启动时再次重试。
+settings-damaged = 设置文件已损坏，因此 Tasklumen 恢复使用默认设置。不录制的应用列表也已清空。
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = 历史记录
@@ -495,7 +501,7 @@ ask-delete-all = 删除全部历史记录？
 ask-delete-all-text = 最近 { $days } 天的历史记录将从这台电脑上移除，无法恢复。你的设置会保留。
 ask-delete-hour = 删除最近一小时的历史记录？
 ask-delete-day = 删除最近 24 小时的历史记录？
-ask-delete-part-text = 它无法恢复。你的设置会保留。
+ask-delete-part-text = “应用历史记录”按整天累计，因此这段时间涉及的每一天在那里都会被完全删除。删除的历史记录无法恢复。你的设置会保留。
 ask-delete-button = 删除
 ask-turn-off = 关闭历史记录？
 ask-turn-off-text = 最近 { $days } 天的历史记录将从这台电脑上移除，从现在起不再保存任何内容。它无法恢复。
@@ -723,6 +729,17 @@ look-when = { $from } 至 { $to }，{ $length }。
 look-show-app = 在“进程”中显示 { $app }
 look-app-gone = { $app } 现在没有运行。
 look-open = 回顾
+look-range-off = 历史记录没有保留这么久。
+look-list = 拖慢电脑的原因
+look-row = { $time }，{ $title }，{ $length }
+look-row-day = { $day }，{ $time }，{ $title }，{ $length }
+look-picture = { $range }。{ $times }。{ $count ->
+    [0] 没有任何内容高于这条线。
+   *[other] { $count } 次高于这条线。
+}
+look-picture-gap = { $times }，{ $words }。
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }。{ $times }。
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -746,6 +763,7 @@ theme-refused = 这个文件不是 Tasklumen 主题。
 
 ## For the screen reader only
 
+a11y-head = { $head }。{ $text }
 a11y-percent = 百分之 { $value }
 a11y-kilobytes = { $value } 千字节
 a11y-megabytes = { $value } 兆字节

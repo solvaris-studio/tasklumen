@@ -192,6 +192,7 @@ end-title-one = End { $app } (PID { $pid })?
 end-title-many = End { $count } tasks?
 end-text = It cannot ask you to save. Unsaved work is lost.
 end-text-many = They cannot ask you to save. Unsaved work is lost.
+end-text-started = This also ends everything it started, { $count } processes in all. They cannot ask you to save. Unsaved work in them is lost.
 end-text-windows = This is part of Windows. Windows may stop working or restart.
 end-cancel = Cancel
 end-failed = { $app } could not be ended. Windows does not allow this.
@@ -485,6 +486,11 @@ value-per-second = { $count } per second
 value-active = { $pct } busy
 value-uptime = { $days } days { $hours } h
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = The settings file cannot be read, so nothing is recorded and nothing can be changed here. Tasklumen goes on trying for a few seconds, and again at its next start.
+settings-damaged = The settings file was damaged, so Tasklumen uses the defaults again. The list of apps that are not recorded is empty too.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = History
@@ -547,7 +553,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Delete the history of the last hour?
 ask-delete-day = Delete the history of the last 24 hours?
-ask-delete-part-text = It cannot be brought back. Your settings stay.
+ask-delete-part-text = App history adds up whole days, so every day that this time touches is deleted there completely. Deleted history cannot be brought back. Your settings stay.
 ask-delete-button = Delete
 ask-turn-off = Turn off the history?
 ask-turn-off-text = { $days ->
@@ -815,6 +821,19 @@ look-when = From { $from } to { $to }, { $length }.
 look-show-app = Show { $app } in Processes
 look-app-gone = { $app } is not running now.
 look-open = Look back
+look-range-off = The history is not kept that long.
+# For the screen reader: the list, a row of it, and the picture, { $times } being "14:05 yesterday to now".
+look-list = What slowed the PC down
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nothing was above the line.
+    [one] Once above the line.
+   *[other] { $count } times above the line.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -844,6 +863,7 @@ theme-refused = This file is not a Tasklumen theme.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $value } percent
 a11y-kilobytes = { $count ->
     [one] { $value } kilobyte
