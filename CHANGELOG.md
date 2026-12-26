@@ -58,6 +58,9 @@ All notable changes are listed here. The format follows
 - "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
   history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
   start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
+- What is older than "Keep for" is now deleted at each start. Before, Tasklumen had to run for about two minutes
+  first, so whoever only looked for a moment kept more than they had chosen.
+- A drive without any free space no longer makes the weekly check set a good history aside and begin an empty one.
 - When the sentence on Now is about the memory, the map of the memory frames the app that it names.
 - On the page Performance the light is on the device that Now is about, also when another one that a rule
   reports stands above it in the list.

@@ -172,6 +172,34 @@ fn the_next_start_finishes_what_was_not_possible() {
     assert!(bench.files_with(SECRET).is_empty());
 }
 
+/// The user looks for a moment every day, and the hourly job never runs.
+#[test]
+fn short_visits_also_delete_what_is_too_old() {
+    let mut bench = Bench::new();
+    bench.pc.apps = vec![Load::new("old.exe", 0.2)];
+    bench.verdict = pc::headline("old.exe");
+    bench.record(90);
+    let first = bench.last(HOUR);
+    bench.verdict = Verdict::checking();
+    let visits = |bench: &mut Bench, count| {
+        for _ in 0..count {
+            bench.restart(|pc| pc.off(20 * HOUR));
+            bench.pc.apps = vec![Load::new("new.exe", 0.2)];
+            bench.record(10);
+        }
+    };
+    visits(&mut bench, 30);
+    assert!(!bench.files_with("old.exe").is_empty(), "after 25 days");
+    visits(&mut bench, 10);
+    assert_eq!(bench.files_with("old.exe"), [""; 0], "after 33 days");
+    assert!(!bench.files_with("new.exe").is_empty());
+    let reader = bench.reader();
+    assert!(reader.minutes(first).is_empty());
+    assert_eq!(reader.verdicts(first), []);
+    assert_eq!(reader.app_totals(bench.last(40 * DAY)).len(), 1);
+    assert!(bench.is_in_use());
+}
+
 #[test]
 fn off_leaves_no_file_behind() {
     for is_reading in [false, true] {
