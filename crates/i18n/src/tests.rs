@@ -657,3 +657,36 @@ fn a_foreign_name_cannot_change_the_sentence_around_it() {
         assert!(nothing.chars().any(char::is_alphabetic), "{nothing:?}");
     }
 }
+
+/// The name of an adapter or of another computer, which the page adds to a sentence.
+#[test]
+fn a_value_of_a_page_opens_no_mark() {
+    let name = "A<br/>B</res><b>C<lit>";
+    let more = [("name", Value::Text(name.to_owned()))];
+    for language in &LANGUAGES {
+        let texts = Texts::of(*language);
+        let said = texts.marked_with("head-missing", &Args::default(), &more);
+        assert_eq!(said.paragraphs.len(), 1, "{}", language.tag);
+        let mut spans = said.paragraphs.iter().flatten();
+        assert!(spans.all(|span| !span.strong && !span.lit), "{said:?}");
+        let mut spans = said.paragraphs.iter().flatten();
+        let res = spans.find(|span| span.res).expect("the name");
+        assert_eq!(res.text.trim_matches(LTR_MARK), name, "{}", language.tag);
+    }
+}
+
+#[test]
+fn a_program_that_reads_the_texts_gets_whole_names() {
+    let raw = format!("Harbor\u{200B} Sync\r\n{} 2", "x".repeat(200));
+    let whole = format!("Harbor Sync {} 2", "x".repeat(200));
+    for language in &LANGUAGES {
+        let texts = Texts::of(*language);
+        let title = Title::Name(raw.as_str().into());
+        assert_eq!(texts.title(&title).chars().count(), shown::LONGEST);
+        let texts = texts.with_whole_names();
+        assert_eq!(texts.title(&title), whole);
+        assert_eq!(texts.language(), language.tag);
+        // Also here, a name with nothing to see says so.
+        assert!(texts.name("\u{200B}").chars().any(char::is_alphabetic));
+    }
+}

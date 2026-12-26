@@ -596,3 +596,80 @@ fn a_connection_belongs_to_a_port_only_if_both_ends_say_so() {
         .filter(|row| matches!(row.key, Key::Port(_, local, _, _) if local == far));
     assert_eq!(of_far.count(), 1);
 }
+
+#[test]
+fn files_that_differ_only_in_the_middle_are_told_apart() {
+    let source = after(30);
+    let video = process(&source, "Lanternfish Video");
+    let inside = |what: &str| format!("{}{what}{}.mp4", "a".repeat(60), "b".repeat(60));
+    let (one, two) = (inside("-one-"), inside("-two-"));
+    let uses = |names: &[&str], folder: Option<&str>| {
+        let found = names
+            .iter()
+            .map(|name| locker(video, &format!(r"D:\Posters\{name}"), false))
+            .collect();
+        let lockers = Lockers {
+            found,
+            folder: folder.map(Into::into),
+            complete: true,
+        };
+        let table = shown(&source, lockers, |_| {}).table.unwrap();
+        assert_eq!(table.rows.len(), 1);
+        table.rows[0].cells[0].clone()
+    };
+    // What is copied is the text of the cell.
+    for folder in [None, Some(r"D:\Posters")] {
+        let cell = uses(&[&one], folder);
+        assert_eq!(cell.text, one);
+        assert_eq!(cell.tip.unwrap(), format!(r"D:\Posters\{one}"));
+    }
+    let cell = uses(&[&one, &two], Some(r"D:\Posters"));
+    assert_eq!(cell.text, format!("{one} and 1 more"));
+    assert_eq!(cell.tip.unwrap(), format!("{one}\n{two}"));
+    let cell = uses(&["\u{200B}"], Some(r"D:\Posters"));
+    assert_eq!(cell.text, "(name without visible characters)");
+}
+
+#[test]
+fn a_program_with_few_connections_stays_in_a_long_list() {
+    let source = after(30);
+    let (video, sync, browser) = (
+        process(&source, "Lanternfish Video"),
+        process(&source, "Harbor Sync"),
+        process(&source, "Northwind Browser"),
+    );
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    let mut rows = many(video, 2000);
+    let of = |owner: ProcId, row: &PortRow| PortRow {
+        pid: owner.pid,
+        owner: Some(owner),
+        ..row.clone()
+    };
+    // At the end of all: another program that uses the port, and one that is connected to it twice.
+    let last = many(video, 2003);
+    let last = &last[2000 * 3..];
+    rows.extend([
+        of(browser, &last[0]),
+        of(video, &last[1]),
+        of(video, &last[3]),
+        of(sync, &last[4]),
+        of(video, &last[6]),
+        of(sync, &last[7]),
+    ]);
+    snapshot.ports = Some(tasklumen_core::model::Sec::new(snapshot.at, rows));
+    let asked = Asked::new(What::Port(5173));
+    let shown = page(&asked, Some(&snapshot), &Texts::english());
+    let table = shown.table.as_ref().unwrap();
+    let count = |proc| {
+        table
+            .rows
+            .iter()
+            .filter(|row| row.proc == Some(proc))
+            .count()
+    };
+    assert_eq!((count(browser), count(sync)), (1, 1));
+    assert_eq!(count(video), 500);
+    let more = 4006 - table.rows.len();
+    let said: String = notes(&shown).chars().filter(|it| *it != ',').collect();
+    assert!(said.contains(&more.to_string()), "{said}");
+}

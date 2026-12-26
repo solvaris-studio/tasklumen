@@ -140,3 +140,20 @@ fn only_errors_are_problems() {
     let text = text::of_width(&report, 80);
     assert!(!text.contains(NOT_ASKED.name()), "{text}");
 }
+
+#[test]
+fn a_long_name_of_a_device_is_whole_for_a_script() {
+    let mut report = found(App::NotRunning);
+    let raw = format!("Cobaltine\u{202E}\n{}", "W".repeat(100));
+    let mut statics = (*report.statics).clone();
+    statics.cpu.name = Sig::Value(raw.into());
+    report.statics = Arc::new(statics);
+    let whole = format!("Cobaltine {}", "W".repeat(100));
+    let json: serde_json::Value = serde_json::from_str(&json::of(&report).unwrap()).unwrap();
+    assert_eq!(json["processor"]["name"], whole);
+    let text = text::of_width(&report, 200);
+    assert!(
+        text.contains("Cobaltine WWW") && !text.contains(&whole),
+        "{text}"
+    );
+}

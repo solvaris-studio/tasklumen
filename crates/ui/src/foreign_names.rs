@@ -5,7 +5,7 @@
 use crate::{admin, app_history, copy, details, find, look_back, now, palette, performance};
 use crate::{processes, services, settings, startup_apps, users};
 use std::sync::Arc;
-use tasklumen_core::history::{AppHistory, AppTotal, LookBack, NotRecorded, StoredVerdict};
+use tasklumen_core::history::{AppHistory, AppTotal, Bucket, LookBack, NotRecorded, StoredVerdict};
 use tasklumen_core::model::{
     Answer, AppGroup, AppKey, AppKind, AppTable, Consumer, Demand, Found, Impact, Locker, Lockers,
     Mono, Page, PerfView, PortRow, ProbeSource, ProcId, ProcList, ProcSlow, ProcSnapshot, Proto,
@@ -19,8 +19,14 @@ use tasklumen_i18n::Texts;
 /// What a name can hold so that it hides, passes for another one or begins a line.
 const TRICKS: &str = "\u{202E}gpj.\u{200B}Sync\r\n\u{2028}\u{E0041}\u{2066}End\u{7}\u{1B}[2J";
 
+/// Far more than is shown of a name, with a word in the part that is left out.
+fn tail(word: &str) -> String {
+    let long = "W".repeat(150);
+    format!("{long}{word}{long}")
+}
+
 fn tricky(name: &str) -> Arc<str> {
-    format!("{name}{TRICKS}{}", "W".repeat(300)).into()
+    format!("{name}{TRICKS}{}", tail("Mid\u{200B}dle")).into()
 }
 
 /// A PC on which every name is a trick.
@@ -100,6 +106,13 @@ pub(crate) fn all_fit<'a>(texts: impl IntoIterator<Item = &'a str>) {
     assert!(seen > 0, "nothing was looked at");
 }
 
+/// Nothing hides in it and it is one line, but nothing is left out: a program reads it.
+#[track_caller]
+fn is_whole(text: &str) {
+    assert!(!text.chars().any(hides), "{text:?}");
+    assert!(text.contains(&tail("Middle")), "{text:?}");
+}
+
 /// A process of an app that has several and that is no part of Windows.
 fn some_process(snapshot: &Snapshot) -> (ProcId, &AppGroup) {
     let apps = snapshot.apps.get().expect("the apps");
@@ -142,6 +155,43 @@ fn the_page_processes_and_its_menu() {
         .expect("a hit");
     let found = row.found.clone().expect("the letters");
     assert_eq!(&row.name[found], "gpj.Sync");
+    // So is what stands in the part that is not shown, and then no letters are marked.
+    let everything = processes::View::default();
+    let everything = processes::table(Some(&snapshot), &everything, &texts).unwrap();
+    let apps = |table: &processes::Table| table.rows.iter().filter(|row| row.id.is_some()).count();
+    let view = processes::View {
+        filter: "middle".to_owned(),
+        ..processes::View::default()
+    };
+    let table = processes::table(Some(&snapshot), &view, &texts).unwrap();
+    assert!(apps(&table) > 0);
+    assert_eq!(apps(&table), apps(&everything));
+    assert!(table.rows.iter().all(|row| row.found.is_none()));
+}
+
+/// Only the name of one of its processes has the word.
+#[test]
+fn an_app_is_found_by_the_middle_of_the_name_of_a_process() {
+    let (mut snapshot, texts) = (snapshot(), Texts::english());
+    let (id, group) = some_process(&snapshot);
+    let group = group.id;
+    let mut list = ProcList::from(snapshot.procs.get().unwrap().clone());
+    for row in &mut list.rows {
+        if row.id == id {
+            row.name = tail("Needle").into();
+        }
+    }
+    snapshot.procs = Sec::new(snapshot.procs.at, ProcSnapshot::from(list));
+    let view = processes::View {
+        filter: "needle".to_owned(),
+        ..processes::View::default()
+    };
+    let table = processes::table(Some(&snapshot), &view, &texts).unwrap();
+    let found: Vec<RowRef> = table.rows.iter().filter_map(|row| row.id).collect();
+    assert_eq!(found, [RowRef::App(group)]);
+    let view = details::View::default();
+    let table = details::table(Some(&snapshot), &view, "needle", &texts).unwrap();
+    assert_eq!(table.rows.len(), 1);
 }
 
 #[test]
@@ -158,6 +208,8 @@ fn the_pages_details_and_services_and_users() {
     let cells = table.rows.iter().flat_map(|row| &row.cells);
     all_fit(cells.map(|cell| cell.text.as_str()));
     let found = details::table(Some(&snapshot), &view, "gpj.Sync", &texts).unwrap();
+    assert_eq!(found.rows.len(), table.rows.len());
+    let found = details::table(Some(&snapshot), &view, "Middle", &texts).unwrap();
     assert_eq!(found.rows.len(), table.rows.len());
 
     let key = snapshot.services.get().unwrap()[0].name.clone();
@@ -235,6 +287,25 @@ fn the_palette_finds_and_shows_the_same_words() {
     let last = [service.does.clone()];
     let list = palette::entries(&open, Some(&snapshot), &last, state, &texts);
     all_fit(list.iter().map(|entry| entry.words.as_str()));
+}
+
+#[test]
+fn the_palette_finds_what_is_left_out_of_a_name() {
+    let (snapshot, texts) = (snapshot(), Texts::english());
+    let mut open = palette::Open::default();
+    open.typed("middle", Some(&snapshot), &texts);
+    let state = palette::State::default();
+    let list = palette::entries(&open, Some(&snapshot), &[], state, &texts);
+    all_fit(list.iter().map(|entry| entry.words.as_str()));
+    for kind in [
+        palette::Kind::App,
+        palette::Kind::End,
+        palette::Kind::Service,
+    ] {
+        assert!(list.iter().any(|entry| entry.kind == kind), "{kind:?}");
+    }
+    // The letters are not there to be marked.
+    assert!(list.iter().all(|entry| entry.typed.is_none()));
 }
 
 #[test]
@@ -318,10 +389,10 @@ fn the_questions_and_answers_about_a_service() {
 
 fn total(name: &str) -> AppTotal {
     AppTotal {
-        key: AppKey::of_program(None, "sync.exe"),
+        key: AppKey::of_program(None, &tricky("sync.exe")),
         name: tricky(name),
         kind: AppKind::App,
-        publisher: None,
+        publisher: Some(tricky("Harbor Labs")),
         cov_s: 60,
         cpu_ms: 60_000,
         io: 0,
@@ -385,6 +456,18 @@ fn what_is_kept_of_the_past_and_its_copy() {
         _ => None,
     }));
 
+    // The copy is for a program or a spreadsheet: names are whole there.
+    let minute = Bucket {
+        t: verdict().t_start,
+        cov_s: 60,
+        values: Vec::new(),
+    };
+    let past = LookBack {
+        step_s: 60,
+        buckets: vec![minute],
+        ..past
+    };
+    let key = history.apps[0].key.clone();
     let kept = copy::Kept {
         parts: vec![past],
         days: vec![(1_765_929_600, history)],
@@ -392,10 +475,18 @@ fn what_is_kept_of_the_past_and_its_copy() {
     let saved = copy::program(&kept, 1_766_000_000, 0, &texts);
     let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
     let finding = &saved["findings"][0];
-    all_fit(["app", "title", "said"].map(|part| finding[part].as_str().unwrap()));
-    all_fit([saved["days"][0]["apps"][0]["name"].as_str().unwrap()]);
-    // The key of the app is as it was.
-    assert_eq!(saved["days"][0]["apps"][0]["cpu_ms"], 60_000);
+    for part in ["app", "title", "said"] {
+        is_whole(finding[part].as_str().unwrap());
+    }
+    let app = &saved["days"][0]["apps"][0];
+    for part in ["name", "publisher"] {
+        is_whole(app[part].as_str().unwrap());
+    }
+    // The key of the app is as it was, with everything that hides in it.
+    assert_eq!(app["key"], serde_json::to_value(&key).unwrap());
+    assert!(app["key"].as_str().unwrap().chars().any(hides));
+    let table = copy::table(&kept, 0, &texts);
+    is_whole(table.lines().nth(1).expect("a row"));
 }
 
 #[test]

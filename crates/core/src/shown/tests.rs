@@ -142,7 +142,22 @@ fn a_cut_leaves_letters_whole() {
             assert_eq!((&*left, &*right), ("", ""), "{shift}: {short:?}");
         }
     };
-    for cluster in ["e\u{301}", "👩\u{200D}💻", "👍🏽", "❤\u{FE0F}", "कि", "שָׁ"] {
+    for cluster in [
+        "e\u{301}",
+        "👩\u{200D}💻",
+        "👍🏽",
+        "❤\u{FE0F}",
+        "कि",
+        "שָׁ",
+        // Japanese as a Mac writes it, and in half width, then Thai, Lao and Punjabi.
+        "カ\u{3099}",
+        "ハ\u{309A}",
+        "ｶ\u{FF9E}",
+        "น\u{E33}",
+        "ນ\u{EB3}",
+        "ਕ\u{A70}",
+        "ਕ\u{A71}",
+    ] {
         whole(cluster);
     }
 }

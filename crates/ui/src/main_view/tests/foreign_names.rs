@@ -1,19 +1,20 @@
 //! Names that somebody else chose, in the window: a question about them, and what is copied.
 
-use super::{draw, open, run_until, save_file, sim};
+use super::{Reports, draw, open, run_until, sim, started};
 use crate::foreign_names::{all_fit, renamed};
-use crate::{MainView, Page, Started};
+use crate::{MainView, Page};
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use std::sync::Arc;
 use tasklumen_core::history::NoFile;
 use tasklumen_core::model::{
-    Answer, Consumer, Demand, ProbeSource, ProcId, Query, RequestId, RowRef, Snapshot, Statics,
+    Answer, Consumer, Demand, ProbeSource, ProcId, ProcList, ProcSnapshot, Query, RequestId,
+    RowRef, Sec, Snapshot, Statics,
 };
 use tasklumen_core::sim::{SimProbe, Story};
 use tasklumen_i18n::Texts;
 
-/// The simulated PC, on which every name is a trick.
-struct Renamed(Arc<SimProbe>);
+/// The simulated PC with other names.
+struct Renamed(Arc<SimProbe>, fn(&Snapshot) -> Snapshot);
 
 impl ProbeSource for Renamed {
     fn statics(&self) -> Arc<Statics> {
@@ -21,7 +22,7 @@ impl ProbeSource for Renamed {
     }
 
     fn latest(&self) -> Option<Arc<Snapshot>> {
-        Some(Arc::new(renamed(&*self.0.latest()?)))
+        Some(Arc::new((self.1)(&*self.0.latest()?)))
     }
 
     fn subscribe(&self, consumer: Consumer) -> async_channel::Receiver<()> {
@@ -88,26 +89,19 @@ fn the_question_about_one_process_shows_its_pid(cx: &mut TestAppContext) {
     assert!(!all.contains("PID"), "{all}");
 }
 
-#[gpui_kit::test]
-fn a_copied_process_is_one_line_with_its_pid(cx: &mut TestAppContext) {
+/// What Ctrl+C on the page Details copies, and the PID of the process.
+fn copied(names: Renamed, texts: Texts, cx: &mut TestAppContext) -> (String, u32) {
     cx.update(gpui_kit::init);
     cx.update(crate::init);
-    let source = sim(Story::MemoryPressure);
-    let started = Started {
-        first_frame: Box::new(|| {}),
-        settled: Box::new(|_| {}),
-        page: Page::Now,
-        utc_offset: || 0,
-        save_file,
-        tray: Arc::new(crate::NoTray::default()),
-        speed: Arc::new(crate::NoSpeed::default()),
-        assistants: Arc::new(crate::NoAssistants::default()),
-        admin: Arc::new(crate::NoAdmin),
-        replacement: Arc::new(crate::NoReplacement),
-        updates: Arc::new(crate::NoUpdates),
-    };
-    let (names, actions) = (Arc::new(Renamed(source.clone())), source.clone());
-    let (history, texts) = (Arc::new(NoFile::default()), Arc::new(Texts::english()));
+    let source = names.0.clone();
+    let started = started(
+        &Reports::default(),
+        Arc::new(crate::NoAdmin),
+        Arc::new(crate::NoReplacement),
+        Arc::new(crate::NoUpdates),
+    );
+    let (names, actions) = (Arc::new(names), source.clone());
+    let (history, texts) = (Arc::new(NoFile::default()), Arc::new(texts));
     let (view, cx) = cx.add_window_view(|window, cx| {
         MainView::new(names, actions, history, texts, started, window, cx)
     });
@@ -126,9 +120,35 @@ fn a_copied_process_is_one_line_with_its_pid(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("ctrl-c");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
-    let copied = copied.expect("a copy");
+    (copied.expect("a copy"), id.pid)
+}
+
+#[gpui_kit::test]
+fn a_copied_process_is_one_line_with_its_pid(cx: &mut TestAppContext) {
+    let names = Renamed(sim(Story::MemoryPressure), renamed);
+    let (copied, pid) = copied(names, Texts::english(), cx);
     let parts: Vec<&str> = copied.split('\t').collect();
     assert_eq!(parts.len(), 2, "{copied:?}");
-    assert_eq!(parts[1], id.pid.to_string());
+    assert_eq!(parts[1], pid.to_string());
     all_fit(parts);
+}
+
+#[gpui_kit::test]
+fn a_copied_process_has_no_marks_of_the_screen(cx: &mut TestAppContext) {
+    // The words for such a name are ours, and in Hebrew they have marks of direction.
+    let nothing = |snapshot: &Snapshot| {
+        let mut snapshot = snapshot.clone();
+        if let Some(procs) = snapshot.procs.get() {
+            let mut list = ProcList::from(procs.clone());
+            for row in &mut list.rows {
+                row.name = "\u{200B}".into();
+            }
+            snapshot.procs = Sec::new(snapshot.procs.at, ProcSnapshot::from(list));
+        }
+        snapshot
+    };
+    let names = Renamed(sim(Story::MemoryPressure), nothing);
+    let (copied, _) = copied(names, Texts::hebrew(), cx);
+    assert!(copied.chars().any(char::is_alphabetic), "{copied:?}");
+    assert!(!copied.contains(['\u{200E}', '\u{200F}']), "{copied:?}");
 }

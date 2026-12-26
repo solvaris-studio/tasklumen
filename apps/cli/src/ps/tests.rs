@@ -236,13 +236,20 @@ fn a_name_can_neither_hide_nor_write_a_line_of_its_own() {
         processes: true,
         ..options(Use::Memory)
     };
-    let texts = Texts::english();
+    let texts = output::texts(false);
     let found = table(&snapshot, &each, &texts).unwrap();
     let text = text::of(&found, &texts);
-    let json = json::of(&found).unwrap();
-    for words in [text, json] {
+    let for_an_assistant = json::of(&found).unwrap();
+    let whole = table(&snapshot, &each, &output::texts(true)).unwrap();
+    let for_a_script = json::of(&whole).unwrap();
+    for (words, is_whole) in [
+        (text, false),
+        (for_an_assistant, false),
+        (for_a_script, true),
+    ] {
         assert!(words.contains("gpj.Sync PID 4WWW"), "{words}");
-        assert!(!words.contains(&"W".repeat(64)), "{words}");
+        assert_eq!(words.contains(&"W".repeat(300)), is_whole, "{words}");
+        assert_eq!(words.contains(&"W".repeat(64)), is_whole, "{words}");
         for hidden in ['\u{202E}', '\u{200B}', '\u{E0041}', '\u{2066}'] {
             assert!(!words.contains(hidden), "{hidden:?}");
         }

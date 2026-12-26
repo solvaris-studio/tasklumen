@@ -117,7 +117,10 @@ which has no marks, and the history keeps a rule with its values, never a text.
 **A name that somebody else chose is made fit to show.** A program, a service, a device or a user can be
 called anything: with characters that nobody sees, that turn the text around them or that begin a new line.
 Whatever shows, copies or answers with such a name takes it from `Texts::name` or `Texts::title`, which use
-`tasklumen_core::shown`. Calls to Windows, keys, groups and the history use the name as it is.
+`tasklumen_core::shown`: one line, nothing hidden, and at most 64 characters. What a program reads, the JSON of
+`tl` and a saved copy, has names that are not cut (`Texts::with_whole_names`), and so has a file on the page
+Find. A filter looks into the whole name if the shown one does not have the letters. Calls to Windows, keys,
+groups and the history use the name as it is.
 
 **One writer of the history:** the one app of the user. It opens the file only after the first frame with
 real data, on a thread of its own, and writes every minute while the window is open, every 5 minutes

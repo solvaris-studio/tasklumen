@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use tasklumen_core::model::{
-    AppGroup, Column, Eco, GroupId, ProcClass, ProcId, ProcRow, RowRef, Section, Sig, Snapshot, Sum,
-    Title,
+    AppGroup, Column, Eco, GroupId, ProcClass, ProcId, ProcRow, RowRef, Section, Sig, Snapshot,
+    Sum, Title,
 };
 use tasklumen_core::rules::{Arg, ArgName};
 use tasklumen_core::shown;
@@ -545,8 +545,8 @@ pub(crate) fn find_in_name(raw: &str, query: &str, texts: &Texts) -> Option<Opti
         return Some(Some(found));
     }
     // Nearly every name is shown as it is, and then there is nothing more to look into.
-    let in_all_of_it = *name != *raw
-        && (find(raw, query).is_some() || find(&shown::line(raw), query).is_some());
+    let in_all_of_it =
+        *name != *raw && (find(raw, query).is_some() || find(&shown::line(raw), query).is_some());
     in_all_of_it.then_some(None)
 }
 
