@@ -13,8 +13,10 @@ use crate::{
 };
 use parking_lot::Mutex;
 use std::{
+    cell::LazyCell,
     collections::{HashMap, HashSet},
     fs,
+    io::Read,
     sync::Arc,
 };
 use tasklumen_core::model::{
@@ -38,6 +40,9 @@ enum Log {
     Waiting,
     /// Tasklumen was not there at the beginning, so it has nothing to say.
     Missed,
+    /// So many programs started that not all of them were kept. A part of them would give numbers
+    /// that are too small.
+    TooMany,
     Open(Measured),
     Closed(Measured),
 }
@@ -64,7 +69,7 @@ impl StartupLog {
     pub(crate) fn observe(&self, sweep: &RawProcs, shared: &Shared) {
         let mut log = self.0.lock();
         match &*log {
-            Log::Missed | Log::Closed(_) => {}
+            Log::Missed | Log::TooMany | Log::Closed(_) => {}
             _ => {
                 let session = own_process().and_then(|own| session_of(own.pid));
                 let now = crate::win::calendar();
@@ -76,11 +81,7 @@ impl StartupLog {
 
     /// How much this program delayed the start, with everything that it started itself.
     fn impact(&self, program: &str) -> Sig<Impact> {
-        let log = self.0.lock();
-        let (Log::Open(measured) | Log::Closed(measured)) = &*log else {
-            return Sig::Unavailable(Why::NotSampledYet);
-        };
-        Sig::from_option(measured.impact(program), Why::NotSampledYet)
+        self.0.lock().impact(program)
     }
 }
 
@@ -91,6 +92,18 @@ impl Log {
     const COUNTED: u64 = 60 * SECOND;
     /// Whoever comes later has missed programs that have ended already.
     const IN_TIME: u64 = 2 * 60 * SECOND;
+    /// No sign-in starts so many processes.
+    const MOST: usize = 4096;
+
+    fn impact(&self, program: &str) -> Sig<Impact> {
+        match self {
+            Self::Waiting | Self::Missed => Sig::Unavailable(Why::NotSampledYet),
+            Self::TooMany => Sig::Unavailable(Why::SourceFailed),
+            Self::Open(measured) | Self::Closed(measured) => {
+                Sig::from_option(measured.impact(program), Why::NotSampledYet)
+            }
+        }
+    }
 
     fn add(
         &mut self,
@@ -125,6 +138,11 @@ impl Log {
             if row.session != session || row.id.start <= since || late {
                 continue;
             }
+            if measured.seen.len() >= Self::MOST && !measured.seen.contains_key(&row.id) {
+                log::warn!("too many programs started with Windows to measure them");
+                *self = Self::TooMany;
+                return;
+            }
             let used = measured.seen.entry(row.id).or_default();
             if used.path.is_none() {
                 used.path = path(row.id);
@@ -151,15 +169,17 @@ impl Measured {
         };
         let first = self.seen.iter().filter(|(_, used)| is_it(used));
         let mut open: Vec<ProcId> = first.map(|(id, _)| *id).collect();
+        // The sampler waits while this runs, so it goes through all of them only once.
+        let mut children: HashMap<u32, Vec<ProcId>> = HashMap::new();
+        for (id, used) in &self.seen {
+            children.entry(used.parent).or_default().push(*id);
+        }
         let mut all = HashSet::new();
         while let Some(id) = open.pop() {
             if all.insert(id) {
                 // A number can come back, but a child is never older than its parent.
-                let children = self
-                    .seen
-                    .iter()
-                    .filter(|(child, used)| used.parent == id.pid && child.start >= id.start);
-                open.extend(children.map(|(child, _)| *child));
+                let children = children.get(&id.pid).into_iter().flatten();
+                open.extend(children.filter(|child| child.start >= id.start));
             }
         }
         if all.is_empty() {
@@ -332,6 +352,7 @@ impl Finder<'_> {
             let Ok(package) = all.open(&family) else {
                 continue;
             };
+            let app = LazyCell::new(|| Some(app_of(&family, &package_folder(&family)?)));
             for task in package.keys().into_iter().flatten() {
                 let Ok(task) = package.open(&task) else {
                     continue;
@@ -340,12 +361,11 @@ impl Finder<'_> {
                 let Ok(state) = task.get_u32("State") else {
                     continue;
                 };
-                let Some(folder) = package_folder(&family) else {
+                let Some((name, program)) = &*app else {
                     break;
                 };
-                let (name, program) = app_of(&family, &folder);
-                let command = command_of(&program, "");
-                let mut item = self.item(&name, &command, StartupSource::Package);
+                let command = command_of(program, "");
+                let mut item = self.item(name, &command, StartupSource::Package);
                 item.enabled = match state {
                     0 | 1 => Sig::Value(false),
                     2 | 4 => Sig::Value(true),
@@ -361,9 +381,7 @@ impl Finder<'_> {
 /// The name of an app for people, and its program, as its package describes them.
 fn app_of(family: &str, folder: &str) -> (String, String) {
     let short = family.split('_').next().unwrap_or(family).to_owned();
-    let manifest = format!(r"{folder}\AppxManifest.xml");
-    let manifest = LocalPath::check(&manifest).ok();
-    let manifest = manifest.and_then(|path| fs::read_to_string(path.as_str()).ok());
+    let manifest = manifest_in(folder);
     let first = manifest
         .as_deref()
         .and_then(|text| text.split_once("<Application "))
@@ -383,6 +401,18 @@ fn app_of(family: &str, folder: &str) -> (String, String) {
         name.unwrap_or(short),
         program.unwrap_or_else(|| folder.to_owned()),
     )
+}
+
+/// How a package describes itself, or the beginning of it. Its app comes early there, and the folder
+/// can be one in which every program can write.
+fn manifest_in(folder: &str) -> Option<String> {
+    const LONGEST: u64 = 1 << 20;
+    let path = LocalPath::check(&format!(r"{folder}\AppxManifest.xml")).ok()?;
+    let file = fs::File::open(path.as_str()).ok()?;
+    let mut text = Vec::new();
+    file.take(LONGEST).read_to_end(&mut text).ok()?;
+    // The end can be in the middle of a letter.
+    Some(String::from_utf8_lossy(&text).into_owned())
 }
 
 /// What the user has switched off, by the name of the entry. Microsoft does not document it.
@@ -592,5 +622,60 @@ mod tests {
         let mut late = Log::default();
         late.add(&rows(1), 1, at(200), path);
         assert!(matches!(late, Log::Missed));
+    }
+
+    /// A part of the programs would give an impact that is too small.
+    #[test]
+    fn after_too_many_programs_the_impact_is_missing() {
+        let begin = 1000 * SECOND;
+        let path = |id: ProcId| Some(Arc::from(format!("C:\\{}.exe", id.pid)));
+        let pattern = row(100, begin + SECOND, 100, 1, 0);
+        let mut rows = vec![row(8, begin, 4, 0, 0)];
+        // Each one was started by the one before.
+        rows.extend((1..=4096_u32).map(|number| RawProc {
+            id: ProcId {
+                pid: 100 + number,
+                start: begin + u64::from(number),
+            },
+            parent_pid: 99 + number,
+            ..pattern.clone()
+        }));
+        let mut log = Log::default();
+        log.add(&rows, 1, begin + SECOND, path);
+        assert_eq!(log.impact(r"C:\101.exe"), Sig::Value(Impact::High));
+        // The same ones again are no more than before.
+        log.add(&rows, 1, begin + SECOND, path);
+        assert_eq!(log.impact(r"C:\101.exe"), Sig::Value(Impact::High));
+        assert_eq!(
+            log.impact(r"C:\7.exe"),
+            Sig::Unavailable(Why::NotSampledYet)
+        );
+        rows.push(row(12, begin + SECOND, 8, 0, 0));
+        log.add(&rows, 1, begin + SECOND, path);
+        for program in [r"C:\101.exe", r"C:\7.exe"] {
+            assert_eq!(log.impact(program), Sig::Unavailable(Why::SourceFailed));
+        }
+    }
+
+    #[test]
+    fn only_the_beginning_of_a_long_manifest_is_read() {
+        let name = format!("tasklumen-package-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        // The end of what is read is in the middle of a letter.
+        let mut text = String::from(r#"<Application Id="App" Executable="bin\app.exe">"#);
+        while text.len() < 1 << 20 {
+            text.push(if text.len() % 2 == 0 { 'a' } else { 'ä' });
+        }
+        text.push_str(&"b".repeat(1 << 20));
+        assert!(!text.is_char_boundary(1 << 20));
+        fs::write(folder.join("AppxManifest.xml"), &text).unwrap();
+        let place = folder.to_str().unwrap();
+        let read = manifest_in(place).unwrap();
+        let (name, program) = app_of("Tasklumen.None_1", place);
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(read.len() <= (1 << 20) + 2, "{}", read.len());
+        assert_eq!(name, "Tasklumen.None");
+        assert_eq!(program, format!(r"{place}\bin\app.exe"));
     }
 }

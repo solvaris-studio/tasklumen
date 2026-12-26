@@ -53,8 +53,15 @@ All notable changes are listed here. The format follows
 - When the sentence on Now is about the memory, the map of the memory frames the app that it names.
 - On the page Performance the light is on the device that Now is about, also when another one that a rule
   reports stands above it in the list.
+- The last hour of the history, which is kept second by second, needs less memory. Each second held the room
+  for every app on the PC and not only for the rows that are kept: 10.6 KB, and now 0.3 KB. That is about 36 MB
+  less after an hour. Measured on one PC for five minutes before and after the change; the hour is calculated.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- A program that gives its windows the name of another app for the taskbar is no longer counted as a part of
+  that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
+- A program is an app in the list also if its window is called like the ones that Windows shows around a Store
+  app or in place of a window that hangs. If it is called like the taskbar, it can be the app in front.
 
 ## [0.1.0-beta.8] - 2026-12-21
 
