@@ -111,14 +111,10 @@ fn locked(item: &StartupItem, admin: Option<Missing>) -> Option<&'static str> {
     }
 }
 
-/// Two entries can have the same name, and also the same command from the same place. In one place,
-/// no two have the same value or file.
+/// What a row is, wherever it stands. Two entries can have the same name and the same command, such
+/// as two startup tasks of one app, never the same [`StartupItem::entry`] from the same place.
 pub(crate) fn key(item: &StartupItem) -> Arc<str> {
-    format!(
-        "{:?}\u{1f}{}\u{1f}{}",
-        item.source, item.entry, item.command
-    )
-    .into()
+    format!("{:?}\u{1f}{}", item.source, item.entry).into()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,6 +129,8 @@ pub(crate) struct Row {
     pub(crate) on: Option<bool>,
     /// Why its switch cannot be used here.
     pub(crate) locked: Option<String>,
+    /// The service of Tasklumen switches it, for an administrator.
+    pub(crate) by_service: bool,
     pub(crate) selected: bool,
 }
 
@@ -206,10 +204,18 @@ fn row(asked: &Asked, item: &StartupItem, texts: &Texts) -> Row {
         },
         publisher: match &item.publisher {
             Sig::Value(publisher) => Cell::value(texts.name(publisher).into_owned(), false),
-            Sig::Unavailable(why) => missing(texts, "startup-no-publisher", *why),
+            Sig::Unavailable(why) => Cell::unread(
+                format!(
+                    "{} {}",
+                    text(texts, "startup-no-publisher"),
+                    crate::performance::why(texts, *why)
+                ),
+                *why,
+            ),
         },
         on: asked.is_on(item),
         locked: locked(item, asked.admin).map(|why| text(texts, why)),
+        by_service: by_service(item.source),
     }
 }
 

@@ -408,6 +408,8 @@ startup-failed = Não é possível ler os aplicativos que iniciam com o Windows.
 startup-nothing = Nenhum aplicativo inicia com o Windows.
 startup-on = Iniciar com o Windows
 startup-off = Não iniciar
+startup-starts-with = { $app } inicia com o Windows
+startup-asks = O Windows vai pedir permissão
 startup-name = Nome
 startup-impact = Deixa a inicialização lenta
 startup-publisher = Editor
@@ -839,6 +841,44 @@ theme-refused = Este arquivo não é um tema do Tasklumen.
 
 ## For the screen reader only
 
+a11y-percent = { $value } por cento
+a11y-kilobytes = { $count ->
+    [one] { $value } kilobyte
+   *[other] { $value } kilobytes
+}
+a11y-megabytes = { $count ->
+    [one] { $value } megabyte
+   *[other] { $value } megabytes
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } gigabyte
+   *[other] { $value } gigabytes
+}
+a11y-kilobits = { $count ->
+    [one] { $value } kilobit
+   *[other] { $value } kilobits
+}
+a11y-megabits = { $count ->
+    [one] { $value } megabit
+   *[other] { $value } megabits
+}
+a11y-gigabits = { $count ->
+    [one] { $value } gigabit
+   *[other] { $value } gigabits
+}
+a11y-per-second = { $value } por segundo
+a11y-hours = { $count ->
+    [one] { $count } hora
+   *[other] { $count } horas
+}
+a11y-minutes = { $count ->
+    [one] { $count } minuto
+   *[other] { $count } minutos
+}
+a11y-seconds = { $count ->
+    [one] { $count } segundo
+   *[other] { $count } segundos
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, citado na frase
 a11y-row-lit = { $name }, citado na frase
@@ -867,6 +907,7 @@ a11y-range = Período mostrado
 a11y-core = Núcleo { $core }, agora { $now }, máximo { $high }
 a11y-core-two = Núcleo { $core }, primeiro thread agora { $now }, máximo { $high }, segundo thread agora { $other }, máximo { $other-high }
 a11y-thread = Thread { $core }, agora { $now }, máximo { $high }
+a11y-sorted-a = Ordenado por { $column }, de A a Z
 a11y-sorted = Ordenado por { $column }, do maior para o menor
 a11y-sorted-up = Ordenado por { $column }, do menor para o maior
 

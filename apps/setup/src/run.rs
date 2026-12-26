@@ -326,14 +326,8 @@ impl Setup {
         let Some(update) = apply::judge(pc, &self.own, &package, allow_downgrade)? else {
             return Ok(DONE);
         };
-        match update.run(pc) {
-            // The old app is there again and says why.
-            Err(failed @ Failed::Undone(_)) if apply::app_is_back(pc) => {
-                let (code, _) = self.failed(Task::Update, &failed);
-                Ok((code, None))
-            }
-            result => result.map(|()| DONE),
-        }
+        update.run(pc)?;
+        Ok(DONE)
     }
 
     fn repair(&self, pc: &Pc) -> std::result::Result<End, Failed> {
