@@ -12,6 +12,7 @@ use tasklumen_i18n::{Sentence, Texts, Units, Value};
 
 use crate::now::{self, MISSING, app_of};
 use crate::processes::Measure;
+use crate::spoken;
 
 /// Columns in the chart of one minute.
 pub(crate) const SECONDS: usize = 60;
@@ -182,40 +183,9 @@ pub(crate) fn why(texts: &Texts, why: Why) -> String {
 /// What the screen reader says of one value (`system.md` 15): "Processor, 62%", or "Temperature
 /// cannot be read, not available on this PC" where the page draws a dash.
 fn heard(texts: &Texts, name: &str, value: Result<&str, Why>) -> String {
-    let name = Value::Text(name.to_owned());
-    let words = match value {
-        Ok(value) => {
-            let value = Value::Text(value.to_owned());
-            texts.text("a11y-reading", &[("resource", name), ("value", value)])
-        }
-        Err(reason) => {
-            let why = Value::Text(within(&self::why(texts, reason)));
-            match reason {
-                Why::NotSupported | Why::NeedsService | Why::AccessDenied => {
-                    texts.text("a11y-missing", &[("reading", name), ("why", why)])
-                }
-                // These say by themselves that there is no value: "Temperature, measuring".
-                Why::NotSampledYet | Why::SourceFailed | Why::Paused => {
-                    texts.text("a11y-reading", &[("resource", name), ("value", why)])
-                }
-            }
-        }
-    };
-    words.unwrap_or_default()
-}
-
-/// Words that begin a line, as they stand within one. Names keep their capital.
-fn within(words: &str) -> String {
-    let mut letters = words.chars();
-    match letters.next() {
-        Some(first)
-            if !["Windows", "Tasklumen"]
-                .iter()
-                .any(|name| words.starts_with(name)) =>
-        {
-            first.to_lowercase().chain(letters).collect()
-        }
-        _ => words.to_owned(),
+    match value {
+        Ok(value) => spoken::both(texts, name, value),
+        Err(why) => spoken::unread(texts, name, why),
     }
 }
 

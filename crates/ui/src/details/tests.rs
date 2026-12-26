@@ -1,5 +1,5 @@
 use super::*;
-use tasklumen_core::model::{Mono, ProbeSource};
+use tasklumen_core::model::{Mono, ProbeSource, ProcList, Sec};
 use tasklumen_core::sim::{SimProbe, Story};
 
 fn after(story: Story, seconds: u64) -> SimProbe {
@@ -145,4 +145,23 @@ fn a_narrow_window_keeps_the_sorted_column() {
     assert_eq!(narrow, [Sort::Pid, Sort::Memory]);
     let narrower = fit(196. + 111., Sort::Memory);
     assert_eq!(narrower, [Sort::Memory]);
+}
+
+#[test]
+fn a_total_of_shares_that_cannot_be_read_is_not_a_zero() {
+    let texts = Texts::english();
+    let source = after(Story::Calm, 10);
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    let total = |snapshot: &Snapshot| {
+        let table = table(Some(snapshot), &View::default(), "", &texts).unwrap();
+        let head = table.heads.into_iter().find(|head| head.sort == Sort::Cpu);
+        head.unwrap().total.unwrap()
+    };
+    assert!(total(&snapshot).ends_with('%'));
+    let mut list = ProcList::from((**snapshot.procs.data.value().unwrap()).clone());
+    for row in &mut list.rows {
+        row.cpu = Sig::Unavailable(Why::NotSampledYet);
+    }
+    snapshot.procs = Sec::new(snapshot.at, list.into());
+    assert_eq!(total(&snapshot), MISSING);
 }

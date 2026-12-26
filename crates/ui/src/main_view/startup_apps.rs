@@ -3,16 +3,23 @@
 //! once, without a question: it can be turned back. An app of every user needs an administrator, so
 //! the service of Tasklumen switches it (`service.md` 7.1).
 
-use super::{MainView, pages::M, settings::switch, stops::frame};
+use super::{
+    MainView,
+    grid::{self, Reads as _},
+    pages::M,
+    settings::switch,
+    stops::frame,
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask},
     details::Cell,
-    startup_apps::{self, Page as Shown, Row},
+    processes::Place,
+    startup_apps::{self, Page as List, Row},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window,
     component::{tooltip::Tooltip, v_flex},
     div,
@@ -40,16 +47,18 @@ fn words(role: TypeRole) -> gpui_kit::Div {
         .line_height(role.line)
 }
 
-/// A cell of words, cut with "…"; a dash has its reason as tooltip.
+/// A cell of words, cut with "…"; a dash has its reason as tooltip. `said` is for the screen reader.
 pub(super) fn cell(
-    id: (&'static str, usize),
+    id: impl Into<ElementId>,
     cell: &Cell,
+    said: String,
     width: f32,
     body: TypeRole,
     palette: &Palette,
 ) -> AnyElement {
     let face = words(body)
         .id(id)
+        .a11y_cell(said)
         .w(px(width))
         .flex_none()
         .ps(px(16.))
@@ -70,6 +79,13 @@ pub(super) fn cell(
         }
         None => face.into_any_element(),
     }
+}
+
+/// What all rows share: which columns have room, and who listens.
+struct Shown {
+    impact: bool,
+    publisher: bool,
+    ear: grid::Ear,
 }
 
 impl MainView {
@@ -142,7 +158,10 @@ impl MainView {
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
         // The apps of every user need the service of Tasklumen: can this copy ask it?
         self.look_for_admin(window);
+        let name = word("nav-startup");
         let page = v_flex()
+            .id("rows")
+            .a11y_rows(name.clone())
             .relative()
             .size_full()
             .items_s()
@@ -163,6 +182,8 @@ impl MainView {
             }));
         let heading = |text: String| {
             words(title)
+                .id("title")
+                .a11y_title(text.clone())
                 .w_full()
                 .ps(px(M))
                 .pe(px(R))
@@ -171,10 +192,10 @@ impl MainView {
                 .child(text)
         };
         let (heading_text, count, groups) = match startup_apps::page(&self.startup, &self.texts) {
-            Shown::Reading(text) | Shown::Failed(text) | Shown::Nothing(text) => {
+            List::Reading(text) | List::Failed(text) | List::Nothing(text) => {
                 return page.child(heading(text)).into_any_element();
             }
-            Shown::Table {
+            List::Table {
                 title,
                 count,
                 groups,
@@ -190,15 +211,22 @@ impl MainView {
         // Slows the start goes first, then the publisher.
         let publisher = room >= PUBLISHER;
         let impact = room >= PUBLISHER + IMPACT;
-        let head = |label: String, width: f32| {
+        let ear = self.ear(window);
+        let head = |label: String, width: f32, sorted: Option<&'static str>| {
+            let more = self.head_words(&ear, &label, None, sorted);
             words(small)
+                .id(label.clone())
+                .a11y_head(label.clone(), more)
                 .w(px(width))
                 .flex_none()
                 .ps(px(16.))
                 .text_color(palette.ink_2)
                 .child(label)
         };
+        let count_words = self.head_words(&ear, &word("startup-name"), Some(&count), None);
         let heads = h_flex()
+            .id("heads")
+            .a11y_heads()
             .w_full()
             .h(px(56.))
             .ps(px(M))
@@ -209,6 +237,8 @@ impl MainView {
             .border_color(palette.rule_strong)
             .child(
                 v_flex()
+                    .id("head-name")
+                    .a11y_head(word("startup-name"), count_words)
                     .flex_1()
                     .min_w_0()
                     .child(
@@ -218,17 +248,25 @@ impl MainView {
                     )
                     .child(words(value).text_color(palette.ink_2).child(count)),
             )
+            // Each group has the apps that slow the start the most at its top.
             .when(impact, |row| {
-                row.child(head(word("startup-impact"), IMPACT))
+                row.child(head(word("startup-impact"), IMPACT, Some("a11y-sorted")))
             })
             .when(publisher, |row| {
-                row.child(head(word("startup-publisher"), PUBLISHER))
+                row.child(head(word("startup-publisher"), PUBLISHER, None))
             })
-            .child(head(word("startup-starts"), STARTS));
+            .child(head(word("startup-starts"), STARTS, None));
 
-        let mut rows: Vec<AnyElement> = Vec::new();
+        let shown = Shown {
+            impact,
+            publisher,
+            ear,
+        };
+        let all: usize = groups.iter().map(|group| group.rows.len()).sum();
         let mut at = 0;
+        let mut parts = Vec::with_capacity(groups.len());
         for group in &groups {
+            let mut rows: Vec<AnyElement> = Vec::with_capacity(group.rows.len() + 1);
             rows.push(
                 h_flex()
                     .w_full()
@@ -250,16 +288,28 @@ impl MainView {
                     )
                     .into_any_element(),
             );
-            for row in &group.rows {
-                rows.push(self.startup_row(at, row, impact, publisher, palette, cx));
+            for (in_group, row) in group.rows.iter().enumerate() {
+                let place = grid::flat(in_group, group.rows.len());
+                rows.push(self.startup_row(at, row, place, &shown, palette, cx));
                 at += 1;
             }
+            parts.push(
+                v_flex()
+                    // Not its number: the first group can be empty and gone.
+                    .id(group.title.clone())
+                    .a11y_group(group.title.clone(), group.rows.len())
+                    .w_full()
+                    .flex_none()
+                    .children(rows),
+            );
         }
 
         // In the room below the title: the rows stay where they are, also under a second click.
         let note = admin::note(&self.admin_now, admin::Kind::Startup, &self.texts);
         let note = self.startup.note.clone().or(note).map(|note| {
             words(small)
+                .id("note")
+                .a11y_words(note.clone())
                 .absolute()
                 .inset_s(px(M))
                 .inset_e(px(R))
@@ -271,15 +321,23 @@ impl MainView {
                 .child(note)
         });
         page.child(heading(heading_text).relative().children(note))
-            .child(heads)
             .child(
                 v_flex()
-                    .id("startup")
+                    .id("table")
+                    .a11y_grid(name, all, 2 + usize::from(impact) + usize::from(publisher))
                     .w_full()
                     .flex_1()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.page_scroll)
-                    .children(rows),
+                    .min_h_0()
+                    .child(heads)
+                    .child(
+                        v_flex()
+                            .id("startup")
+                            .w_full()
+                            .flex_1()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.page_scroll)
+                            .children(parts),
+                    ),
             )
             .into_any_element()
     }
@@ -288,14 +346,56 @@ impl MainView {
         &self,
         at: usize,
         row: &Row,
-        impact: bool,
-        publisher: bool,
+        place: Place,
+        shown: &Shown,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
+        let Shown {
+            impact,
+            publisher,
+            ear,
+        } = shown;
+        let state = match row.on {
+            Some(true) => word("startup-is-on"),
+            Some(false) => word("startup-is-off"),
+            None => crate::now::MISSING.to_owned(),
+        };
+        let state_said = if row.on.is_some() {
+            state.clone()
+        } else {
+            word("startup-unknown")
+        };
+        // Why the switch cannot be used, or that Windows asks for an administrator, unless one has
+        // approved already.
+        let needs = row.locked.clone().or_else(|| {
+            let asks = row.by_service && !self.admin_now.grant.is_live();
+            // Only the ear gets this.
+            (asks && ear.listens()).then(|| word("startup-asks"))
+        });
+        let said =
+            |cell: &Cell, id: &str| ear.say(|texts| cell.said(&word(id), texts, str::to_owned));
+        // The selected row, which the reader follows, says all its values.
+        let more = if row.selected && ear.listens() {
+            let mut parts: Vec<String> = row.kind.clone().into_iter().collect();
+            for (cell, id, shows) in [
+                (&row.impact, "startup-impact", *impact),
+                (&row.publisher, "startup-publisher", *publisher),
+            ] {
+                if shows {
+                    parts.push(grid::named(&word(id), said(cell, id), cell.why.is_some()));
+                }
+            }
+            let name = word("startup-starts");
+            parts.push(grid::named(&name, state_said.clone(), row.on.is_none()));
+            parts.extend(needs.clone().filter(|needs| *needs != state_said));
+            self.row_words(ear, format!("{} {:?}", row.key, row.on), parts)
+        } else {
+            row.kind.clone()
+        };
         let key = row.key.clone();
         let off = row.on == Some(false);
         let on = row.on == Some(true);
@@ -323,18 +423,23 @@ impl MainView {
                 }))
         };
         let face = h_flex()
-            .id(("startup-switch", at))
+            .id("switch")
             .debug_selector(|| format!("startup-switch-{}", row.name))
+            .role(Role::Switch)
+            .aria_label(ear.say(|texts| {
+                let app = Value::Text(row.name.clone());
+                let words = texts.text("startup-starts-with", &[("app", app)]);
+                words.unwrap_or_default()
+            }))
+            .aria_disabled(row.locked.is_some())
+            .when_some(row.on, |face, on| face.aria_toggled(on.into()))
+            .when_some(needs, |face, needs| face.aria_description(needs))
             .w(px(STARTS))
             .flex_none()
             .ps(px(16.))
             .gap(px(10.))
             .child(track)
-            .child(words(body).text_color(palette.ink_2).child(match row.on {
-                Some(true) => word("startup-is-on"),
-                Some(false) => word("startup-is-off"),
-                None => crate::now::MISSING.to_owned(),
-            }));
+            .child(words(body).text_color(palette.ink_2).child(state));
         let switch = match row.locked.clone() {
             Some(why) => {
                 face.tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
@@ -348,7 +453,18 @@ impl MainView {
             }
         };
         h_flex()
-            .id(("startup-row", at))
+            // A press that began on this row, or comes late from a reader, never reaches the next app.
+            .id(grid::row_id(&row.key))
+            .a11y_line(
+                row.name.clone(),
+                grid::Line {
+                    at,
+                    place,
+                    selected: Some(row.selected),
+                    open: None,
+                    more,
+                },
+            )
             .w_full()
             .flex_none()
             .h(px(ROW))
@@ -360,6 +476,8 @@ impl MainView {
             .hover(|style| style.bg(palette.hover))
             .child(
                 h_flex()
+                    .id("name")
+                    .a11y_name(row.name.clone())
                     .flex_1()
                     .min_w_0()
                     .gap(px(10.))
@@ -379,19 +497,33 @@ impl MainView {
                             .child(kind)
                     })),
             )
-            .when(impact, |line| {
-                line.child(cell(("impact", at), &row.impact, IMPACT, body, palette))
-            })
-            .when(publisher, |line| {
+            .when(*impact, |line| {
                 line.child(cell(
-                    ("publisher", at),
+                    "impact",
+                    &row.impact,
+                    said(&row.impact, "startup-impact"),
+                    IMPACT,
+                    body,
+                    palette,
+                ))
+            })
+            .when(*publisher, |line| {
+                line.child(cell(
+                    "publisher",
                     &row.publisher,
+                    said(&row.publisher, "startup-publisher"),
                     PUBLISHER,
                     body,
                     palette,
                 ))
             })
-            .child(switch)
+            .child(
+                div()
+                    .id("starts")
+                    .a11y_cell(state_said)
+                    .flex_none()
+                    .child(switch),
+            )
             .on_click(cx.listener(move |this, _, window, cx| {
                 window.focus(&this.table_focus, cx);
                 this.startup.selected = Some(key.clone());

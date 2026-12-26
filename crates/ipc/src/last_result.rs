@@ -1,4 +1,4 @@
-//! How the last run of setup ended. Setup writes it, the app shows it.
+//! How the last run of setup ended. Setup writes it for a report; the user reads it in its window.
 
 use crate::version::AppVersion;
 use std::{fmt, str::FromStr};
@@ -6,7 +6,7 @@ use std::{fmt, str::FromStr};
 /// The value [`crate::names::registry::LAST_RESULT`], as text: `1|1.4.0|1790000000|done` or
 /// `1|1.4.0|1790000000|failed|5|exchange the launcher: error 32`.
 ///
-/// The 1 is the format. The app that reads it may be older or newer than the setup that wrote it.
+/// The 1 is the format. Who reads it may be older or newer than the setup that wrote it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LastResult {
     /// The version that was to be installed.

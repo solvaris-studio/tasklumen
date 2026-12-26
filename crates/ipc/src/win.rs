@@ -12,6 +12,7 @@ pub mod harden;
 pub mod impersonation;
 pub mod install;
 pub mod instance;
+pub mod language;
 pub mod place;
 pub mod process;
 pub mod random;

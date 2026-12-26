@@ -5,6 +5,7 @@
 use super::{
     MainView,
     evidence::{self, Line, Place, Table},
+    grid::Reads as _,
     lit_paragraph, on,
     pages::list_width,
     paragraph,
@@ -490,9 +491,7 @@ impl MainView {
                     .child(
                         v_flex()
                             .id("now-heading")
-                            .role(Role::Heading)
-                            .aria_level(1)
-                            .aria_label(heading)
+                            .a11y_title(heading)
                             .w_full()
                             .items_s()
                             .font_family(words.family)

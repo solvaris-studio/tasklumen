@@ -25,7 +25,7 @@ fn tail(word: &str) -> String {
     format!("{long}{word}{long}")
 }
 
-fn tricky(name: &str) -> Arc<str> {
+pub(crate) fn tricky(name: &str) -> Arc<str> {
     format!("{name}{TRICKS}{}", tail("Mid\u{200B}dle")).into()
 }
 
@@ -211,6 +211,10 @@ fn the_pages_details_and_services_and_users() {
     assert_eq!(found.rows.len(), table.rows.len());
     let found = details::table(Some(&snapshot), &view, "Middle", &texts).unwrap();
     assert_eq!(found.rows.len(), table.rows.len());
+    // The search field counts the same rows.
+    let all = table.rows.len();
+    let hits = details::hits(Some(&snapshot), "Middle", &texts);
+    assert_eq!(hits, Some(format!("{all} of {all}")));
 
     let key = snapshot.services.get().unwrap()[0].name.clone();
     let services::List::Rows { title, rows, .. } =
