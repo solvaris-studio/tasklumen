@@ -1,15 +1,16 @@
 //! "Save a copy" (`system-surfaces.md` 2.3, `rules.md` 8): what the history keeps, as one file that
 //! goes only where the user saves it. A name that ends in `.json` gets everything, for a program.
 //! Any other name gets a table (CSV): one row for each minute of the last 7 days and for each 5
-//! minutes before, with what was measured and what Tasklumen found then.
+//! minutes before, with what was measured and what Tasklumen found then. In both, names are whole.
 //!
 //! Everything here only reads and writes text. The file is written by the app.
 
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fmt::Write as _, path::Path};
 use tasklumen_core::history::{
-    AppHistory, Bucket, Gap, HistoryControl, LookBack, Metric, StoredVerdict, TimeRange,
+    AppHistory, AppTotal, Bucket, Gap, HistoryControl, LookBack, Metric, StoredVerdict, TimeRange,
 };
+use tasklumen_core::shown;
 use tasklumen_i18n::{Texts, clock, date};
 
 const MINUTE: i64 = 60;
@@ -133,15 +134,22 @@ fn iso_date(unix_s: i64, utc_offset_s: i64) -> String {
     format!("{year}-{month:02}-{day:02}")
 }
 
-/// A field of text. A table program must not take it for a formula: the name of an app comes from
-/// the program itself.
-fn field(text: &str) -> String {
-    let formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
-    let text = if formula {
-        format!("'{text}")
-    } else {
-        text.to_owned()
-    };
+/// A field of text. A table program must not take a part of it for a formula: the name of an app
+/// comes from the program itself. Where the comma is the decimal mark, such a program splits at
+/// semicolons and tabs, and then a cell begins after each of them.
+fn field(raw: &str) -> String {
+    let mut text = String::with_capacity(raw.len() + 1);
+    let mut begins = true;
+    for letter in raw.chars() {
+        let full_width = matches!(letter, '\u{FF1D}' | '\u{FF0B}' | '\u{FF0D}' | '\u{FF20}');
+        if begins && (matches!(letter, '=' | '+' | '-' | '@') || full_width) {
+            text.push('\'');
+        }
+        // Spaces and quotes at the start of a cell are left out.
+        begins = matches!(letter, ';' | '\t' | '\r' | '\n')
+            || begins && (letter == '"' || letter.is_whitespace());
+        text.push(letter);
+    }
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
@@ -151,6 +159,7 @@ fn field(text: &str) -> String {
 
 /// The table: a row for each bucket, the oldest first.
 pub(crate) fn table(kept: &Kept, utc_offset_s: i64, texts: &Texts) -> String {
+    let texts = texts.with_whole_names();
     let findings = kept.findings();
     let mut out = String::from("time,seconds since 1970 (UTC),length (s),measured (s)");
     for metric in Metric::ALL {
@@ -180,7 +189,7 @@ pub(crate) fn table(kept: &Kept, utc_offset_s: i64, texts: &Texts) -> String {
                 .filter(|(verdict, end)| verdict.t_start < bucket.t + step && *end > bucket.t)
                 .map(|(verdict, _)| texts.short_title(verdict))
                 .collect();
-            let _ = write!(out, ",{}\r\n", field(&found.join("; ")));
+            let _ = write!(out, ",{}\r\n", field(&found.join(" / ")));
         }
     }
     out
@@ -198,6 +207,7 @@ fn readings(bucket: &Bucket) -> Json {
 
 /// Everything, for a program. The times are seconds since 1970, UTC.
 pub(crate) fn program(kept: &Kept, now: i64, utc_offset_s: i64, texts: &Texts) -> String {
+    let texts = texts.with_whole_names();
     let units: serde_json::Map<String, Json> = Metric::ALL
         .iter()
         .map(|metric| (metric.name().to_owned(), metric.unit().into()))
@@ -221,7 +231,7 @@ pub(crate) fn program(kept: &Kept, now: i64, utc_offset_s: i64, texts: &Texts) -
                 "end": end,
                 "rule": verdict.rule,
                 "variant": verdict.variant,
-                "app": verdict.app.as_ref().map(|(_, name)| name.as_ref()),
+                "app": verdict.app.as_ref().map(|(_, name)| texts.name(name)),
                 "score": verdict.score,
                 "user": verdict.user,
                 "title": texts.short_title(verdict),
@@ -244,10 +254,21 @@ pub(crate) fn program(kept: &Kept, now: i64, utc_offset_s: i64, texts: &Texts) -
         .days
         .iter()
         .map(|(start, apps)| {
+            // The key stays as it is, so that another program can tell two apps apart.
+            let apps = apps.apps.iter().map(|app| AppTotal {
+                name: texts.name(&app.name).into_owned().into(),
+                publisher: app
+                    .publisher
+                    .as_deref()
+                    .map(shown::line)
+                    .filter(|name| !name.is_empty())
+                    .map(|name| name.into_owned().into()),
+                ..app.clone()
+            });
             json!({
                 "day": iso_date(*start, 0),
                 "start": start,
-                "apps": apps.apps,
+                "apps": apps.collect::<Vec<_>>(),
             })
         })
         .collect();
