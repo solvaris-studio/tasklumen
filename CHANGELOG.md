@@ -58,6 +58,12 @@ All notable changes are listed here. The format follows
   that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
 - A program is an app in the list also if its window is called like the ones that Windows shows around a Store
   app or in place of a window that hangs. If it is called like the taskbar, it can be the app in front.
+- Started with "Run as administrator", Tasklumen starts itself again with the rights of the user who is signed
+  in, so neither the window nor the icon in the tray keeps administrator rights. Before, a portable copy and one
+  for a single user kept them until they ended. If there are no lower rights, as with UAC off, or the second
+  start fails, the window opens as before. With the rights of the user, a portable copy cannot end programs of
+  other users.
+- `tl why` no longer says that Tasklumen is not running when another version runs or it does not answer.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

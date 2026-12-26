@@ -258,6 +258,7 @@ fn has_the_rights_of(program: &TokenFacts, model: &TokenFacts) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win::testing::NormalUser;
     use crate::win::token::Token;
     use std::time::Duration;
     use windows::Win32::Foundation::ERROR_INVALID_PARAMETER;
@@ -298,6 +299,20 @@ mod tests {
                 assert_eq!(result.unwrap_err(), error);
             }
         }
+    }
+
+    /// On the machines of GitHub this test is an administrator, and the program is none.
+    #[test]
+    fn an_administrator_gives_a_program_the_rights_of_a_normal_user() {
+        // Not a program for which `find` looks, because other tests run at the same time.
+        let user = NormalUser::new("cmd.exe");
+        let program = prepared(Some(user.process()), Speed::Normal);
+        let facts = program.program.process().token(NOTHING_MORE).unwrap();
+        let facts = facts.facts().unwrap();
+        assert!(is_medium(&facts), "{facts:?}");
+        let program = program.let_go().unwrap();
+        assert!(program.wait(MINUTE).unwrap());
+        assert_eq!(program.exit_code(), Ok(Some(7)));
     }
 
     #[test]

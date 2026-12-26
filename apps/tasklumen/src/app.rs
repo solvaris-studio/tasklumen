@@ -1,6 +1,7 @@
 use crate::{
     crashes, history, instance, main_window,
     marks::{self, Mark},
+    rights,
     startup::{self, Ending},
     tray, uninstall,
 };
@@ -62,22 +63,25 @@ const PAGE: &str = "--page";
 const DEMO_KEYS: &str = "--demo-keys";
 const PAGE_BENCH: &str = "--page-bench";
 
+/// What `--page` calls them.
+const PAGES: [(&str, Page); 12] = [
+    ("now", Page::Now),
+    ("processes", Page::Processes),
+    ("find", Page::Ports),
+    ("performance", Page::Performance(PerfView::Cpu)),
+    ("memory", Page::Performance(PerfView::Memory)),
+    ("history", Page::AppHistory),
+    ("startup", Page::Startup),
+    ("users", Page::Users),
+    ("details", Page::Details),
+    ("services", Page::Services),
+    ("settings", Page::Settings),
+    ("look-back", Page::LookBack),
+];
+
 fn page(name: &str) -> Option<Page> {
-    match name {
-        "now" => Some(Page::Now),
-        "processes" => Some(Page::Processes),
-        "find" => Some(Page::Ports),
-        "performance" => Some(Page::Performance(PerfView::Cpu)),
-        "memory" => Some(Page::Performance(PerfView::Memory)),
-        "history" => Some(Page::AppHistory),
-        "startup" => Some(Page::Startup),
-        "users" => Some(Page::Users),
-        "details" => Some(Page::Details),
-        "services" => Some(Page::Services),
-        "settings" => Some(Page::Settings),
-        "look-back" => Some(Page::LookBack),
-        _ => None,
-    }
+    let found = PAGES.iter().find(|(known, _)| *known == name);
+    found.map(|(_, page)| *page)
 }
 
 /// "cpu-hog" and "CpuHog" both name [`Story::CpuHog`].
@@ -141,6 +145,36 @@ impl Args {
         }
         parsed
     }
+
+    /// The words that [`Args::parse`] reads as these arguments, for a second start with other
+    /// rights. Without those that end or measure this program itself: they never get there.
+    pub(crate) fn words(&self) -> Vec<String> {
+        let Self {
+            demo,
+            page,
+            demo_keys,
+            ready,
+            tray,
+            startup_bench: _,
+            page_bench: _,
+            self_check: _,
+            replacement_test: _,
+            uninstall: _,
+            silent: _,
+        } = *self;
+        let page = page.and_then(|page| PAGES.iter().find(|(_, known)| *known == page));
+        let with_a_value = [
+            (DEMO, demo.map(|story| format!("{story:?}"))),
+            (DEMO_KEYS, demo_keys.map(str::to_owned)),
+            (PAGE, page.map(|(name, _)| (*name).to_owned())),
+            (arg::READY, ready.map(|nonce| nonce.to_string())),
+        ];
+        let words = with_a_value
+            .into_iter()
+            .filter_map(|(name, value)| Some([name.to_owned(), value?]))
+            .flatten();
+        words.chain(tray.then(|| arg::TRAY.to_owned())).collect()
+    }
 }
 
 pub(crate) fn run() {
@@ -158,6 +192,8 @@ pub(crate) fn run() {
             tasklumen_ipc::win::shell::inbox::test_replacement(nonce, Duration::from_secs(5));
         std::process::exit(i32::from(answered.is_err()));
     }
+    // Before the single instance, so that the one that runs always has the rights of the user.
+    rights::give_up(&args);
     // A second start ends here (`contracts.md` 11). It comes before the watch of the start, because
     // it may wait 5 seconds for the window of the first one and opens Windows Task Manager itself
     // if that does not come.
@@ -239,7 +275,7 @@ fn demo(story: Story) -> Arc<SimProbe> {
 
 #[cfg(test)]
 mod tests {
-    use super::Args;
+    use super::{Args, PAGES, Story};
 
     #[test]
     fn unknown_arguments_do_not_stop_the_app() {
@@ -277,5 +313,31 @@ mod tests {
         assert_eq!(parse(&["--demo-keys", "down"]).demo_keys, None);
         let demo = parse(&["--demo", "calm", "--demo-keys", "down shift-f10"]);
         assert_eq!(demo.demo_keys, Some("down shift-f10"));
+    }
+
+    #[test]
+    fn a_second_start_gets_the_same_arguments() {
+        let same = |args: Args| {
+            let words = args.words();
+            let words = words.iter().map(std::ffi::OsString::from);
+            assert_eq!(Args::parse(words), args);
+        };
+        same(Args::default());
+        for (_, page) in PAGES {
+            let ready = Some(tasklumen_ipc::ids::Nonce([7; 16]));
+            same(Args {
+                page: Some(page),
+                ready,
+                ..Args::default()
+            });
+        }
+        for story in Story::ALL.iter().copied() {
+            same(Args {
+                demo: Some(story),
+                demo_keys: Some("down shift-f10"),
+                tray: true,
+                ..Args::default()
+            });
+        }
     }
 }

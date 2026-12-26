@@ -229,13 +229,16 @@ $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Tasklumen.lnk'
 Check (Test-Path $shortcut) 'an entry in the Start menu of the user'
 
 Write-Host "`n== Remove the copy of this user while its app is open"
-$app = Start-Process (Join-Path $perUser 'tasklumen.exe') -PassThru
-$null = $app.Handle
+$null = Start-Process (Join-Path $perUser 'tasklumen.exe') -PassThru
 Start-Sleep -Seconds 5
-Check (-not $app.HasExited) 'the app of the copy runs'
+# Not the process from above: as administrator, the app starts itself again as the user and ends.
+$app = Get-Process tasklumen -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq (Join-Path $perUser 'tasklumen.exe') } | Select-Object -First 1
+Check $app 'the app of the copy runs'
+if ($app) { $null = $app.Handle }
 $code = Invoke-Line (Get-Value $keys.UserEntry 'QuietUninstallString')
 Check ($code -eq 0) "the app removes its copy and ends with 0 (it ended with $code)"
-Check ($app.WaitForExit(15000)) 'the open app has ended'
+Check ($app -and $app.WaitForExit(15000)) 'the open app has ended'
 # The running program is deleted by cmd.exe after its process has ended.
 $deadline = (Get-Date).AddSeconds(60)
 while ((Test-Path $perUser) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }

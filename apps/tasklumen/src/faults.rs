@@ -14,6 +14,12 @@ pub(crate) fn before_graphics() -> anyhow::Result<()> {
     }
 }
 
+/// Whether a test has set one of the variables of this file. A program that is started again as the
+/// user gets the environment of the user, and so it would meet the Tasklumen of the user.
+pub(crate) fn any() -> bool {
+    std::env::vars_os().any(|(name, _)| name.to_string_lossy().starts_with("TASKLUMEN_"))
+}
+
 /// The name of the entry of the one Tasklumen from the variable `TASKLUMEN_INSTANCE`, so that a
 /// test never meets the Tasklumen of the user.
 pub(crate) fn instance() -> Option<String> {

@@ -100,11 +100,11 @@ jobs:
         shell: pwsh
         run: .github/scripts/start-app.ps1 -Exe target/quick/tasklumen.exe -Runs 10
       - name: Starts that go wrong, with the real Windows Task Manager
-        run: cargo test --profile quick -p tasklumen --features fault-switches --locked -- --include-ignored
+        run: cargo test --profile quick -p tasklumen --features fault-switches --locked -- --include-ignored --skip machine_
 
-  # The tests that change the PC: the service as SYSTEM, its approval, and the replacement of Windows
-  # Task Manager. They refuse to run without the variable, and it is set only here, never on a PC of
-  # ours.
+  # The tests that change the PC: the service as SYSTEM, its approval, the replacement of Windows
+  # Task Manager, and the app started as administrator. They refuse to run without the variable, and it
+  # is set only here, never on a PC of ours.
   machine:
     name: Tests that change the PC (${{ matrix.arch }})
     strategy:
