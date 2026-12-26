@@ -69,8 +69,6 @@ ${phone ? small('dark', ' and (prefers-color-scheme: dark)') + small('light', ''
       ...m,
       othersLow: m.others[0],
       othersHigh: m.others[1],
-      trayLow: m.tray[0],
-      trayHigh: m.tray[1],
     };
     const names = Object.keys(t.story);
     const file = (kind, arch, main) => {
@@ -186,7 +184,7 @@ ${t.measuredRows
   .join('\n')}
 </tbody>
 </table>
-<p>${words(t.measuredOpen)}</p>
+<p>${words(t.measuredOpen, measured)}</p>
 </section>
 
 <section class="split" aria-labelledby="open">
