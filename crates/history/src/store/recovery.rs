@@ -7,6 +7,8 @@ use crate::{
 };
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
 use std::{
+    collections::BTreeSet,
+    io,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -45,6 +47,8 @@ impl Writer {
         let rename = || platform::rename_database(path, &bad);
         platform::patiently(self.limits.patience, rename)
             .map_err(|error| StoreError::Failed(error.to_string()))?;
+        // Also what is being deleted right now is still in it.
+        self.has_bad_files = true;
         for (_, file) in earlier {
             // If this fails, the hourly job deletes it.
             let _ = platform::delete_database(&file);
@@ -60,19 +64,28 @@ impl Writer {
     }
 }
 
-/// The damaged files that were set aside, with the time at which that happened.
-pub(super) fn bad_files(path: &Path) -> Vec<(i64, PathBuf)> {
+/// The damaged files that were set aside, with the time at which that happened. Of one that could
+/// not be deleted whole, perhaps only the files beside it are left.
+pub(super) fn bad_files(path: &Path) -> BTreeSet<(i64, PathBuf)> {
     let (Some(folder), Some(stem)) = (path.parent(), path.file_stem()) else {
-        return Vec::new();
+        return BTreeSet::new();
     };
     let begin = format!("{}.bad-", stem.to_string_lossy());
     let entries = folder.read_dir().into_iter().flatten().flatten();
     let bad = entries.filter_map(|entry| {
         let name = entry.file_name();
-        let time = name.to_str()?.strip_prefix(&begin)?.strip_suffix(".db")?;
-        Some((time.parse().ok()?, entry.path()))
+        let (time, ending) = name.to_str()?.strip_prefix(&begin)?.split_once(".db")?;
+        let file = folder.join(format!("{begin}{time}.db"));
+        let is_one = platform::FILES.contains(&ending);
+        is_one.then_some((time.parse().ok()?, file))
     });
     bad.collect()
+}
+
+/// An error if another program has one of them open.
+pub(super) fn delete_bad_files(path: &Path) -> io::Result<()> {
+    let mut bad = bad_files(path).into_iter();
+    bad.try_for_each(|(_, file)| platform::delete_database(&file))
 }
 
 /// Copies all rows that can be read: from the first one up to the damage, and then from the last one

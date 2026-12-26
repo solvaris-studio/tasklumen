@@ -8,9 +8,11 @@ use super::{
     session_of, wide,
 };
 use std::{
+    cell::RefCell,
     ffi::c_void,
     panic::{AssertUnwindSafe, catch_unwind},
     ptr,
+    rc::Rc,
 };
 use windows::{
     Win32::{
@@ -31,9 +33,8 @@ use windows::{
             CreateWindowExW, DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE,
             DBT_DEVTYP_DEVICEINTERFACE, DBT_DEVTYP_VOLUME, DEV_BROADCAST_DEVICEINTERFACE_W,
             DEV_BROADCAST_HDR, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow,
-            GWLP_USERDATA, GetWindowLongPtrW, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC,
-            PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, RegisterClassW, RegisterDeviceNotificationW,
-            SetWindowLongPtrW, WINDOW_STYLE, WM_CLOSE, WM_DEVICECHANGE, WM_ENDSESSION,
+            PBT_APMPOWERSTATUSCHANGE, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, RegisterClassW,
+            RegisterDeviceNotificationW, WINDOW_STYLE, WM_CLOSE, WM_DEVICECHANGE, WM_ENDSESSION,
             WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSW,
             WS_EX_TOOLWINDOW, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
         },
@@ -41,7 +42,9 @@ use windows::{
     core::{Error, GUID, PCWSTR, Result, w},
 };
 
-/// What Windows reports to the window.
+/// What Windows reports to the window. Every program of this desktop with the same rights can send
+/// the same messages, so a report is a reason to look and no proof. That the PC woke up comes from
+/// [`super::WakeReports`], because then everything that was measured before is forgotten.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Report {
     /// The user signs out, the PC shuts down, or setup replaces the program. It is certain, and
@@ -61,8 +64,6 @@ pub(crate) enum Report {
     Dark(bool),
     /// The PC goes to sleep. Windows waits about 2 seconds for the answer.
     Sleeps,
-    /// The PC woke up.
-    Resumed,
 }
 
 /// It belongs to the thread that opened it.
@@ -93,10 +94,37 @@ impl HiddenWindow {
         })
     }
 
+    /// For the tests of other modules.
+    #[cfg(test)]
+    pub(crate) fn number(&self) -> isize {
+        self._window.0.0.expose_provenance().cast_signed()
+    }
+
     /// Takes the reports of Windows until the bell rings.
     pub(crate) fn serve(&self, bell: &Event) {
         wait_for_first(&[bell.raw()], true);
     }
+}
+
+/// Whether the thread of this window answers messages. It gets 10 seconds.
+#[cfg(test)]
+pub(crate) fn is_answered(window: isize) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SMTO_NORMAL, SendMessageTimeoutW};
+    let window = HWND(ptr::with_exposed_provenance_mut(window.cast_unsigned()));
+    let (none, wait) = ((WPARAM(0), LPARAM(0)), SMTO_NORMAL);
+    // SAFETY: there is no pointer in the message, and a window that is gone gives an error.
+    let answer = unsafe {
+        SendMessageTimeoutW(
+            window,
+            WM_QUERYENDSESSION,
+            none.0,
+            none.1,
+            wait,
+            10_000,
+            None,
+        )
+    };
+    answer.0 != 0
 }
 
 /// Without one of the reports, the others still work.
@@ -106,10 +134,26 @@ fn attempt<T>(what: &str, registered: Result<T>) -> Option<T> {
         .ok()
 }
 
+/// Its receiver is in [`RECEIVERS`].
 #[derive(Debug)]
-struct Window {
-    window: HWND,
-    receiver: *mut Receiver,
+struct Window(HWND);
+
+thread_local! {
+    /// The receiver of each window that this thread has open. It is not in the window itself,
+    /// because other programs can change the value that a window keeps for its program.
+    static RECEIVERS: RefCell<Vec<(HWND, Rc<Receiver>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The list is free again when this returns, so the receiver can get the next message while it is
+/// still busy with this one.
+fn receiver_of(window: HWND) -> Option<Rc<Receiver>> {
+    let find = |all: &RefCell<Vec<(HWND, Rc<Receiver>)>>| {
+        let all = all.try_borrow().ok()?;
+        let (_, receiver) = all.iter().find(|(own, _)| *own == window)?;
+        Some(receiver.clone())
+    };
+    // It fails when the thread is about to end.
+    RECEIVERS.try_with(find).ok()?
 }
 
 struct Receiver {
@@ -156,25 +200,17 @@ impl Window {
                 None,
             )
         }?;
-        let receiver = Box::into_raw(Box::new(Receiver {
+        let receiver = Rc::new(Receiver {
             session: own_process().and_then(|own| session_of(own.pid)).ok(),
             receive: Box::new(receiver),
-        }));
-        // SAFETY: the window is ours. Only `procedure` reads the value, and `drop` destroys the
-        // window before it frees the receiver.
-        unsafe {
-            SetWindowLongPtrW(
-                window,
-                GWLP_USERDATA,
-                receiver.expose_provenance().cast_signed(),
-            )
-        };
-        Ok(Self { window, receiver })
+        });
+        RECEIVERS.with_borrow_mut(|all| all.push((window, receiver)));
+        Ok(Self(window))
     }
 
     /// The window, for functions that also take other things.
     fn recipient(&self) -> HANDLE {
-        HANDLE(self.window.0)
+        HANDLE(self.0.0)
     }
 
     fn report_devices(&self, kind: GUID) -> Result<DeviceReports> {
@@ -216,8 +252,8 @@ impl Window {
     fn report_sessions(&self) -> Result<SessionReports> {
         // SAFETY: the window is open and not registered yet.
         unsafe {
-            WTSRegisterSessionNotification(self.window, NOTIFY_FOR_ALL_SESSIONS)
-                .map(|()| SessionReports::own(self.window))
+            WTSRegisterSessionNotification(self.0, NOTIFY_FOR_ALL_SESSIONS)
+                .map(|()| SessionReports::own(self.0))
         }
     }
 }
@@ -225,12 +261,15 @@ impl Window {
 impl Drop for Window {
     fn drop(&mut self) {
         // SAFETY: the window belongs to this thread, because the type cannot go to another one.
-        let destroyed = unsafe { DestroyWindow(self.window) };
+        let destroyed = unsafe { DestroyWindow(self.0) };
         debug_assert!(destroyed.is_ok(), "{destroyed:?}");
-        if destroyed.is_ok() {
-            // SAFETY: it comes from a box, and nobody gets a message any more who could use it.
-            drop(unsafe { Box::from_raw(self.receiver) });
-        }
+        let take = |all: &RefCell<Vec<(HWND, Rc<Receiver>)>>| {
+            let mut all = all.try_borrow_mut().ok()?;
+            let place = all.iter().position(|(window, _)| *window == self.0)?;
+            Some(all.swap_remove(place))
+        };
+        // What the receiver holds goes only after the list is free again.
+        drop(RECEIVERS.try_with(take));
     }
 }
 
@@ -241,12 +280,10 @@ unsafe extern "system" fn procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    // SAFETY: the window is the one that gets the message.
-    let receiver = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) };
-    let receiver: *const Receiver = ptr::with_exposed_provenance(receiver.cast_unsigned());
-    // SAFETY: it is null or the receiver of this window, which lives longer than the window.
-    if let Some(receiver) = unsafe { receiver.as_ref() } {
-        // SAFETY: the message comes from Windows.
+    if let Some(receiver) = receiver_of(window) {
+        // SAFETY: Windows calls this. The message can come from any program of this desktop that
+        // has at least the same rights. But if a message of this kind leads to something, Windows
+        // makes a copy of that in this process, and this is the address of the copy.
         let report = unsafe { report_of(message, wparam.0, lparam.0, receiver.session) };
         if let Some(report) = report {
             // A panic must not go on into Windows.
@@ -271,7 +308,8 @@ unsafe extern "system" fn procedure(
 ///
 /// # Safety
 ///
-/// The message comes from Windows, or it has no pointer in it.
+/// If `lparam` of this kind of message is an address, it is 0 or can be read: the whole description
+/// of the device or the setting is there, as long as it says that it is. What it says can be wrong.
 unsafe fn report_of(
     message: u32,
     wparam: usize,
@@ -283,15 +321,15 @@ unsafe fn report_of(
     match (message, event) {
         (WM_ENDSESSION, 1..) => Some(Report::SessionEnds),
         (WM_DEVICECHANGE, DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE) => {
-            // SAFETY: with these events it points to the description of a device.
+            // SAFETY: with these events it is the address of the description of a device, and the
+            // caller promises that it can be read.
             unsafe { device(address.cast()) }
         }
         (WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE) => Some(Report::PowerSource),
         (WM_POWERBROADCAST, PBT_APMSUSPEND) => Some(Report::Sleeps),
-        // It comes after every sleep, also if the user is not there.
-        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC) => Some(Report::Resumed),
         (WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE) => {
-            // SAFETY: with this event it points to a setting.
+            // SAFETY: with this event it is the address of a setting, and the caller promises that
+            // it can be read.
             unsafe { setting(address.cast()) }
         }
         (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK | WTS_SESSION_UNLOCK) => {
@@ -306,7 +344,8 @@ unsafe fn report_of(
 
 /// # Safety
 ///
-/// `device` points to the description of a device, which begins with its own length.
+/// `device` is null, or points to the description of a device, which begins with its own length and
+/// is as long as that.
 unsafe fn device(device: *const DEV_BROADCAST_HDR) -> Option<Report> {
     if device.is_null() {
         return None;
@@ -340,7 +379,8 @@ unsafe fn device(device: *const DEV_BROADCAST_HDR) -> Option<Report> {
 
 /// # Safety
 ///
-/// `setting` points to a setting of the power management, which says how long its value is.
+/// `setting` is null, or points to a setting of the power management. It says how long its value is,
+/// and the value is there.
 unsafe fn setting(setting: *const POWERBROADCAST_SETTING) -> Option<Report> {
     if setting.is_null() {
         return None;
@@ -364,10 +404,10 @@ unsafe fn setting(setting: *const POWERBROADCAST_SETTING) -> Option<Report> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::RefCell, rc::Rc};
+    use std::cell::Cell;
     use windows::Win32::UI::WindowsAndMessaging::{
-        DEV_BROADCAST_VOLUME, GetClassNameW, IsWindow, IsWindowVisible, PostMessageW, SendMessageW,
-        WTS_SESSION_LOGON,
+        DEV_BROADCAST_VOLUME, GWLP_USERDATA, GetClassNameW, IsWindow, IsWindowVisible,
+        PBT_APMRESUMEAUTOMATIC, PostMessageW, SendMessageW, SetWindowLongPtrW, WTS_SESSION_LOGON,
     };
 
     /// Messages with nothing but numbers.
@@ -397,8 +437,9 @@ mod tests {
     fn power_messages_are_told_apart() {
         let power = |event| report(WM_POWERBROADCAST, event, 0);
         assert_eq!(power(PBT_APMPOWERSTATUSCHANGE), Some(Report::PowerSource));
-        assert_eq!(power(PBT_APMRESUMEAUTOMATIC), Some(Report::Resumed));
         assert_eq!(power(PBT_APMSUSPEND), Some(Report::Sleeps));
+        // Any program can say this here, and it would make the probe forget all that it measured.
+        assert_eq!(power(PBT_APMRESUMEAUTOMATIC), None);
 
         for (state, dark) in [(0_u8, true), (1, false), (2, false)] {
             let mut value = [0_u32; 6];
@@ -455,13 +496,13 @@ mod tests {
                 if report == Report::PowerSource {
                     bell.ring();
                 }
-                assert_ne!(report, Report::Resumed, "a test");
+                assert_ne!(report, Report::Sleeps, "a test");
             })
         };
         let class = "Tasklumen.Notify.Test";
         drop(open(class).unwrap());
         let window = open(class).unwrap();
-        let raw = window._window.window;
+        let raw = window._window.0;
         let mut name = [0; 64];
         // SAFETY: the window is open, and Windows writes no more than fits.
         unsafe {
@@ -485,13 +526,85 @@ mod tests {
         // SAFETY: it only asks whether there is such a window.
         assert!(unsafe { IsWindow(Some(raw)) }.as_bool());
         // The receiver fails with this one, and the window goes on.
-        send(WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC);
-        assert_eq!(reports.take(), [Report::Resumed]);
+        send(WM_POWERBROADCAST, PBT_APMSUSPEND);
+        assert_eq!(reports.take(), [Report::Sleeps]);
 
         let wparam = WPARAM(PBT_APMPOWERSTATUSCHANGE as usize);
         // SAFETY: the window is open, and there is no pointer in the message.
         unsafe { PostMessageW(Some(raw), WM_POWERBROADCAST, wparam, LPARAM(0)) }.unwrap();
         window.serve(&bell);
         assert!(reports.take().contains(&Report::PowerSource));
+    }
+
+    /// The value that a window keeps for its program can be set by other programs.
+    #[test]
+    fn the_receiver_does_not_depend_on_what_the_window_keeps() {
+        let count = Rc::new(Cell::new(0));
+        let own = count.clone();
+        let receive = move |report| own.set(own.get() + u32::from(report == Report::PowerSource));
+        let window = HiddenWindow::open("Tasklumen.Notify.Kept", receive).unwrap();
+        let raw = window._window.0;
+        let wparam = Some(WPARAM(PBT_APMPOWERSTATUSCHANGE as usize));
+        // SAFETY: the window is open, and there is no pointer in the message. Nothing reads the
+        // value, and 0 is no address.
+        unsafe {
+            SetWindowLongPtrW(raw, GWLP_USERDATA, 0);
+            SendMessageW(raw, WM_POWERBROADCAST, wparam, None);
+        }
+        assert_eq!(count.get(), 1);
+        // Nothing is left of a window that was closed.
+        assert_eq!(Rc::strong_count(&count), 2);
+        drop(window);
+        assert_eq!(Rc::strong_count(&count), 1);
+        assert!(receiver_of(raw).is_none());
+    }
+
+    #[test]
+    fn a_receiver_can_get_a_message_while_it_is_busy_with_another_one() {
+        let reports = Rc::new(RefCell::new(Vec::new()));
+        let (list, raw) = (reports.clone(), Rc::new(Cell::new(HWND::default())));
+        let own = raw.clone();
+        let receive = move |report| {
+            if report == Report::PowerSource {
+                // SAFETY: the window is open, and there is no pointer in the message.
+                unsafe { SendMessageW(own.get(), WM_ENDSESSION, Some(WPARAM(1)), None) };
+            }
+            list.borrow_mut().push(report);
+        };
+        let window = HiddenWindow::open("Tasklumen.Notify.Nested", receive).unwrap();
+        raw.set(window._window.0);
+        reports.borrow_mut().clear();
+        let wparam = Some(WPARAM(PBT_APMPOWERSTATUSCHANGE as usize));
+        // SAFETY: as above.
+        unsafe { SendMessageW(raw.get(), WM_POWERBROADCAST, wparam, None) };
+        assert_eq!(reports.take(), [Report::SessionEnds, Report::PowerSource]);
+    }
+
+    /// The window sends itself the next message before the one before is done, so that there is
+    /// always one more.
+    #[test]
+    fn a_flood_of_messages_does_not_drown_the_bell() {
+        const FLOOD: u32 = 100_000;
+        let bell = Rc::new(Event::new().unwrap());
+        let (count, raw) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(HWND::default())));
+        let post = |window| {
+            let wparam = WPARAM(PBT_APMPOWERSTATUSCHANGE as usize);
+            // SAFETY: the window is open, and there is no pointer in the message.
+            unsafe { PostMessageW(Some(window), WM_POWERBROADCAST, wparam, LPARAM(0)) }.unwrap();
+        };
+        let own = (bell.clone(), count.clone(), raw.clone());
+        let receive = move |report| {
+            let (bell, count, raw) = &own;
+            if report == Report::PowerSource && !raw.get().is_invalid() && count.get() < FLOOD {
+                count.set(count.get() + 1);
+                bell.ring();
+                post(raw.get());
+            }
+        };
+        let window = HiddenWindow::open("Tasklumen.Notify.Flood", receive).unwrap();
+        raw.set(window._window.0);
+        post(raw.get());
+        window.serve(&bell);
+        assert!((1..1000).contains(&count.get()), "{}", count.get());
     }
 }

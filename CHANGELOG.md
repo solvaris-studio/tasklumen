@@ -43,11 +43,18 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 
+- "Last hour", "Last day", "Stop recording" for an app and a shorter "Keep for" now also delete a damaged
+  history file that was set aside. If another program has it open, Tasklumen tries again, also after its next
+  start. Before, only "Delete all" and turning off the history did, or the file went by itself after 7 days.
 - When the sentence on Now is about the memory, the map of the memory frames the app that it names.
 - On the page Performance the light is on the device that Now is about, also when another one that a rule
   reports stands above it in the list.
 - In the sentence on Now, a number no longer stands at the end of a line with its unit on the next one,
   as "16.0" and "GB".
+- A program that gives its windows the name of another app for the taskbar is no longer counted as a part of
+  that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
+- A program is an app in the list also if its window is called like the ones that Windows shows around a Store
+  app or in place of a window that hangs. If it is called like the taskbar, it can be the app in front.
 - A download can be checked without an account on GitHub: each release has the statement of where its files
   come from as a file, `tasklumen-attestation.json`. [Install, check and
   remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) says how, and what to do if

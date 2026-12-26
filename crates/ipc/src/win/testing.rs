@@ -1,5 +1,5 @@
-//! For tests only: a registry that is none, a key that goes by itself, a second process, and the
-//! gate before everything that changes a PC.
+//! For tests only: a registry that is none, a key that goes by itself, a second process, a place
+//! that notices who opens it, and the gate before everything that changes a PC.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
@@ -7,13 +7,19 @@ use super::error::{Result, WinError};
 use super::process::Process;
 use super::random;
 use super::registry::{Hive, Lasting, MAX_VALUE, Registry, Value};
+use super::sd::instance_pipe;
+use super::server::{Listener, Waiting};
 use super::token::Token;
+use super::wait::wait_any;
 use super::wide::Wide;
 use crate::hex;
 use std::collections::BTreeMap;
 use std::ops::Deref;
+use std::os::windows::io::AsHandle;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PROCESS_ABORTED};
 use windows::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode,
@@ -39,6 +45,36 @@ pub fn only_on_a_disposable_machine() {
         facts.unwrap().elevated,
         "this test needs administrator rights"
     );
+}
+
+/// A path that does not lead to a disk of this PC. Whoever opens it is noticed there, as on another
+/// PC.
+pub struct Elsewhere {
+    path: PathBuf,
+    waiting: Waiting,
+}
+
+impl Elsewhere {
+    /// The path ends with `names`.
+    pub fn new(names: &str) -> Self {
+        let user = Token::of_this_process().and_then(|token| token.facts());
+        let nonce = random::nonce().unwrap();
+        let path = format!(r"\\.\pipe\Tasklumen.Test.{nonce}\{names}");
+        let mut listener = Listener::new(&path, &instance_pipe(&user.unwrap().user)).unwrap();
+        Self {
+            path: path.into(),
+            waiting: listener.listen().unwrap(),
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn was_opened(&self) -> bool {
+        let came = wait_any(&[self.waiting.as_handle()], Some(Duration::ZERO));
+        came.unwrap().is_some()
+    }
 }
 
 /// Whether this program runs in the Windows session of whoever sits in front of this PC. There an
@@ -70,6 +106,16 @@ pub fn child(test: &str) -> Option<ExitStatus> {
     // Shown only if the test fails.
     print!("{}", String::from_utf8_lossy(&end.stdout));
     Some(end.status)
+}
+
+/// Whoever goes to `link` comes to the folder `target`.
+pub fn junction(link: &Path, target: &Path) {
+    let made = Command::new("cmd.exe")
+        .args(["/d", "/c", "mklink", "/J"])
+        .args([link, target])
+        .output()
+        .unwrap();
+    assert!(made.status.success());
 }
 
 /// `HKEY_CURRENT_USER\Software\TasklumenTest-<random>`, real and empty. It goes with this value.
