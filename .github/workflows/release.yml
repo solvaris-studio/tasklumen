@@ -89,6 +89,17 @@ jobs:
             echo "release=$release"
             echo "full=$full"
           } >> "$GITHUB_OUTPUT"
+      - name: No document has a gap
+        run: |
+          # A number or a date that is known only at the end is {{NAME}} until then.
+          status=0
+          git grep -nE '\{\{[A-Z][A-Z-]*\}\}' -- '*.md' || status=$?
+          if [ "$status" = 0 ]; then
+            echo "::error::The marks above still wait for their text."
+            exit 1
+          fi
+          # 1 is "nothing found". Anything else means that nobody has looked.
+          [ "$status" = 1 ]
       - name: The text of the release
         env:
           VERSION: ${{ steps.version.outputs.version }}

@@ -17,7 +17,9 @@ Measured on one PC with Windows 11 x64, with a release build of this version, as
 used {{OTHERS-LOW}} to {{OTHERS-HIGH}} of the processor. Real data is on the screen {{START}} after the start (median of
 {{START-RUNS}} warm starts), and a page changes in {{PAGE}} (median of {{PAGE-RUNS}} changes, at most {{PAGE-MOST}}). The
 open window, keeping its history, uses {{WINDOW}} of the processor ({{WINDOW-MINUTES}} minutes), and the icon in the
-tray alone {{TRAY}} ({{TRAY-HOW}}). Memory over 2 hours: {{MEMORY}}.
+tray alone {{TRAY}} ({{TRAY-HOW}}). Memory over 2 hours: {{MEMORY}}. For this
+version the release gate is 2 hours, not the 8 that the betas named: a run of 8 hours before it was cut off after
+about 2, and memory was flat until then.
 
 ### Added
 
@@ -39,9 +41,9 @@ tray alone {{TRAY}} ({{TRAY-HOW}}). Memory over 2 hours: {{MEMORY}}.
   setup asks you to close are shown on one line, without hidden characters. The new texts were written with
   the help of AI, and corrections are welcome.
 - Tasklumen can update itself. Setup asks at a first install whether it may look once a day for a new version,
-  and Settings has the same switch. A silent install answers nothing, and then Tasklumen does not look. Every
-  copy takes only releases that are signed with our key, and installs one only when you press Install. While
-  GitHub has no signed release, Settings says so.
+  with a box that is empty until you tick it, and Settings has the same switch. A silent install answers
+  nothing, and then Tasklumen does not look. Every copy takes only releases that are signed with our key, and
+  installs one only when you press Install. While GitHub has no signed release, Settings says so.
 - If an update that Settings started does not work, the window of setup says why.
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
