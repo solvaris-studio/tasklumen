@@ -248,6 +248,8 @@ const UNKNOWN_PC: PcFacts = PcFacts {
 /// Opens the file, or makes a new one. It waits for the disk, and some seconds if the file was
 /// damaged.
 fn open(store: &SqliteStore, file: &Path) {
+    #[cfg(feature = "fault-switches")]
+    crate::faults::slow_history();
     if let Err(error) = store.attach(file, may_convert()) {
         eprintln!("The history is only in memory: {error}");
     }
@@ -398,8 +400,12 @@ impl HistoryControl for Control {
                 // The memory is empty at once, also while somebody waits for the disk.
                 let all = !has_begun || store.delete_all(ERASE_AT_MOST);
                 let _one = AT_FILE.lock();
-                // Perhaps the user has turned it on again meanwhile.
-                follow(store, file) && all
+                // Always, also if the user has turned it on again meanwhile: "Off" deletes.
+                let is_gone = store.turn_off(file, ERASE_AT_MOST) && all;
+                if Control.keeps() {
+                    open(store, file);
+                }
+                is_gone
             });
         }
     }

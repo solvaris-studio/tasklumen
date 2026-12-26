@@ -173,6 +173,38 @@ fn a_history_that_waits_adds_nothing_and_can_be_deleted() {
     assert_eq!(runs(&app), []);
 }
 
+/// "Off" deletes what an earlier start recorded, also if "On" follows at once and the old file is
+/// still being opened.
+#[test]
+fn off_deletes_the_old_history_also_if_on_follows_at_once() {
+    let mut app = App::new("OldOffOn", "{}");
+    app.start(&["--tray"]);
+    app.waits_until(|app| app.file("history.db").exists());
+    sleep(Duration::from_secs(4));
+    app.ends();
+    assert_eq!(runs(&app).len(), 1);
+
+    fs::write(app.file("settings.json"), DAMAGED).unwrap();
+    let switches = [
+        ("TASKLUMEN_HISTORY", "5,off,on"),
+        ("TASKLUMEN_DISK", "slow"),
+    ];
+    app.start_with(&["--tray"], &switches);
+    app.waits_until(|app| app.said().contains("clicks: on."));
+    let clicked = now();
+    let said = app.said();
+    let opens = said.find("The history opens slowly.");
+    assert!(
+        opens.is_some() && opens < said.find("clicks: off."),
+        "{said}"
+    );
+    sleep(Duration::from_secs(13));
+    app.ends();
+    let runs = runs(&app);
+    assert_eq!(runs.len(), 1, "{runs:?}, clicked {clicked}");
+    assert!(runs[0].start >= clicked - 1, "{runs:?}, clicked {clicked}");
+}
+
 /// The file agrees with the last click, however quickly they came.
 #[test]
 fn after_off_on_and_off_there_is_no_file() {

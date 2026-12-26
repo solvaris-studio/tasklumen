@@ -91,6 +91,17 @@ pub(crate) fn disk() {
     }
 }
 
+/// The file of the history opens slowly the first time, if the variable `TASKLUMEN_DISK` is `slow`.
+pub(crate) fn slow_history() {
+    static OPENED: std::sync::Once = std::sync::Once::new();
+    if std::env::var_os("TASKLUMEN_DISK").is_some_and(|value| value == "slow") {
+        OPENED.call_once(|| {
+            eprintln!("The history opens slowly.");
+            std::thread::sleep(std::time::Duration::from_secs(10));
+        });
+    }
+}
+
 /// Where reports about crashes go, from the variable `TASKLUMEN_REPORTS`.
 pub(crate) fn reports() -> Option<String> {
     std::env::var("TASKLUMEN_REPORTS").ok()
