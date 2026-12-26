@@ -106,6 +106,25 @@ fn a_good_file_is_not_set_aside_because_a_note_did_not_fit() {
     assert!(bench.is_in_use());
 }
 
+/// A store can be there before anybody knows the PC.
+#[test]
+fn the_file_gets_the_facts_that_came_late() {
+    let mut bench = Bench::in_memory(Pc::new(START));
+    let late = PcFacts {
+        ram_mib: 32_768,
+        ..FACTS
+    };
+    bench.store.measured_on(late);
+    bench.attach().unwrap();
+    bench.record(2 * MINUTE);
+    bench.save();
+    let db = Connection::open(bench.file()).unwrap();
+    let ram: i64 = db
+        .query_row("SELECT ram_mib FROM session", (), |row| row.get(0))
+        .unwrap();
+    assert_eq!(ram, 32_768);
+}
+
 #[test]
 fn only_one_process_writes_a_file() {
     let mut first = Bench::new();

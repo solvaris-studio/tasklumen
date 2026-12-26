@@ -133,11 +133,10 @@ pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
     let work = move || {
         // Settings shows what the user chose also when no history can be kept.
         let are_read = settings::load().is_some();
-        let pc = first_facts(&*source);
         // Also a start that records nothing has a store, for what the user wants to delete.
-        let store = SqliteStore::in_memory(pc.unwrap_or(UNKNOWN_PC));
-        // This early, because the clicks in Settings wait for the store. Nothing gets into it before
-        // `RECORDS` says so below.
+        let store = SqliteStore::in_memory(UNKNOWN_PC);
+        // This early, because the clicks in Settings wait for the store, and the first reading can
+        // take minutes. Nothing gets into it before `RECORDS` says so below.
         if STORE.set(store.clone()).is_err() {
             return;
         }
@@ -163,25 +162,31 @@ pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
             }
         }
         once_told();
-        if pc.is_none() {
-            eprintln!("No history is kept: the size of the memory is not known.");
-            return;
-        }
-        take_over(&store);
+        // Also if the history is off, every time: when the user turned it off, another program may
+        // have read the file.
+        let file_follows = || {
+            let Some(file) = &file else {
+                eprintln!("The history is only in memory: Windows did not say where data lie.");
+                return;
+            };
+            let _one = AT_FILE.lock();
+            if !follow(&store, file) {
+                eprintln!("The file of the history is not deleted yet.");
+            }
+        };
         // The order counts. The list of the apps that are left out is in the store before the first
         // frame is, or their names would be recorded. And only then does the file follow, so that
         // they are not in it either and it gets nothing of a history that is off.
-        RECORDS.set(&store, waited, || settings::current().history.keep);
-        let Some(file) = file else {
-            eprintln!("The history is only in memory: Windows did not say where data lie.");
+        take_over(&store);
+        // The file does not wait for a late reading: "Off" deletes it, and until then nothing is
+        // recorded that could get into it.
+        let Some(pc) = first_facts(&*source, LATE, FIRST_READING, file_follows) else {
+            eprintln!("No history is kept: the size of the memory is not known.");
             return;
         };
-        // Also if the history is off, every time: when the user turned it off, another program may
-        // have read the file.
-        let _one = AT_FILE.lock();
-        if !follow(&store, &file) {
-            eprintln!("The file of the history is not deleted yet.");
-        }
+        store.measured_on(pc);
+        RECORDS.set(&store, waited, || settings::current().history.keep);
+        file_follows();
     };
     if let Err(error) = thread::Builder::new()
         .name("history-open".into())
@@ -238,7 +243,7 @@ fn follow(store: &SqliteStore, file: &Path) -> bool {
     }
 }
 
-/// With these facts nothing is ever recorded.
+/// Until the first reading. With these facts nothing is ever recorded.
 const UNKNOWN_PC: PcFacts = PcFacts {
     os_build: 0,
     ram_mib: 0,
@@ -272,18 +277,33 @@ fn is_told() {
     TOLD.1.notify_all();
 }
 
-/// So long a start waits for the first reading.
-const FIRST_READING: Duration = Duration::from_secs(10);
+/// So long a start waits for the first reading. While Windows signs the user in, it can take
+/// minutes, and without it this run keeps no history.
+const FIRST_READING: Duration = Duration::from_secs(15 * 60);
+/// After this time the first reading is late.
+const LATE: Duration = Duration::from_secs(10);
 
 /// [`facts`], once they are read. A start into the tray is settled before the first reading.
-fn first_facts(source: &dyn ProbeSource) -> Option<PcFacts> {
+/// `is_late` runs once if they are not there after `late`.
+fn first_facts(
+    source: &dyn ProbeSource,
+    late: Duration,
+    at_most: Duration,
+    is_late: impl FnOnce(),
+) -> Option<PcFacts> {
     let start = Instant::now();
+    let mut is_late = Some(is_late);
     loop {
         let facts = source
             .latest()
             .and_then(|snapshot| facts(&source.statics(), &snapshot));
-        if facts.is_some() || start.elapsed() > FIRST_READING {
+        if facts.is_some() || start.elapsed() > at_most {
             return facts;
+        }
+        if start.elapsed() >= late
+            && let Some(is_late) = is_late.take()
+        {
+            is_late();
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -778,6 +798,23 @@ mod tests {
         assert_eq!(PAUSED_UNTIL.load(Ordering::Relaxed), 1_766_003_600);
         go_on_when_due(&store, 1_766_003_600);
         assert_eq!(PAUSED_UNTIL.load(Ordering::Relaxed), 0);
+    }
+
+    /// At a busy sign-in. Without the facts this run would keep no history.
+    #[test]
+    fn a_start_waits_for_a_late_first_reading_and_the_file_does_not() {
+        let probe = SimProbe::new(Story::Calm, 7, 1_766_000_000);
+        assert!(probe.latest().is_none());
+        let mut times = 0;
+        let pc = first_facts(&probe, Duration::ZERO, FIRST_READING, || {
+            times += 1;
+            probe.pump(Mono(probe.begins().0 + 2_000));
+        });
+        assert!(pc.is_some_and(|pc| pc.ram_mib > 0));
+        assert_eq!(times, 1);
+        // Who is in time is not late.
+        assert!(first_facts(&probe, LATE, FIRST_READING, || unreachable!()).is_some());
+        assert!(FIRST_READING >= Duration::from_secs(5 * 60) && LATE < FIRST_READING);
     }
 
     #[test]
