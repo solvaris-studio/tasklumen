@@ -3,6 +3,7 @@
 
 use super::{
     MainView,
+    grid::{self, Reads as _},
     pages::{M, button},
     shapes::{self, Drawn as _, Shapes as _},
     stops::frame,
@@ -10,8 +11,10 @@ use super::{
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     details::Cell,
+    processes::Place,
+    spoken,
     theme::{Palette, Tokens, TypeRole},
-    users::{self, Kind, Line, MEMORY, NUMBER, SIGNED_IN, Table, Who},
+    users::{self, Kind, Line, MEMORY, NUMBER, Number, SIGNED_IN, Table, Who},
 };
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -38,10 +41,12 @@ fn words(role: TypeRole) -> gpui_kit::Div {
         .line_height(role.line)
 }
 
-/// A number at the end of its column; the highest is bold, a dash has its reason as tooltip.
+/// A number at the end of its column; the highest is bold, a dash has its reason as tooltip. `said`
+/// is for the screen reader.
 fn number(
-    id: (&'static str, usize),
+    id: &'static str,
     cell: &Cell,
+    said: String,
     width: f32,
     top: bool,
     body: TypeRole,
@@ -49,6 +54,7 @@ fn number(
 ) -> AnyElement {
     let face = words(body)
         .id(id)
+        .a11y_cell(said)
         .w(px(width))
         .flex_none()
         .text_right()
@@ -70,6 +76,15 @@ fn number(
         }
         None => face.into_any_element(),
     }
+}
+
+/// What all rows share: which of Signed in, Processor, Disk and Network have room, the ruler of
+/// memory and its largest value, and who listens.
+struct Shown {
+    columns: [bool; 4],
+    ruler: f32,
+    top: f32,
+    ear: grid::Ear,
 }
 
 impl MainView {
@@ -95,12 +110,16 @@ impl MainView {
         let Some(table) = self.users_table(snapshot) else {
             // The table has the keyboard also while the people are read.
             return v_flex()
+                .id("rows")
+                .a11y_rows(word("nav-users"))
                 .size_full()
                 .key_context(super::TABLE)
                 .track_focus(&self.table_focus)
                 .p(px(M))
                 .child(
                     words(body)
+                        .id("checking")
+                        .a11y_words(word("short-checking"))
                         .text_color(palette.ink_2)
                         .child(word("short-checking")),
                 )
@@ -113,6 +132,8 @@ impl MainView {
 
         // Disconnect and Sign out need the service of Tasklumen, which is not connected yet.
         let later = word("users-later");
+        let person = table.lines.iter().find(|line| line.selected);
+        let person = person.filter(|line| line.kind == Kind::Person);
         let commands = h_flex()
             .w_full()
             .ps(px(M))
@@ -127,14 +148,25 @@ impl MainView {
                 ]
                 .map(|(id, label)| {
                     let later = later.clone();
+                    // "Disconnect, Sam": the name of the person is not on the button.
+                    let said = match person {
+                        Some(person) => spoken::both(&self.texts, &word(label), &person.name),
+                        None => word(label),
+                    };
                     button(id, word(label), false, false, palette)
+                        .aria_label(said)
+                        .aria_description(later.clone())
                         .tooltip(move |window, cx| shapes::tip(later.clone(), window, cx))
                 }),
             );
 
         // The head: labels, the totals of the PC, and the ruler of memory in GB.
+        let ear = self.ear(window);
         let total = |label: String, sum: String, width: f32| {
+            let more = self.head_words(&ear, &label, Some(&sum), None);
             v_flex()
+                .id(label.clone())
+                .a11y_head(label.clone(), more)
                 .w(px(width))
                 .flex_none()
                 .items_end()
@@ -170,7 +202,11 @@ impl MainView {
                     .h_full()
                     .children(ticks),
             );
+        let name = word("users-name");
+        let count = self.head_words(&ear, &name, Some(&table.count), None);
         let heads = h_flex()
+            .id("heads")
+            .a11y_heads()
             .w_full()
             .h(px(64.))
             .ps(px(M))
@@ -181,13 +217,11 @@ impl MainView {
             .border_color(palette.rule_strong)
             .child(
                 v_flex()
+                    .id("head-name")
+                    .a11y_head(name.clone(), count)
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        words(small)
-                            .text_color(palette.ink_2)
-                            .child(word("users-name")),
-                    )
+                    .child(words(small).text_color(palette.ink_2).child(name))
                     .child(
                         words(value)
                             .text_color(palette.ink_2)
@@ -198,6 +232,8 @@ impl MainView {
                 row.child(
                     // No total: an empty line keeps the label level with the others.
                     v_flex()
+                        .id("head-signed-in")
+                        .a11y_head(word("users-signed-in"), None)
                         .w(px(SIGNED_IN))
                         .flex_none()
                         .ps(px(12.))
@@ -225,24 +261,25 @@ impl MainView {
                 ))
             });
 
+        let shown = Shown {
+            columns: [signed_in, cpu, disk, net],
+            ruler,
+            top: scale.top,
+            ear,
+        };
         let rows = table
             .lines
             .iter()
+            .zip(users::places(&table.lines))
             .enumerate()
-            .map(|(at, line)| {
-                self.user_line(
-                    at,
-                    line,
-                    [signed_in, cpu, disk, net],
-                    ruler,
-                    scale.top,
-                    palette,
-                    cx,
-                )
-            })
+            .map(|(at, (line, place))| self.user_line(at, line, place, &shown, palette, cx))
             .collect::<Vec<_>>();
+        let page = word("nav-users");
+        let columns = 2 + shown.columns.iter().filter(|shown| **shown).count();
 
         v_flex()
+            .id("rows")
+            .a11y_rows(page.clone())
             .relative()
             .size_full()
             .items_s()
@@ -260,6 +297,8 @@ impl MainView {
             .on_action(cx.listener(|this, _: &crate::Shut, _, cx| this.open_user(false, cx)))
             .child(
                 words(title)
+                    .id("title")
+                    .a11y_title(table.title.clone())
                     .w_full()
                     .ps(px(M))
                     .pe(px(R))
@@ -267,32 +306,77 @@ impl MainView {
                     .child(table.title.clone()),
             )
             .child(commands)
-            .child(heads)
             .child(
                 v_flex()
-                    .id("users")
+                    .id("table")
+                    .a11y_tree_grid(page, rows.len(), columns)
                     .w_full()
                     .flex_1()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.page_scroll)
-                    .children(rows),
+                    .min_h_0()
+                    .child(heads)
+                    .child(
+                        v_flex()
+                            .id("users")
+                            .w_full()
+                            .flex_1()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.page_scroll)
+                            .children(rows),
+                    ),
             )
             .into_any_element()
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn user_line(
         &self,
         at: usize,
         line: &Line,
-        [signed_in, cpu, disk, net]: [bool; 4],
-        ruler: f32,
-        top: f32,
+        place: Place,
+        shown: &Shown,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colours = palette.chosen(line.selected);
         let palette = &*colours;
+        let Shown {
+            columns: [signed_in, cpu, disk, net],
+            ruler,
+            top,
+            ear,
+        } = shown;
+        let (signed_in, cpu, disk, net) = (*signed_in, *cpu, *disk, *net);
+        let (ruler, top) = (*ruler, *top);
+        let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
+        let said = |cell: &Cell, id: &str, column: Number| {
+            ear.say(|texts| cell.said(&word(id), texts, |written| column.aloud(written, texts)))
+        };
+        // The selected row, which the reader follows, says all its values.
+        let detail = ear.listens().then(|| line.detail(&self.texts)).flatten();
+        let more = if line.selected {
+            let mut parts: Vec<String> = detail.into_iter().collect();
+            if let Some(cell) = line.signed_in.as_ref().filter(|_| signed_in) {
+                let words = ear.say(|texts| cell.said("", texts, str::to_owned));
+                parts.push(grid::named(
+                    &word("users-signed-in"),
+                    words,
+                    cell.why.is_some(),
+                ));
+            }
+            for (cell, id, column, shows) in [
+                (&line.cpu, "users-cpu", Number::Cpu, cpu),
+                (&line.memory, "users-memory", Number::Memory, true),
+                (&line.disk, "users-disk", Number::Disk, disk),
+                (&line.net, "users-network", Number::Net, net),
+            ] {
+                if shows {
+                    let words = said(cell, id, column);
+                    parts.push(grid::named(&word(id), words, cell.why.is_some()));
+                }
+            }
+            self.row_words(ear, format!("{:?}", line.who), parts)
+        } else {
+            detail
+        };
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let child = matches!(line.kind, Kind::App | Kind::More);
@@ -304,6 +388,8 @@ impl MainView {
             None => "",
         };
         let name = h_flex()
+            .id("name")
+            .a11y_name(line.name.clone())
             .flex_1()
             .min_w_0()
             .gap(px(8.))
@@ -347,8 +433,9 @@ impl MainView {
             .h_full()
             .band(palette)
             .child(number(
-                ("memory", at),
+                "memory",
                 &line.memory,
+                said(&line.memory, "users-memory", Number::Memory),
                 VALUE,
                 line.top[1],
                 body,
@@ -379,7 +466,17 @@ impl MainView {
                     ),
             );
         h_flex()
-            .id(("user", at))
+            .id(grid::row_id((line.kind, line.who, line.app)))
+            .a11y_line(
+                line.name.clone(),
+                grid::Line {
+                    at,
+                    place,
+                    selected: Some(line.selected),
+                    open: line.open,
+                    more,
+                },
+            )
             .w_full()
             .flex_none()
             .h(px(ROW))
@@ -400,8 +497,9 @@ impl MainView {
                         .ps(px(12.))
                         .children(cell.map(|cell| {
                             number(
-                                ("signed-in", at),
+                                "signed-in",
                                 &cell,
+                                ear.say(|texts| cell.said("", texts, str::to_owned)),
                                 SIGNED_IN - 12.,
                                 false,
                                 body,
@@ -412,8 +510,9 @@ impl MainView {
             })
             .when(cpu, |row| {
                 row.child(number(
-                    ("cpu", at),
+                    "cpu",
                     &line.cpu,
+                    said(&line.cpu, "users-cpu", Number::Cpu),
                     NUMBER,
                     line.top[0],
                     body,
@@ -424,8 +523,9 @@ impl MainView {
             .child(memory)
             .when(disk, |row| {
                 row.child(number(
-                    ("disk", at),
+                    "disk",
                     &line.disk,
+                    said(&line.disk, "users-disk", Number::Disk),
                     NUMBER,
                     line.top[2],
                     body,
@@ -434,8 +534,9 @@ impl MainView {
             })
             .when(net, |row| {
                 row.child(number(
-                    ("net", at),
+                    "net",
                     &line.net,
+                    said(&line.net, "users-network", Number::Net),
                     NUMBER,
                     line.top[3],
                     body,

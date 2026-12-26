@@ -259,15 +259,14 @@ fn the_chosen_entry_of_a_menu_keeps_its_frame_under_the_pointer(cx: &mut TestApp
         show(Some(colors), cx);
         go_to(Page::Processes, &source, &view, cx);
         let scale = scale(cx);
-        // The menu opens below the pointer, which stands on its corner and on no entry.
-        let at = point(px(500.), px(300.));
-        cx.simulate_mouse_move(at, None, none);
-        cx.simulate_mouse_down(at, MouseButton::Right, none);
-        cx.simulate_mouse_up(at, MouseButton::Right, none);
-        draw(cx);
-        assert!(view.read_with(cx, |view, _| view.menu.is_some()));
+        choose_an_app(&view, cx);
         let before = filled(&colors, cx);
-        cx.simulate_keystrokes("down");
+        // The keyboard is on the first entry at once.
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.menu_from_keys(&crate::ShowMenu, window, cx);
+            });
+        });
         draw(cx);
         let mut entries = filled(&colors, cx);
         entries.retain(|place| !before.contains(place));

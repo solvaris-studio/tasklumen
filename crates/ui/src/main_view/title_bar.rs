@@ -6,15 +6,17 @@
 use super::{MainView, shapes::Shapes as _, stops::Stop as _};
 use crate::direction::Sides as _;
 use crate::{
-    now,
+    details, now, processes, spoken,
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     Context, Focusable as _, Font, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window, WindowControlArea,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window,
+    WindowControlArea,
     component::{Icon, IconName, Sizable as _, input::Input},
     div, font, px,
 };
+use std::time::Duration;
 use tasklumen_core::model::{Page, Snapshot};
 
 /// The height of the bar.
@@ -24,7 +26,47 @@ const BUTTON: f32 = 46.;
 /// The glyphs of the caption buttons, as Windows draws them.
 pub(super) const GLYPHS: &str = "Segoe MDL2 Assets";
 
+/// The typing rests when no key came for this long.
+const RESTS: Duration = Duration::from_secs(1);
+
 impl MainView {
+    /// Has the search field say how many it found, "Search processes, 4 of 312", for a screen
+    /// reader. The field of the component library takes no description, and Windows gets its
+    /// placeholder only while it is empty, so its name says it. It waits until the typing rests, so
+    /// that not every key brings a new number.
+    pub(super) fn tell_hits(&mut self, cx: &mut Context<Self>) {
+        if self.table.filter.trim().is_empty() {
+            self.search_rests = None;
+            self.search_hits = None;
+            return;
+        }
+        self.search_rests = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RESTS).await;
+            let _ = this.update(cx, |this, cx| {
+                this.count_hits();
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Counts what the search finds now, for the name of the field.
+    pub(super) fn count_hits(&mut self) {
+        let snapshot = self.latest();
+        self.search_hits = self.hits(snapshot.as_deref());
+    }
+
+    /// "4 of 312", what the search finds in this snapshot. On Details the field searches that page,
+    /// and everywhere else Processes (`system.md` 10.7).
+    pub(super) fn hits(&self, snapshot: Option<&Snapshot>) -> Option<String> {
+        if self.table.filter.trim().is_empty() {
+            None
+        } else if self.page == Page::Details {
+            details::hits(snapshot, &self.table.filter, &self.texts)
+        } else {
+            processes::table(snapshot, &self.table, &self.texts).map(|table| table.count)
+        }
+    }
+
     pub(super) fn title_bar(
         &self,
         snapshot: Option<&Snapshot>,
@@ -143,6 +185,8 @@ impl MainView {
                     .gap(px(4.))
                     .children(hits.map(|hits| {
                         div()
+                            // For the tests. A release build leaves it out.
+                            .debug_selector(|| format!("search-hits-{hits}"))
                             .font_family(small.family)
                             .text_size(small.size)
                             .text_color(palette.ink_2)
@@ -153,6 +197,8 @@ impl MainView {
                             .id("search-clear")
                             // For the tests. A release build leaves it out.
                             .debug_selector(|| "search-clear".into())
+                            .role(Role::Button)
+                            .aria_label(label("search-clear"))
                             .flex()
                             .reading()
                             .items_center()
@@ -197,7 +243,11 @@ impl MainView {
                         .appearance(false)
                         // The Tab key comes here after the page.
                         .tab_index(1)
-                        .aria_label(label("search")),
+                        .role(Role::SearchInput)
+                        .aria_label(match &self.search_hits {
+                            Some(hits) => spoken::both(&self.texts, &label("search"), hits),
+                            None => label("search"),
+                        }),
                 ),
             )
             .children(after);

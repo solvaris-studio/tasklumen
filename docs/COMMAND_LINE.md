@@ -11,6 +11,8 @@ Setup puts it at a path that stays the same after an update; in the portable cop
 & "C:\Program Files\Tasklumen\tl.exe" why
 ```
 
+Without a command, `tl` lists them and ends with 0.
+
 **Names.** Whoever makes a program, a service or a device chooses its name. `tl` always prints a name on one
 line, without characters that cannot be seen or that turn the direction of the text. In the tables, and in the
 answers of `tl mcp`, a name has at most 64 characters: of a longer one the middle is left out, with "…" in its

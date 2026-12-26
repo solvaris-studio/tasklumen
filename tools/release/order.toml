@@ -1,0 +1,7 @@
+# The place of the next release, see "One release" in README.md. `cargo xtask package` builds it into
+# every program, and the same two numbers go into release.json.
+#
+# Raise `seq` before each release: it must be above every number that was signed, for whichever
+# channel. `epoch` goes up, and `seq` back to 1, only after a key was lost or stolen.
+epoch = 1
+seq = 1

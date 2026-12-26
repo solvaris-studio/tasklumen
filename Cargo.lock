@@ -7257,6 +7257,7 @@ dependencies = [
  "proptest",
  "semver",
  "tasklumen-build",
+ "tasklumen-core",
  "tasklumen-ipc",
  "tasklumen-release",
  "tasklumen-update",
@@ -9174,10 +9175,8 @@ dependencies = [
  "tasklumen-build",
  "tasklumen-core",
  "tasklumen-ipc",
- "tasklumen-probe",
  "tasklumen-release",
  "toml 1.2.3+spec-1.1.0",
- "windows 0.101.0",
 ]
 
 [[package]]

@@ -1,8 +1,7 @@
-use super::Texts;
+use super::{Language, Texts};
 
-pub(super) const TEXTS: Texts = Texts {
-    language: 0x0d,
-    from_right: true,
+pub(super) static TEXTS: Texts = Texts {
+    language: Language::Hebrew,
     title: "התקנת Tasklumen",
 
     install: "התקנת Tasklumen {version}",
@@ -21,10 +20,10 @@ pub(super) const TEXTS: Texts = Texts {
     privacy: "מדיניות הפרטיות",
     for_all: "התקנה לכל המשתמשים במחשב הזה",
     for_me: "התקנה רק בשבילי",
-    for_me_note: "לא צריך מנהל מערכת. העותק הזה רואה פחות מ־Windows ומהמשתמשים האחרים.",
+    for_me_note: "לא צריך הרשאות מנהל. העותק הזה רואה פחות מ־Windows ומהמשתמשים האחרים.",
     start_update: "עדכון",
     start_mend: "בדיקה ותיקון",
-    administrator: "Windows יבקש אישור של מנהל מערכת.",
+    administrator: "Windows יבקש הרשאות מנהל.",
     update_check: "לבדוק פעם ביום אם יש גרסה חדשה",
 
     installing: "Tasklumen בהתקנה",
@@ -70,12 +69,12 @@ pub(super) const TEXTS: Texts = Texts {
     in_order: "Tasklumen {version} תקין",
     in_order_text: "כל הקבצים נכונים, והשירות עונה.",
     removed: "Tasklumen הוסר",
-    data_stays: "ההגדרות וההיסטוריה שלו עדיין נמצאות בתיקייה הזאת, ואפשר למחוק אותן: {folder}",
+    data_stays: "ההגדרות וההיסטוריה שלו עדיין נמצאות בתיקייה הזאת, ואפשר למחוק אותן:\n{folder}",
     later: "קבצים שעדיין בשימוש יימחקו כש־Windows יופעל בפעם הבאה.",
     previous_is_gone: "Windows פותח שוב את מנהל המשימות שלו. הכלי שנפתח לפני Tasklumen כבר לא \
-                       קיים: {tool}",
+                       קיים:\n{tool}",
     other_tool_stays: "בינתיים כלי אחר נפתח במקום מנהל המשימות של Windows, וההתקנה השאירה אותו \
-                       כמו שהוא: {tool}",
+                       כמו שהוא:\n{tool}",
     for_all_already: "Tasklumen מותקן לכל המשתמשים במחשב הזה",
     for_all_already_text: "עותק שני רק בשבילכם לא היה נפתח אף פעם. השתמשו בזה שבתפריט התחלה.",
 
@@ -88,7 +87,7 @@ pub(super) const TEXTS: Texts = Texts {
     nothing_changed: "שום דבר לא השתנה.",
     unfinished: "עוד לא הכול תקין. הפעילו שוב את תוכנית ההתקנה, או פתחו את ההגדרות של Windows, \
                  עברו אל האפליקציות ובחרו \"שנה\" ליד Tasklumen.",
-    by_hand: "אם Ctrl+Shift+Esc לא פותח דבר, פתחו מסוף כמנהל מערכת והריצו את הפקודה הזאת. אחריה \
+    by_hand: "אם Ctrl+Shift+Esc לא פותח דבר, פתחו טרמינל כמנהל והריצו את הפקודה הזאת. אחריה \
               Windows יפתח שוב את מנהל המשימות שלו:",
     misuse: "תוכנית ההתקנה לא יודעת מה לעשות",
     misuse_text: "הפעילו אותה בלי מילים אחרי השם שלה.",
@@ -96,14 +95,14 @@ pub(super) const TEXTS: Texts = Texts {
     hide_details: "הסתרת הפרטים",
 
     busy: "תוכנית ההתקנה כבר פועלת. המתינו עד שהיא תסיים, ונסו שוב.",
-    no_administrator: "לזה צריך הרשאות של מנהל מערכת, ו־Windows לא מבקש אותן במחשב הזה. היכנסו \
-                       ל־Windows בחשבון של מנהל מערכת, והפעילו שם את תוכנית ההתקנה.",
+    no_administrator: "לזה צריך הרשאות מנהל, ו־Windows לא מבקש אותן במחשב הזה. היכנסו ל־Windows \
+                       בחשבון של מנהל, והפעילו שם את תוכנית ההתקנה.",
     windows_says: "ההודעה של Windows: {message}",
     journal_of: "תוכנית ההתקנה של גרסה {version} התחילה כאן משהו ולא סיימה. הפעילו שוב את אותה \
                  גרסה של תוכנית ההתקנה, או גרסה חדשה יותר.",
     journal_of_unknown: "תוכנית התקנה חדשה יותר התחילה כאן משהו ולא סיימה. הורידו את הגרסה \
                          החדשה ביותר של תוכנית ההתקנה והפעילו אותה.",
-    not_ours: "תוכנית ההתקנה לא יצרה את זה, ולכן לא נוגעת בזה: {path}",
+    not_ours: "תוכנית ההתקנה לא יצרה את זה, ולכן לא נוגעת בזה:\n{path}",
     damaged: "קבצים של Tasklumen פגומים או חסרים. הורידו שוב את תוכנית ההתקנה והפעילו אותה.",
     blocked: "הקובץ {file} לא יכול לפעול במחשב הזה. ייתכן שתוכנת אבטחה או כלל של הארגון חוסמים \
               אותו.",
@@ -117,7 +116,7 @@ pub(super) const TEXTS: Texts = Texts {
     newer_is_there: "מותקנת הגרסה החדשה יותר {installed}.",
     step_failed: "אחד השלבים לא הצליח.",
     only_installed: "רק העותק שבתיקיית התוכנות יכול לעשות את זה.",
-    only_without_administrator: "עותק רק בשבילכם מותקן בלי הרשאות של מנהל מערכת. הפעילו את \
+    only_without_administrator: "עותק רק בשבילכם מותקן בלי הרשאות מנהל. הפעילו את \
                                  תוכנית ההתקנה כרגיל.",
     safe_mode: "Windows פועל במצב בטוח.",
     unusual_path: "בנתיב של תיקיית התוכנות יש אותיות שמשימה מתוזמנת של Windows לא יכולה \
@@ -126,5 +125,5 @@ pub(super) const TEXTS: Texts = Texts {
     policy: "הארגון שלכם לא מאפשר לכם לפתוח מנהל משימות.",
     app_locker: "במחשב הזה יש כללים שקובעים אילו תוכנות מותר להפעיל. הם עלולים לחסום את \
                  Tasklumen בכל רגע, ואז שום מנהל משימות לא היה נפתח.",
-    other_tool: "הכלי הזה נפתח במקום מנהל המשימות של Windows, ולא הסכמתם לוותר עליו: {tool}",
+    other_tool: "הכלי הזה נפתח במקום מנהל המשימות של Windows, ולא הסכמתם לוותר עליו:\n{tool}",
 };

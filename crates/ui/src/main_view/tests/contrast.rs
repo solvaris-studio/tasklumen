@@ -251,6 +251,12 @@ fn colours_of(colors: &SystemColors) -> [Hsla; 8] {
     ]
 }
 
+/// A gap: the button that empties the field of Find comes from the library, which paints its icon in the
+/// colour of the text, a tenth seen through. It can be read, but it is not quite a colour of Windows.
+fn icon_of_the_library(colors: &SystemColors) -> Hsla {
+    colors.window_text.opacity(0.9)
+}
+
 /// Where something can be seen, by a line of `painted_primitives`: its own place comes after `skip`
 /// others, and what clips it follows.
 fn seen(line: &str, skip: usize) -> Bounds<ScaledPixels> {
@@ -286,6 +292,11 @@ fn icons(cx: &mut VisualTestContext) -> Vec<Bounds<ScaledPixels>> {
 /// Each letter and each icon of the last frame stands out from what was painted under it.
 pub(super) fn words_can_be_read(colors: &SystemColors, what: &str, cx: &mut VisualTestContext) {
     let known = colours_of(colors).map(|colour| (format!("{colour:?}"), colour));
+    let icon = icon_of_the_library(colors);
+    let known: Vec<_> = known
+        .into_iter()
+        .chain([(format!("{icon:?}"), icon)])
+        .collect();
     let colour_in = |text: &str| {
         let mut known = known.iter();
         known.find(|(name, _)| text.contains(name)).map(|it| it.1)
@@ -354,7 +365,9 @@ pub(super) fn has_only_colours_of_windows(
             );
         }
     }
-    let known = known.map(|colour| format!("{colour:?}"));
+    let icon = icon_of_the_library(colors);
+    let known = known.into_iter().chain([icon]);
+    let known: Vec<_> = known.map(|colour| format!("{colour:?}")).collect();
     for sprite in cx.update(|window, _| window.painted_sprites()) {
         // The icons of apps are pictures and keep their colours.
         if !sprite.starts_with("polychrome") {

@@ -3,6 +3,7 @@
 
 use super::{
     MainView,
+    grid::{self, Ear, Reads as _},
     pages::{M, button},
     settings::{segment, segments},
     shapes::Drawn as _,
@@ -12,11 +13,12 @@ use crate::direction::{Sides as _, h_flex};
 use crate::{
     app_history::{self, Row},
     settings::Ask,
+    spoken,
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
+    Role, StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, div,
     prelude::FluentBuilder as _, px,
 };
 use tasklumen_core::{history::Deletion, model::Page};
@@ -125,17 +127,25 @@ impl MainView {
         let io = room >= IO;
         let net = room >= IO + NET;
 
-        let ranges = segments(palette).children(shown.ranges.iter().enumerate().map(
-            |(at, (days, name, chosen))| {
-                let (days, chosen) = (*days, *chosen);
-                let face = segment(("history-range", at), name.clone(), chosen, true, palette);
-                if chosen {
-                    face
-                } else {
-                    face.on_click(cx.listener(move |this, _, _, cx| this.choose_range(days, cx)))
-                }
-            },
-        ));
+        let ranges = shown.ranges.iter().enumerate();
+        let ranges = ranges.map(|(at, (days, name, chosen))| {
+            let (days, chosen) = (*days, *chosen);
+            let face = segment(("history-range", at), name.clone(), chosen, true, palette)
+                .role(Role::RadioButton)
+                .aria_label(name.clone())
+                .aria_toggled(chosen.into())
+                .aria_position_in_set(at);
+            if chosen {
+                face
+            } else {
+                face.on_click(cx.listener(move |this, _, _, cx| this.choose_range(days, cx)))
+            }
+        });
+        let ranges = segments(palette)
+            .id("history-ranges")
+            .role(Role::RadioGroup)
+            .aria_size_of_set(shown.ranges.len())
+            .children(ranges);
         let clear = button(
             "history-clear",
             word("history-clear"),
@@ -160,15 +170,24 @@ impl MainView {
             .child(div().flex_1())
             .child(clear);
 
-        let head = |label: String, width: f32| {
+        let ear = self.ear(window);
+        let head = |label: String, width: f32, sorted: Option<&'static str>| {
+            let more = self.head_words(&ear, &label, None, sorted);
             words(small)
+                .id(label.clone())
+                .a11y_head(label.clone(), more)
                 .w(px(width))
                 .flex_none()
                 .ps(px(16.))
                 .text_color(palette.ink_2)
                 .child(label)
         };
+        let name = word("history-name");
+        let count = Some(&*shown.count).filter(|count| !count.is_empty());
+        let count = self.head_words(&ear, &name, count, None);
         let heads = h_flex()
+            .id("heads")
+            .a11y_heads()
             .w_full()
             .h(px(56.))
             .ps(px(M))
@@ -179,28 +198,35 @@ impl MainView {
             .border_color(palette.rule_strong)
             .child(
                 v_flex()
+                    .id("head-name")
+                    .a11y_head(name.clone(), count)
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        words(small)
-                            .text_color(palette.ink_2)
-                            .child(word("history-name")),
-                    )
+                    .child(words(small).text_color(palette.ink_2).child(name))
                     .child(
                         words(value)
                             .text_color(palette.ink_2)
                             .child(shown.count.clone()),
                     ),
             )
-            .child(head(word("history-cpu"), CPU))
-            .when(io, |row| row.child(head(word("history-io"), IO)))
-            .when(net, |row| row.child(head(word("history-net"), NET)));
+            .child(head(word("history-cpu"), CPU, Some("a11y-sorted")))
+            .when(io, |row| row.child(head(word("history-io"), IO, None)))
+            .when(net, |row| row.child(head(word("history-net"), NET, None)));
 
         let rows: Vec<AnyElement> = shown
             .rows
             .iter()
             .enumerate()
-            .map(|(at, row)| app_history_row(at, row, io, net, palette))
+            .map(|(at, row)| {
+                let line = grid::Line {
+                    at,
+                    place: grid::flat(at, shown.rows.len()),
+                    selected: None,
+                    open: None,
+                    more: None,
+                };
+                app_history_row(line, row, [io, net], &ear, palette)
+            })
             .collect();
         let lines = [shown.net_note.clone(), shown.since.clone()];
         let foot = v_flex()
@@ -210,24 +236,28 @@ impl MainView {
             .pt(px(16.))
             .pb(px(24.))
             .gap(px(4.))
-            .children(
-                shown
-                    .note
-                    .clone()
-                    .map(|note| words(body).text_color(palette.ink_2).child(note)),
-            )
-            .children(
-                lines
-                    .into_iter()
-                    .flatten()
-                    .map(|line| words(small).text_color(palette.ink_2).child(line)),
-            );
+            .children(shown.note.clone().map(|note| {
+                words(body)
+                    .id("note")
+                    .a11y_words(note.clone())
+                    .text_color(palette.ink_2)
+                    .child(note)
+            }))
+            .children(lines.into_iter().flatten().enumerate().map(|(at, line)| {
+                words(small)
+                    .id(("line", at))
+                    .a11y_words(line.clone())
+                    .text_color(palette.ink_2)
+                    .child(line)
+            }));
 
         let column = v_flex()
             .size_full()
             .items_s()
             .child(
                 words(title)
+                    .id("title")
+                    .a11y_title(word("nav-history"))
                     .w_full()
                     .ps(px(M))
                     .pe(px(R))
@@ -236,16 +266,28 @@ impl MainView {
                     .child(word("nav-history")),
             )
             .child(commands)
-            .child(heads)
             .child(
                 v_flex()
-                    .id("history")
+                    .id("table")
+                    .a11y_grid(
+                        word("nav-history"),
+                        rows.len(),
+                        2 + usize::from(io) + usize::from(net),
+                    )
                     .w_full()
                     .flex_1()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.page_scroll)
-                    .children(rows)
-                    .child(foot),
+                    .min_h_0()
+                    .child(heads)
+                    .child(
+                        v_flex()
+                            .id("history")
+                            .w_full()
+                            .flex_1()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.page_scroll)
+                            .children(rows)
+                            .child(foot),
+                    ),
             );
         div()
             .relative()
@@ -257,8 +299,20 @@ impl MainView {
 }
 
 /// One app: its name, its processor time with a ruler, what it read and wrote, its network.
-fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette) -> AnyElement {
+fn app_history_row(
+    line: grid::Line,
+    row: &Row,
+    [io, net]: [bool; 2],
+    ear: &Ear,
+    palette: &Palette,
+) -> AnyElement {
+    let at = line.at;
     let body = Tokens::get().role("body");
+    // Its dash explains itself in a sentence, without the name of the column.
+    let net_said = ear.say(|texts| {
+        row.net
+            .said("", texts, |written| spoken::aloud(texts, written))
+    });
     let ruler = CPU - 16. - HOURS - 8.;
     let filled = if row.share > 0. {
         (ruler * row.share).max(1.)
@@ -267,6 +321,7 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
     };
     h_flex()
         .id(("history-row", at))
+        .a11y_line(row.name.clone(), line)
         .w_full()
         .flex_none()
         .h(px(ROW))
@@ -275,6 +330,8 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
         .text_color(if row.rest { palette.ink_2 } else { palette.ink })
         .child(
             words(body)
+                .id("name")
+                .a11y_name(row.name.clone())
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
@@ -283,7 +340,10 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
                 .child(row.name.clone()),
         )
         .child(
+            // The ruler has no text of its own.
             h_flex()
+                .id("cpu")
+                .a11y_cell(ear.say(|texts| spoken::time(texts, &row.cpu)))
                 .w(px(CPU))
                 .flex_none()
                 .ps(px(16.))
@@ -309,6 +369,8 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
         .when(io, |line| {
             line.child(
                 words(body)
+                    .id("io")
+                    .a11y_cell(ear.say(|texts| spoken::aloud(texts, &row.io)))
                     .w(px(IO))
                     .flex_none()
                     .ps(px(16.))
@@ -319,13 +381,15 @@ fn app_history_row(at: usize, row: &Row, io: bool, net: bool, palette: &Palette)
             // A dash brings its reason; a number of the last row stays in `ink-2` like the row.
             line.child(if row.rest && row.net.why.is_none() {
                 words(body)
+                    .id("net")
+                    .a11y_cell(net_said)
                     .w(px(NET))
                     .flex_none()
                     .ps(px(16.))
                     .child(row.net.text.clone())
                     .into_any_element()
             } else {
-                cell(("history-net", at), &row.net, NET, body, palette)
+                cell(("history-net", at), &row.net, net_said, NET, body, palette)
             })
         })
         .into_any_element()
