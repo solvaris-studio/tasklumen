@@ -3,16 +3,19 @@
 use super::{Collect, Entry};
 use crate::{
     jobs::Source,
+    nt::processes::program_of,
     rounds::Turn,
     shared::Role,
     win::{
         Apartment, OrWhy,
         desktop::{Window, is_debugged},
+        files::device_of,
+        system_folder, windows_folder,
     },
 };
 use std::{collections::HashMap, iter::successors, sync::Arc};
 use tasklumen_core::model::{
-    Collector, Row, SignalId, SignalSet, Why, WindowFlags,
+    Collector, Row, SignalId, SignalSet, Why,
     raw::{RawFront, RawHungWindow, RawTick, RawTopWindow, RawWindows},
 };
 
@@ -82,24 +85,20 @@ impl Windows {
             }
             let class = window.class();
             // A window that hangs is hidden, and a copy that belongs to Windows stands in its place.
-            let (window, pid, flags, is_ghost) = if class == GHOST {
-                let Some(real) = window.behind_ghost() else {
+            let shown = window;
+            let (window, pid) = if class == GHOST {
+                let Some(real) = behind_ghost(shown, pid) else {
                     continue;
                 };
-                let Some(pid) = real.pid() else { continue };
-                let minimized = window.flags().minimized;
-                (
-                    real,
-                    pid,
-                    WindowFlags {
-                        minimized,
-                        ..real.flags()
-                    },
-                    true,
-                )
+                real
             } else {
-                (window, pid, window.flags(), false)
+                (shown, pid)
             };
+            let is_ghost = window != shown;
+            let mut flags = window.flags();
+            if is_ghost {
+                flags.minimized = shown.flags().minimized;
+            }
             let number = window.number();
             let before = self.known.remove(&number).filter(|it| it.pid == pid);
             let mut it = before.unwrap_or(Known {
@@ -113,7 +112,7 @@ impl Windows {
                 it.app_id = window.app_id().map(Arc::from);
             }
             let app = if class == FRAME {
-                it.app = window.app_in_frame().or(it.app);
+                it.app = app_in_frame(window, pid, it.app);
                 it.app
             } else {
                 Some(pid)
@@ -182,18 +181,84 @@ pub(crate) fn front() -> Result<RawFront, Why> {
 
 /// The process behind a window. `None` for the desktop and the taskbar.
 fn app_of(window: Window) -> Option<u32> {
-    match window.class().as_str() {
-        GHOST => window.behind_ghost()?.pid(),
+    app_in(window, &window.class())
+}
+
+fn app_in(window: Window, class: &str) -> Option<u32> {
+    let pid = window.pid()?;
+    match class {
+        GHOST => behind_ghost(window, pid).map(|(_, pid)| pid),
         // The frame alone says nothing about the app, and whoever reads this knows that.
-        FRAME => window.app_in_frame().or_else(|| window.pid()),
-        class if SHELL.contains(&class) => None,
-        _ => window.pid(),
+        FRAME => window.app_in_frame().or(Some(pid)),
+        class if SHELL.contains(&class) => {
+            (!runs(pid, windows_folder(), "explorer.exe")).then_some(pid)
+        }
+        _ => Some(pid),
     }
+}
+
+/// The window that hangs behind the copy that Windows shows of it, and its process. `None`: the
+/// copy is about to go. If another program calls its window so, that is an ordinary one.
+fn behind_ghost(window: Window, pid: u32) -> Option<(Window, u32)> {
+    match window.behind_ghost() {
+        Some(real) => Some((real, real.pid()?)),
+        None => (!runs(pid, system_folder(), "dwm.exe")).then_some((window, pid)),
+    }
+}
+
+/// The process of the app in a frame, or the one that was found there `before`. `None`: the frame
+/// does not say it. If another program calls its window so, that is an ordinary one.
+fn app_in_frame(window: Window, pid: u32, before: Option<u32>) -> Option<u32> {
+    let app = window.app_in_frame().or(before);
+    app.or_else(|| (!runs(pid, system_folder(), "ApplicationFrameHost.exe")).then_some(pid))
+}
+
+/// Whether this program of Windows runs in the process. A program can call the kinds of its windows
+/// as it likes, also as Windows does. If nobody can say it, the kind is believed.
+fn runs(pid: u32, folder: &str, name: &str) -> bool {
+    let Some((letter, folder)) = folder.split_once(':') else {
+        return true;
+    };
+    let drive = letter.chars().next().and_then(|it| device_of(it).ok());
+    let (Some(drive), Ok(Some(program))) = (drive, program_of(pid)) else {
+        return true;
+    };
+    program.eq_ignore_ascii_case(&format!(r"{drive}{folder}\{name}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win::HiddenWindow;
+
+    /// Every program can call the kinds of its windows as Windows does.
+    #[test]
+    fn a_window_is_not_hidden_by_what_its_program_calls_it() {
+        const KIND: &str = "Tasklumen.Collect";
+        let own = std::process::id();
+        let _window = HiddenWindow::open(KIND, |_| {}).unwrap();
+        let is_it = |window: &Window| window.pid() == Some(own) && window.class() == KIND;
+        let window = Window::all().unwrap().into_iter().find(is_it).unwrap();
+        for class in [KIND, GHOST, FRAME].iter().chain(&SHELL) {
+            assert_eq!(app_in(window, class), Some(own), "{class}");
+        }
+        assert_eq!(behind_ghost(window, own), Some((window, own)));
+        assert_eq!(app_in_frame(window, own, None), Some(own));
+        assert_eq!(app_in_frame(window, own, Some(8)), Some(8));
+    }
+
+    #[test]
+    fn a_program_is_known_by_its_place() {
+        let own = std::env::current_exe().unwrap().canonicalize().unwrap();
+        let folder = own.parent().unwrap().to_str().unwrap();
+        let folder = folder.trim_start_matches(r"\\?\");
+        let name = own.file_name().unwrap().to_str().unwrap();
+        assert!(runs(std::process::id(), folder, name), "{folder}");
+        assert!(!runs(std::process::id(), system_folder(), name));
+        assert!(!runs(std::process::id(), folder, "dwm.exe"));
+        // Nobody has this number.
+        assert!(runs(u32::MAX - 3, folder, "dwm.exe"));
+    }
 
     /// The machines of GitHub have a desktop, but perhaps no window on it.
     #[test]

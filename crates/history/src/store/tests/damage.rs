@@ -1,7 +1,10 @@
 //! Files that are broken, too new or too old.
 
 use super::{pc::Load, *};
-use crate::{platform::beside, schema::STEPS};
+use crate::{
+    platform::{Lock, beside},
+    schema::STEPS,
+};
 use rusqlite::Connection;
 
 /// The minutes in [`hour`].
@@ -203,11 +206,6 @@ fn a_damage_that_is_found_later_is_repaired_too() {
     bench.record(20 * MINUTE);
     assert_eq!(bench.store.status().file, FileState::Unreliable);
     assert!(bench.store.minutes(bench.last(20 * MINUTE)).len() >= 19);
-    let bad = |bench: &Bench| {
-        let files = bench.files().into_iter();
-        let bad = files.filter(|name| name.contains(".bad-") && name.ends_with(".db"));
-        bad.collect::<Vec<_>>()
-    };
     let first = bad(&bench);
     assert_eq!(first.len(), 1);
 
@@ -225,21 +223,224 @@ fn a_damage_that_is_found_later_is_repaired_too() {
     bench.store.delete_all(LONG);
 }
 
-#[test]
-fn a_deletion_also_takes_the_damaged_file() {
+/// The damaged files that were set aside.
+fn bad(bench: &Bench) -> Vec<String> {
+    let files = bench.files().into_iter();
+    let bad = files.filter(|name| name.contains(".bad-") && name.ends_with(".db"));
+    bad.collect()
+}
+
+/// A file with an hour in it, and half of it is lost.
+fn damaged() -> Bench {
     let mut bytes = hour(true);
     let end = bytes.len();
     bytes[end / 2..].fill(0);
-    let mut bench = Bench::with_file(&bytes, START + HOUR + 60);
+    Bench::with_file(&bytes, START + HOUR + 60)
+}
+
+/// The damaged file was set aside, and the names of the apps are still in it.
+fn repaired() -> Bench {
+    let bench = damaged();
     bench.attach().unwrap();
+    let bad = bad(&bench);
+    assert_eq!(bad.len(), 1);
+    assert!(bench.files_with("1.exe").contains(&bad[0]));
+    bench
+}
+
+fn one_app() -> BTreeSet<AppKey> {
+    [Load::new("1.exe", 0.).key()].into()
+}
+
+#[test]
+fn a_deletion_also_takes_the_damaged_file() {
+    let mut bench = repaired();
     assert_eq!(bench.files().len(), 5, "{:?}", bench.files());
-    assert!(!bench.files_with("1.exe").is_empty());
     assert!(bench.store.delete_all(LONG));
     assert_eq!(bench.files_with("1.exe"), [""; 0]);
     assert_eq!(bench.files().len(), 4, "{:?}", bench.files());
     bench.record(2 * MINUTE);
     bench.save();
     assert_eq!(bench.reader().minutes(bench.last(DAY)).len(), 2);
+}
+
+/// Nobody can delete only a part of it.
+#[test]
+fn a_part_of_the_history_takes_the_whole_damaged_file_with_it() {
+    let bench = repaired();
+    assert!(bench.store.delete(bench.last(HOUR), LONG));
+    assert_eq!(bad(&bench), [""; 0], "the last hour");
+
+    let bench = repaired();
+    assert!(bench.store.leave_out(one_app(), LONG));
+    assert_eq!(bench.files_with("1.exe"), [""; 0]);
+    assert_eq!(bad(&bench), [""; 0], "an app");
+
+    let bench = repaired();
+    bench.store.keep_for(7);
+    bench.wait();
+    assert_eq!(bad(&bench), [""; 0], "a shorter time");
+    // Longer is no wish to delete something.
+    let bench = repaired();
+    bench.store.keep_for(90);
+    bench.wait();
+    assert_eq!(bad(&bench).len(), 1);
+
+    // Nor is an app that is recorded again.
+    let bench = damaged();
+    let other: BTreeSet<AppKey> = [Load::new("other.exe", 0.).key()].into();
+    assert!(bench.store.leave_out(other, LONG));
+    bench.attach().unwrap();
+    assert_eq!(bad(&bench).len(), 1);
+    assert!(bench.store.leave_out(BTreeSet::new(), LONG));
+    assert_eq!(bad(&bench).len(), 1);
+}
+
+/// The deletion itself finds the damage. The file that is set aside then still has everything.
+#[test]
+fn what_is_deleted_is_not_set_aside() {
+    type Deletion = fn(&Bench);
+    let deletions: [(&str, Deletion); 2] = [
+        ("the last hour", |bench| {
+            assert!(bench.store.delete(bench.last(HOUR), LONG));
+        }),
+        ("a shorter time", |bench| {
+            bench.store.keep_for(7);
+            bench.wait();
+            bench.wait_until(|status| !status.is_deleting);
+        }),
+    ];
+    for (what, delete) in deletions {
+        let mut bench = Bench::with_file(&hour(false), START + HOUR + 60);
+        bench.attach().unwrap();
+        bench.record(90);
+        // Everything after the first page is gone, while the file is open.
+        let mut bytes = fs::read(bench.file()).unwrap();
+        bytes[4096..].fill(0x55);
+        fs::write(bench.file(), bytes).unwrap();
+        assert_eq!(bench.store.status().replaced, None, "{what}");
+        delete(&bench);
+        assert!(bench.store.status().replaced.is_some(), "{what}");
+        assert_eq!(bad(&bench), [""; 0], "{what}");
+    }
+
+    // The deletion waits for the file, and there it turns out to be damaged.
+    let bench = Bench::with_file(&hour(false), START + HOUR + 60);
+    bench.attach().unwrap();
+    assert!(bench.store.close(LONG));
+    let moment = Duration::from_millis(1500);
+    assert!(!bench.store.delete(bench.last(HOUR), moment));
+    let mut bytes = fs::read(bench.file()).unwrap();
+    let end = bytes.len();
+    bytes[end / 2..].fill(0);
+    fs::write(bench.file(), bytes).unwrap();
+    bench.attach().unwrap();
+    // Without a reason to look at every page, the deletion can be what finds the damage.
+    bench.wait_until(|status| !status.is_deleting);
+    assert!(bench.store.status().replaced.is_some());
+    assert_eq!(bad(&bench), [""; 0]);
+}
+
+#[test]
+fn a_damaged_file_is_also_deleted_while_there_is_no_other() {
+    // The app has let go of the file.
+    let bench = repaired();
+    assert!(bench.store.close(LONG));
+    assert!(bench.store.leave_out(one_app(), LONG));
+    assert_eq!(bad(&bench), [""; 0]);
+
+    // The new file is damaged too, and stays as it is until the next start.
+    let bench = repaired();
+    assert!(bench.store.close(LONG));
+    fs::write(bench.file(), "no database".repeat(1000)).unwrap();
+    assert_eq!(bench.attach(), Err(StoreError::Damaged));
+    let moment = Duration::from_millis(1500);
+    assert!(!bench.store.leave_out(one_app(), moment));
+    assert_eq!(bad(&bench), [""; 0]);
+}
+
+/// The history cannot be opened, and there is no file in which something could be left.
+#[test]
+fn without_a_file_every_deletion_is_done() {
+    let bench = Bench::in_memory(Pc::new(START));
+    // Another process writes it.
+    let _other = Lock::take(&bench.file()).unwrap();
+    assert!(matches!(bench.attach(), Err(StoreError::Failed(_))));
+    let moment = Duration::from_millis(1500);
+    assert!(bench.store.leave_out(one_app(), moment), "an app");
+    bench.store.keep_for(7);
+    bench.wait();
+    assert!(!bench.store.status().is_deleting, "a shorter time");
+    assert!(
+        bench.store.delete(bench.last(HOUR), moment),
+        "the last hour"
+    );
+    assert!(!bench.store.status().is_deleting);
+}
+
+/// The user leaves out an app before the file is opened, and there it turns out to be damaged.
+#[test]
+fn what_is_left_out_is_not_set_aside() {
+    let mut bench = damaged();
+    assert!(bench.store.leave_out(one_app(), LONG));
+    bench.attach().unwrap();
+    assert!(bench.store.status().replaced.is_some());
+    assert_eq!(bench.files_with("1.exe"), [""; 0]);
+    // Without such a wish it stays.
+    bench = repaired();
+    bench.record(2 * MINUTE);
+    assert_eq!(bad(&bench).len(), 1);
+}
+
+/// Others may read and write the file, but not delete it.
+#[cfg(windows)]
+fn in_use(path: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    let mut options = fs::OpenOptions::new();
+    options.read(true).share_mode(3).open(path).unwrap()
+}
+
+#[cfg(windows)]
+#[test]
+fn a_damaged_file_that_is_in_use_is_not_gone() {
+    for ending in ["", "-wal"] {
+        let bench = repaired();
+        let path = beside(&bench.folder.path().join(&bad(&bench)[0]), ending);
+        if !ending.is_empty() {
+            fs::write(&path, "1.exe").unwrap();
+        }
+        let reader = in_use(&path);
+        let moment = Duration::from_millis(1500);
+        assert!(
+            !bench.store.delete(bench.last(HOUR), moment),
+            "{ending:?} is still there"
+        );
+        bench.wait_until(|status| status.is_deleting);
+        assert!(path.exists());
+        drop(reader);
+        bench.wait_until(|status| !status.is_deleting);
+        let left = bench.files().into_iter();
+        let left: Vec<_> = left.filter(|name| name.contains(".bad-")).collect();
+        assert_eq!(left, [""; 0], "{ending:?}");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn the_next_start_deletes_a_damaged_file_that_was_in_use() {
+    let mut bench = repaired();
+    let path = bench.folder.path().join(&bad(&bench)[0]);
+    // Nobody has asked for a deletion yet.
+    bench.restart(|_| {});
+    assert!(path.exists());
+    let reader = in_use(&path);
+    let moment = Duration::from_millis(1500);
+    assert!(!bench.store.delete(bench.last(HOUR), moment));
+    bench.restart(|_| {});
+    assert!(path.exists());
+    // Also the start after that one still knows it.
+    bench.restart(|_| drop(reader));
+    assert!(!path.exists());
 }
 
 #[test]
