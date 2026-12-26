@@ -5,7 +5,7 @@
 <p align="center" dir="rtl"><b>מנהל משימות ל־Windows שאומר לכם למה המחשב איטי.</b></p>
 
 <p align="center">
-  <a href="https://github.com/solvaris-studio/tasklumen/releases"><img src="https://img.shields.io/badge/Download-for_Windows-5CC8FF?style=for-the-badge&logoColor=black" alt="הורדה ל־Windows"></a>
+  <a href="https://github.com/solvaris-studio/tasklumen/releases/latest"><img src="https://img.shields.io/badge/Download-for_Windows-5CC8FF?style=for-the-badge&logoColor=black" alt="הורדה ל־Windows"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <b>עברית</b></p>
@@ -16,7 +16,7 @@
 
 Tasklumen מתחיל במסקנה: משפט אחד פשוט על מה שמאט את המחשב, ההוכחה לכך ומה אפשר לעשות. המספרים נמצאים במרחק לחיצה. התוכנה מציעה ואתם מחליטים: היא אף פעם לא סוגרת ולא משנה דבר מיוזמתה.
 
-> **גרסת בטא פתוחה.** התוכנה עוד לא גמורה. מה שמתוכנן כתוב ב[מפת הדרכים](ROADMAP.md). לקבצים עוד אין חתימה דיגיטלית: אם Smart App Control מופעל אצלכם ב־Windows 11, היא כנראה [לא תיפתח](#התקנה).
+> **עוד לא חתומה.** לקבצים עוד אין חתימה דיגיטלית: אם Smart App Control מופעל אצלכם ב־Windows 11, היא כנראה [לא תיפתח](#התקנה).
 
 ## מה היא עושה
 
@@ -60,7 +60,7 @@ Tasklumen מיועדת ל־Windows 11 ול־Windows 10 22H2, ל־x64 ול־ARM64
 
 **אם Smart App Control מופעל, Tasklumen כנראה לא תיפתח**, כי לתוכנות עוד אין חתימה דיגיטלית. ב־Windows 11 אי אפשר להחריג תוכנה אחת. חכו לגרסה חתומה, ואל תכבו את ההגנה בשבילנו. במחשבים אחרים Windows מזהיר בהפעלה הראשונה: אם הורדתם את הקובץ מדף הגרסאות שלנו ואתם רוצים להמשיך, בוחרים *מידע נוסף* ואז *הפעל בכל זאת*.
 
-מורידים את תוכנית ההתקנה או את קובץ ה־ZIP הנייד מ[דף הגרסאות](https://github.com/solvaris-studio/tasklumen/releases). ההתקנה היא לכל המשתמשים, או רק לכם בלי הרשאות מנהל. באנגלית: [ההפעלה הראשונה](docs/INSTALL.md#the-first-start), [איך בודקים הורדה](docs/INSTALL.md#check-a-download), [איך מסירים](docs/INSTALL.md#remove-it) ו[מדיניות החתימה](CODE_SIGNING.md).
+מורידים את תוכנית ההתקנה או את קובץ ה־ZIP הנייד מ[דף הגרסה החדשה ביותר](https://github.com/solvaris-studio/tasklumen/releases/latest). ההתקנה היא לכל המשתמשים, או רק לכם בלי הרשאות מנהל. אם הסכמתם, Tasklumen מחפשת גרסה חדשה פעם ביום, ומתקינה אותה רק כשלוחצים על "התקנה". באנגלית: [ההפעלה הראשונה](docs/INSTALL.md#the-first-start), [איך בודקים הורדה](docs/INSTALL.md#check-a-download), [איך מסירים](docs/INSTALL.md#remove-it) ו[מדיניות החתימה](CODE_SIGNING.md).
 
 ## לבנות בעצמכם
 

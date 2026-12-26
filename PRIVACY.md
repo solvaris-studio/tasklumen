@@ -1,6 +1,7 @@
 # Privacy
 
-**Today:** the app sends nothing. It stores two files in `%LOCALAPPDATA%\Tasklumen`, or next to the
+**Today:** the app sends nothing, unless you said yes to the update check, which asks GitHub.
+It stores two files in `%LOCALAPPDATA%\Tasklumen`, or next to the
 program in the portable version: the history and the settings. The history holds the numbers of the PC
 and of each app, with the name of the app, and the sentences that the app showed, with a note if you
 used the button under one or said that the PC still feels slow; never file paths or user names. If you let
@@ -16,8 +17,8 @@ files and users, for a file of yours; it sends nothing either. "Record one minut
 does the same: the recording is in the memory of the window, and reaches the disk only if you save it. If you
 let AI assistants ask Tasklumen, which is off until you turn it on in Settings, `tl mcp` answers an assistant
 on this PC that you connected yourself: with what `tl why` and `tl ps` say, so also with the names of your apps
-and processes, and after a second switch with the history. Version 0.1.0-beta.1 stored nothing but what setup installs. Settings has the switch for the update check:
-until a version has the keys to check a new one with, it asks nobody, whatever the switch says. It also has
+and processes, and after a second switch with the history. Version 0.1.0-beta.1 stored nothing but what setup installs. Versions before
+1.0.0 have the switch for the update check in Settings, but ask nobody, whatever it says. Settings also has
 the choice for crash reports, which is "Never" until you change it: until a version knows an address to send
 them to, the app writes, asks and sends nothing about a crash, whatever you choose.
 

@@ -4,7 +4,20 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - {{DATE}}
+
+This version is no longer a beta. If you have one, start the new setup: it puts this version in its place, also
+while Tasklumen is open or in the tray, and your settings and the history stay. For a portable copy, download the
+new ZIP. The betas do not look for new versions, so this has to be done by hand once. From then on Tasklumen asks
+GitHub once a day, if you say yes to it: setup asks at a first install, and everybody else finds the switch in
+Settings, under Updates. The programs have no code signature yet. The
+[roadmap](https://github.com/solvaris-studio/tasklumen/blob/main/ROADMAP.md) says what comes next.
+
+Measured on one PC with Windows 11 x64, with a release build of this version, as a portable copy. Other programs
+used {{OTHERS-LOW}} to {{OTHERS-HIGH}} of the processor. Real data is on the screen {{START}} after the start (median of
+{{START-RUNS}} warm starts), and a page changes in {{PAGE}} (median of {{PAGE-RUNS}} changes, at most {{PAGE-MOST}}). The
+open window, keeping its history, uses {{WINDOW}} of the processor ({{WINDOW-MINUTES}} minutes), and the icon in the
+tray alone {{TRAY}} ({{TRAY-HOW}}). Memory over 2 hours: {{MEMORY}}.
 
 ### Added
 

@@ -22,8 +22,7 @@ Windows 10 nobody has tested it yet; if you try it there, please
 
 ## The first start
 
-Tasklumen is in beta, and its files have no code signature yet. Windows does not know them, so it may warn
-you.
+The files of Tasklumen have no code signature yet. Windows does not know them, so it may warn you.
 
 - Your browser may say that the file is not commonly downloaded.
 - Windows may show "Windows protected your PC". If you got the file from our releases and want to go on,
@@ -49,11 +48,19 @@ GitHub also signs a statement that its own machines built these files from this 
 gh attestation verify tasklumen-setup-x64.exe --repo solvaris-studio/tasklumen
 ```
 
-That needs an account on GitHub. Releases after 0.1.0-beta.8 also have the statement as a file,
+That needs an account on GitHub. Releases from 1.0.0 on also have the statement as a file,
 `tasklumen-attestation.json`, and with it no account is needed: add `--bundle tasklumen-attestation.json`.
 
 Both say where a file comes from. They do not prove that a program is harmless; for that, the source code
 is public.
+
+## New versions
+
+If you said yes in setup or in Settings, Tasklumen asks GitHub once a day for a new version. It installs one
+only when you press Install, and takes only what is signed with the update key of this project. You can also
+start the setup of the new version: it takes the place of the old one, and your settings and the history stay.
+
+Versions before 1.0.0 do not look for new ones. Install 1.0.0 over them by hand, once.
 
 ## Install without questions
 
