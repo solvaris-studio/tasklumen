@@ -80,6 +80,8 @@ pub(crate) fn known_folder(folder: &GUID) -> core::result::Result<String, Why> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Task {
     pub(crate) name: String,
+    /// The name with its folders. Tasks in two folders can have the same name.
+    pub(crate) path: String,
     pub(crate) program: String,
     pub(crate) arguments: String,
     pub(crate) enabled: bool,
@@ -173,6 +175,7 @@ fn sign_in_task(task: &IRegisteredTask) -> Result<Option<Task>> {
             action.Arguments(&mut arguments)?;
             return Ok(Some(Task {
                 name: text(&task.Name()?),
+                path: text(&task.Path()?),
                 program: text(&program),
                 arguments: text(&arguments),
                 enabled: task.Enabled()?.as_bool(),

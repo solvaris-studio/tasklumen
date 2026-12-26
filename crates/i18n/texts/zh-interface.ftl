@@ -374,6 +374,8 @@ startup-failed = 无法读取随 Windows 启动的应用。
 startup-nothing = 没有应用随 Windows 启动。
 startup-on = 随 Windows 启动
 startup-off = 不启动
+startup-starts-with = { $app } 随 Windows 启动
+startup-asks = Windows 会请求批准
 startup-name = 名称
 startup-impact = 拖慢启动
 startup-publisher = 发布者
@@ -744,6 +746,17 @@ theme-refused = 这个文件不是 Tasklumen 主题。
 
 ## For the screen reader only
 
+a11y-percent = 百分之 { $value }
+a11y-kilobytes = { $value } 千字节
+a11y-megabytes = { $value } 兆字节
+a11y-gigabytes = { $value } 吉字节
+a11y-kilobits = { $value } 千比特
+a11y-megabits = { $value } 兆比特
+a11y-gigabits = { $value } 吉比特
+a11y-per-second = 每秒 { $value }
+a11y-hours = { $count } 小时
+a11y-minutes = { $count } 分钟
+a11y-seconds = { $count } 秒
 a11y-column = { $app }，{ $value }
 a11y-column-lit = { $app }，{ $value }，句中提到
 a11y-row-lit = { $name }，句中提到
@@ -771,6 +784,7 @@ a11y-range = 显示的时间段
 a11y-core = 内核 { $core }，现在 { $now }，最高 { $high }
 a11y-core-two = 内核 { $core }，第一个线程现在 { $now }，最高 { $high }，第二个线程现在 { $other }，最高 { $other-high }
 a11y-thread = 线程 { $core }，现在 { $now }，最高 { $high }
+a11y-sorted-a = 按{ $column }排序，从 A 到 Z
 a11y-sorted = 按{ $column }排序，从大到小
 a11y-sorted-up = 按{ $column }排序，从小到大
 

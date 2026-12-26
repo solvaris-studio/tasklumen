@@ -1255,6 +1255,7 @@ mod now;
 mod quick_view;
 mod reader;
 mod reader_performance;
+mod reader_tables;
 mod replacement;
 mod services;
 mod startup;

@@ -20,6 +20,12 @@ All notable changes are listed here. The format follows
 - Tasklumen also speaks Simplified Chinese and Japanese, in the faces Windows uses for them,
   Microsoft YaHei UI and Yu Gothic UI. A Windows set to Chinese in traditional letters gets the next
   language of its list instead. These were also written with the help of AI.
+- Setup, the questions when Tasklumen is removed, and the message for the case that no task manager opens
+  speak all nine languages too, and choose among them as the window does. In Hebrew they read from right
+  to left, and a path keeps its order also if a folder in it has a Hebrew name. The names of programs that
+  setup asks you to close are shown on one line, without hidden characters. The new texts were written with
+  the help of AI, and corrections are welcome.
+- If an update that Settings started does not work, the window of setup says why.
 - A screen reader such as Narrator finds the list of pages as tabs, the sentence on Now as a heading and the
   five readings under it as meters. It says a new finding once by itself, with its reason, but not the
   numbers that change every second, and nothing while another window is in front.
@@ -28,6 +34,12 @@ All notable changes are listed here. The format follows
 - A screen reader says a question as an alert, with its reason, and the name of every button in it. On
   Now it finds the picture as a figure whose columns say the app and the amount, and which of them the
   sentence names, and the main button and the link under the reason by their words.
+- A screen reader finds the tables of App history, Startup apps, Users, Details and Services as grids, as
+  it does that of Processes, and hears the values with their units in words, "412 megabytes". A dash says
+  what cannot be read and why. On all of them but App history, the arrow keys tell it the selected row
+  with its values, and new numbers change the words of that row at most every 5 seconds. The switches on
+  Startup apps say whether they are on and what they need, the buttons on Services and Users name the
+  service or the person, and the search field says how many it found when the typing rests.
 - A screen reader finds the table of Processes as a tree grid: the heads, with the sorted one said in
   words, and rows that say their level, their place among the rows beside them, whether they are open
   or selected, and that the sentence names their app. In the picture on Now the bundle is "All others
@@ -56,7 +68,10 @@ All notable changes are listed here. The format follows
   as "16.0" and "GB".
 - In Hebrew the words that the sentence marks have their lines under them, also a name in Latin letters
   or a number among them. The same goes for a Hebrew name in the list of Processes or in Ctrl+K whose letters
-  match what you typed.
+  match what you typed. The frame that shows where the keyboard is stands around the same letters.
+- On Users and Details, the total of a column that cannot be read is a dash. It was 0.
+- On Details, the number in the search field counts the rows that this page found. It counted those of
+  Processes.
 - The name of an app, a process, a service, a device or a user is always shown on one line, without
   characters that cannot be seen or that turn the direction of the text around them: in the window, in what
   you copy, and in the answers of `tl`. Of a name with more than 64 characters the middle is left out, and

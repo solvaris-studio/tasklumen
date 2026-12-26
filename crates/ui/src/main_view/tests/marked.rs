@@ -8,9 +8,9 @@ use super::{
 use crate::theme::Tokens;
 use gpui_kit::{
     AnyElement, Bounds, Context, DevicePixels, FocusHandle, Font, FontId, FontMetrics, FontRun,
-    GlyphId, HighlightStyle, InteractiveElement as _, InteractiveText, IntoElement, LineLayout, NoopTextSystem,
-    ParentElement as _, Pixels, PlatformTextSystem, Render, RenderGlyphParams, Result,
-    ScaledPixels, ShapedGlyph, ShapedGlyphs, Size, Styled as _, StyledText, TestAppContext,
+    GlyphId, HighlightStyle, InteractiveElement as _, InteractiveText, IntoElement, LineLayout,
+    NoopTextSystem, ParentElement as _, Pixels, PlatformTextSystem, Render, RenderGlyphParams,
+    Result, ScaledPixels, ShapedGlyph, ShapedGlyphs, Size, Styled as _, StyledText, TestAppContext,
     TestDispatcher, TextLayout, TextRenderingMode, UnderlineStyle, Window, base::LayoutDirection,
     black, component, div, point, px, size,
 };
@@ -286,7 +286,10 @@ fn drawn(mut page: Page, keyboard: bool) -> Drawn {
     // The library paints each side of a frame for itself.
     frames.dedup();
     let places = ["row", "name", "after"].map(|part| window.debug_bounds(part));
-    let mut heard: Vec<_> = reader::nodes(window).iter().map(|node| node.to_string()).collect();
+    let mut heard: Vec<_> = reader::nodes(window)
+        .iter()
+        .map(|node| node.to_string())
+        .collect();
     heard.sort_unstable();
     cx.quit();
     Drawn {

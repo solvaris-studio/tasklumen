@@ -3,6 +3,7 @@
 
 use super::{
     MainView,
+    grid::Reads as _,
     pages::M,
     paragraph,
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
@@ -112,10 +113,7 @@ impl MainView {
         let head = performance::head(view, snapshot, &statics, texts);
         let sentence = v_flex()
             .id("performance-heading")
-            .role(Role::Heading)
-            // The first level: AccessKit counts from 0 and adds the 1 for Windows.
-            .aria_level(0)
-            .aria_label(head.plain())
+            .a11y_title(head.plain())
             .pt(px(24.))
             .ps(px(M))
             .pe(px(40.))
