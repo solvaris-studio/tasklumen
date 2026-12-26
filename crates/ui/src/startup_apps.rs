@@ -182,7 +182,7 @@ fn row(asked: &Asked, item: &StartupItem, texts: &Texts) -> Row {
     Row {
         selected: asked.selected.as_ref() == Some(&key),
         key,
-        name: item.name.to_string(),
+        name: texts.name(&item.name).into_owned(),
         kind: match item.source {
             StartupSource::ScheduledTask => Some(text(texts, "startup-task")),
             StartupSource::Package => Some(text(texts, "startup-package")),
@@ -203,7 +203,7 @@ fn row(asked: &Asked, item: &StartupItem, texts: &Texts) -> Row {
             Sig::Unavailable(why) => missing(texts, "startup-no-impact", why),
         },
         publisher: match &item.publisher {
-            Sig::Value(publisher) => Cell::value(publisher.to_string(), false),
+            Sig::Value(publisher) => Cell::value(texts.name(publisher).into_owned(), false),
             Sig::Unavailable(why) => Cell::unread(
                 format!(
                     "{} {}",

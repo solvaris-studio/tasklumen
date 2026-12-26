@@ -186,6 +186,7 @@ menu-details = Details zeigen
 menu-file = Dateispeicherort öffnen
 menu-copy = Name und PID kopieren
 end-title = { $app } beenden?
+end-title-one = { $app } (PID { $pid }) beenden?
 end-title-many = { $count } Tasks beenden?
 end-text = Es kann nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
 end-text-many = Sie können nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
@@ -894,6 +895,7 @@ a11y-sorted-up = Sortiert nach { $column }, kleinste zuerst
 
 ## The names of groups that are parts of Windows
 title-shared-host = Diensthost ({ $count } Dienste)
+title-nothing-to-see = (Name ohne sichtbare Zeichen)
 title-virtual-machines = Virtuelle Computer
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -1000,6 +1002,10 @@ find-folder-itself = Der Ordner selbst
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } und { $count } weitere
 find-more = und { $count } weitere
+find-rows-more = { $count ->
+    [one] { $count } weitere Verbindung wird nicht angezeigt.
+   *[other] { $count } weitere Verbindungen werden nicht angezeigt.
+}
 find-so-far = { $count } bisher
 find-entries = { $count ->
     [one] { $count } Eintrag

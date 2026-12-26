@@ -9,6 +9,7 @@ mod text;
 use crate::{measure, output};
 use anyhow::Context;
 use std::{
+    borrow::Cow,
     io,
     process::ExitCode,
     sync::Arc,
@@ -19,6 +20,7 @@ use tasklumen_core::model::{
     Arch, CollectorCost, CollectorState, Demand, GpuKind, ProbeSource, ServiceLink, Sig, SignalId,
     Snapshot, Statics, Why,
 };
+use tasklumen_core::shown;
 use tasklumen_ipc::win::instance::{Found, find};
 
 pub(crate) struct Options {
@@ -157,6 +159,20 @@ impl Report {
         })
         .collect()
     }
+}
+
+/// The name of a device, which its maker chose. `None`: there is nothing to see in it.
+fn device(name: Option<&str>) -> Option<String> {
+    seen(shown::name(name?))
+}
+
+/// The same for a script, which gets all of it.
+fn whole_device(name: Option<&str>) -> Option<String> {
+    seen(shown::line(name?))
+}
+
+fn seen(name: Cow<'_, str>) -> Option<String> {
+    (!name.is_empty()).then(|| name.into_owned())
 }
 
 /// Why a reading can be missing, what may be a mistake of ours first.

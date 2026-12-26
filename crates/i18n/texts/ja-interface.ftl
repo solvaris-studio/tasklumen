@@ -179,6 +179,7 @@ menu-details = 詳細を表示
 menu-file = ファイルの場所を開く
 menu-copy = 名前と PID をコピー
 end-title = { $app } を終了しますか?
+end-title-one = { $app } (PID { $pid }) を終了しますか?
 end-title-many = { $count } 個のタスクを終了しますか?
 end-text = 保存するかどうかを確認できません。保存していない作業は失われます。
 end-text-many = 保存するかどうかを確認できません。保存していない作業は失われます。
@@ -788,6 +789,7 @@ a11y-sorted-up = { $column }で並べ替え、小さい順
 
 ## The names of groups that are parts of Windows
 title-shared-host = サービス ホスト ({ $count } 個のサービス)
+title-nothing-to-see = （見える文字のない名前）
 title-virtual-machines = 仮想マシン
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -885,6 +887,7 @@ find-folder-itself = フォルダー自体
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } ほか { $count } 個
 find-more = ほか { $count } 個
+find-rows-more = ほかに表示していない接続が { $count } 件あります。
 find-so-far = これまでに { $count } 個
 find-entries = { $count } 項目
 find-state-waiting = 接続待ち

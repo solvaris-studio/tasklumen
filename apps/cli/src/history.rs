@@ -174,8 +174,8 @@ fn last_until(last: Last, now: i64) -> TimeRange {
 }
 
 pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
-    let texts = Texts::english();
     let Options { last, metric, json } = *options;
+    let texts = output::texts(json);
     let words = match look(last, metric, if json { last.point_s } else { last.line_s })? {
         Seen::Past(past) if json => json::past(&past, &texts)?,
         Seen::Past(past) => text::past(&past, &texts, output::width()),
@@ -186,7 +186,8 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// The answer as `--json` prints it, with as few points as the table for people has lines.
+/// The answer for an assistant: the fields of `--json`, with long names cut, and with as few points as
+/// the table for people has lines.
 pub(crate) fn answer(last: Last, metric: Option<Metric>) -> anyhow::Result<String> {
     Ok(match look(last, metric, last.line_s)? {
         Seen::Past(past) => json::past(&past, &Texts::english())?,

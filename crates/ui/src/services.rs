@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use tasklumen_core::model::{ServiceRow, ServiceStart, ServiceState, Sig, Snapshot, Why};
+use tasklumen_core::shown;
 use tasklumen_i18n::{Texts, Value};
 
 use crate::details::Cell;
@@ -71,7 +72,7 @@ fn said(texts: &Texts, row: &ServiceRow) -> String {
             "services-is-paused"
         }
     };
-    let name = Value::Text(row.display_name.to_string());
+    let name = Value::Text(texts.name(&row.display_name).into_owned());
     texts.text(id, &[("name", name)]).unwrap_or_default()
 }
 
@@ -97,8 +98,10 @@ fn starts(texts: &Texts, start: &Sig<ServiceStart>) -> Cell {
 
 fn what(texts: &Texts, description: &Sig<Arc<str>>) -> Cell {
     match description {
-        Sig::Value(words) if !words.trim().is_empty() => written(words.trim().to_owned()),
-        Sig::Value(_) => Cell::missing(text(texts, "services-no-description")),
+        Sig::Value(words) => match shown::line(words) {
+            words if words.is_empty() => Cell::missing(text(texts, "services-no-description")),
+            words => written(words.into_owned()),
+        },
         Sig::Unavailable(why) => Cell::unread(crate::performance::why(texts, *why), *why),
     }
 }
@@ -162,7 +165,7 @@ pub(crate) fn list(snapshot: Option<&Snapshot>, selected: Option<&str>, texts: &
         .into_iter()
         .map(|row| Row {
             key: row.name.clone(),
-            name: row.display_name.to_string(),
+            name: texts.name(&row.display_name).into_owned(),
             what: what(texts, &row.description),
             state: state(texts, row.state),
             running: matches!(

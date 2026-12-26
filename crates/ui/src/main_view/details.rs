@@ -375,9 +375,11 @@ impl MainView {
                 let snapshot = this.latest();
                 let row = this.details.selected.and_then(|id| {
                     let procs = snapshot.as_ref()?.procs.data.value()?;
-                    procs.get(id).map(|row| format!("{}\t{}", row.name, id.pid))
+                    let row = procs.get(id)?;
+                    Some(format!("{}\t{}", this.texts.name(&row.name), id.pid))
                 });
                 if let Some(row) = row {
+                    let row = tasklumen_i18n::unmarked(&row);
                     cx.write_to_clipboard(ClipboardItem::new_string(row));
                 }
             }))

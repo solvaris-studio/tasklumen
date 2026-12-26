@@ -205,6 +205,7 @@ menu-details = הצגת פרטים
 menu-file = פתיחת מיקום הקובץ
 menu-copy = העתקת שם ו־PID
 end-title = לסיים את התוכנה { $app }?
+end-title-one = לסיים את התהליך { $app } (PID { $pid })?
 end-title-many = { $count ->
     [two] לסיים שתי משימות?
    *[other] לסיים { $count } משימות?
@@ -948,6 +949,7 @@ a11y-sorted-up = ממוין לפי { $column }, הקטן קודם
 
 ## The names of groups that are parts of Windows
 title-shared-host = מארח שירותים ({ $count } שירותים)
+title-nothing-to-see = (שם בלי תווים נראים)
 title-virtual-machines = מכונות וירטואליות
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -1057,6 +1059,11 @@ find-folder-itself = התיקייה עצמה
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } ועוד { $count }
 find-more = ועוד { $count }
+find-rows-more = { $count ->
+    [one] עוד חיבור אחד לא מוצג.
+    [two] עוד שני חיבורים לא מוצגים.
+   *[other] עוד { $count } חיבורים לא מוצגים.
+}
 find-so-far = { $count } עד עכשיו
 find-entries = { $count ->
     [one] רשומה אחת

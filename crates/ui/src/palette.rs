@@ -215,7 +215,7 @@ fn find(query: &str, texts: &Texts) -> Option<Entry> {
     let (key, port, fact) = match meaning(query) {
         Meaning::Port(port) => ("palette-find-port", port.to_string(), None),
         Meaning::Path(path) => {
-            let fact = last_part(&path).to_owned();
+            let fact = texts.name(last_part(&path)).into_owned();
             ("palette-find-path", String::new(), Some(fact))
         }
         Meaning::Nothing | Meaning::Neither => return None,
@@ -250,12 +250,11 @@ fn apps(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
     let mut found: Vec<(bool, u8, String, u32)> = groups
         .iter()
         .filter_map(|group| {
-            let name = texts.title(&group.title);
-            let at = processes::find(&name, query)?;
+            let at = processes::find_in_title(&group.title, query, texts)?;
             Some((
-                at.start != 0,
+                at.is_none_or(|at| at.start != 0),
                 rank(group.section),
-                name.to_lowercase(),
+                texts.title(&group.title).to_lowercase(),
                 group.id.0,
             ))
         })
@@ -432,17 +431,19 @@ fn services(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entr
         return Vec::new();
     };
     rows.iter()
-        .filter(|row| {
-            processes::find(&row.display_name, query).is_some()
-                || processes::find(&row.name, query).is_some()
+        .filter_map(|row| {
+            let typed = processes::find_in_name(&row.display_name, query, texts);
+            let found = typed.is_some() || processes::find(&row.name, query).is_some();
+            let words = || texts.name(&row.display_name).into_owned();
+            found.then(|| (row, words(), typed.flatten()))
         })
         .take(SERVICES)
-        .map(|row| Entry {
+        .map(|(row, words, typed)| Entry {
             does: Does::Service(row.name.clone()),
             kind: Kind::Service,
             heading: Heading::Services,
-            words: row.display_name.to_string(),
-            typed: processes::find(&row.display_name, query),
+            words,
+            typed,
             fact: Some(crate::services::state(texts, row.state)),
             on: true,
         })
@@ -465,7 +466,7 @@ fn again(does: &Does, snapshot: Option<&Snapshot>, now: State, texts: &Texts) ->
                 does: does.clone(),
                 kind: Kind::Service,
                 heading: Heading::Last,
-                words: row.display_name.to_string(),
+                words: texts.name(&row.display_name).into_owned(),
                 typed: None,
                 fact: Some(crate::services::state(texts, row.state)),
                 on: true,

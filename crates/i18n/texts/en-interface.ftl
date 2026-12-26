@@ -188,6 +188,7 @@ menu-details = Show details
 menu-file = Open file location
 menu-copy = Copy name and PID
 end-title = End { $app }?
+end-title-one = End { $app } (PID { $pid })?
 end-title-many = End { $count } tasks?
 end-text = It cannot ask you to save. Unsaved work is lost.
 end-text-many = They cannot ask you to save. Unsaved work is lost.
@@ -916,6 +917,7 @@ a11y-sorted-up = Sorted by { $column }, smallest first
 
 ## The names of groups that are parts of Windows
 title-shared-host = Service host ({ $count } services)
+title-nothing-to-see = (name without visible characters)
 title-virtual-machines = Virtual machines
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -1022,6 +1024,10 @@ find-folder-itself = The folder itself
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } and { $count } more
 find-more = and { $count } more
+find-rows-more = { $count ->
+    [one] { $count } more connection is not shown.
+   *[other] { $count } more connections are not shown.
+}
 find-so-far = { $count } so far
 find-entries = { $count ->
     [one] { $count } entry

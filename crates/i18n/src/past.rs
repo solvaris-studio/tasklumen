@@ -135,7 +135,7 @@ impl Texts {
         };
         let args = [
             ("what", Value::Text(what.clone())),
-            ("app", Value::Text(app.to_string())),
+            ("app", Value::Text(self.name(app).into_owned())),
         ];
         self.text(id, &args).unwrap_or(what)
     }

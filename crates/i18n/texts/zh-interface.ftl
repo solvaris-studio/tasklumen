@@ -180,6 +180,7 @@ menu-details = 显示详细信息
 menu-file = 打开文件所在的位置
 menu-copy = 复制名称和 PID
 end-title = 结束 { $app }？
+end-title-one = 结束 { $app }（PID { $pid }）？
 end-title-many = 结束 { $count } 个任务？
 end-text = 它将无法提示你保存。未保存的工作会丢失。
 end-text-many = 它们将无法提示你保存。未保存的工作会丢失。
@@ -789,6 +790,7 @@ a11y-sorted-up = 按{ $column }排序，从小到大
 
 ## The names of groups that are parts of Windows
 title-shared-host = 服务主机（{ $count } 个服务）
+title-nothing-to-see = （没有可见字符的名称）
 title-virtual-machines = 虚拟机
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -886,6 +888,7 @@ find-folder-itself = 文件夹本身
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } 及另外 { $count } 个
 find-more = 及另外 { $count } 个
+find-rows-more = 还有 { $count } 个连接未显示。
 find-so-far = 目前 { $count } 个
 find-entries = { $count } 个条目
 find-state-waiting = 等待连接

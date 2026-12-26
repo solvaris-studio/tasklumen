@@ -242,7 +242,7 @@ fn drive(snapshot: &Snapshot, id: DiskId) -> String {
 fn nic_name(statics: &Statics, texts: &Texts, id: NicId) -> String {
     statics.nics.iter().find(|nic| nic.id == id).map_or_else(
         || text(texts, "resource-network"),
-        |nic| nic.name.to_string(),
+        |nic| texts.name(&nic.name).into_owned(),
     )
 }
 
@@ -251,7 +251,7 @@ fn gpu_name(statics: &Statics, texts: &Texts, id: GpuId) -> String {
         .gpus
         .iter()
         .find(|gpu| gpu.id == id)
-        .and_then(|gpu| gpu.name.value().map(ToString::to_string))
+        .and_then(|gpu| gpu.name.value().map(|name| texts.name(name).into_owned()))
         .unwrap_or_else(|| text(texts, "resource-graphics"))
 }
 
@@ -987,11 +987,12 @@ pub(crate) fn facts(
                 Some(Media::Hdd) => Some("HDD"),
                 _ => None,
             };
-            let bus = info.and_then(|info| info.bus.value().cloned());
+            let bus =
+                info.and_then(|info| info.bus.value().map(|bus| texts.name(bus).into_owned()));
             let kind = match (kind, bus) {
                 (Some(kind), Some(bus)) => Sig::Value(format!("{kind} ({bus})")),
                 (Some(kind), None) => Sig::Value(kind.to_owned()),
-                (None, Some(bus)) => Sig::Value(bus.to_string()),
+                (None, Some(bus)) => Sig::Value(bus),
                 (None, None) => missing(Why::NotSupported),
             };
             add("fact-type", kind);
@@ -1013,7 +1014,7 @@ pub(crate) fn facts(
             add("fact-link-speed", link);
             let info = statics.nics.iter().find(|info| info.id == id);
             let adapter = info.map_or(missing(Why::NotSupported), |info| {
-                Sig::Value(info.description.to_string())
+                Sig::Value(texts.name(&info.description).into_owned())
             });
             add("fact-adapter", adapter);
             let address = |v4: bool| {

@@ -72,7 +72,7 @@ fn words<'a>(node: &'a Value, what: &str) -> &'a str {
 }
 
 /// The rows without the row of the heads.
-fn rows(nodes: &[Value]) -> Vec<Value> {
+pub(super) fn rows(nodes: &[Value]) -> Vec<Value> {
     let rows = with_role(nodes, "Row").into_iter();
     let mut rows: Vec<Value> = rows.filter(|row| row["row_index"] != 0).cloned().collect();
     rows.sort_by_key(|row| row["row_index"].as_u64());
@@ -304,7 +304,7 @@ fn a_service_comes_above(view: &mut MainView, cx: &mut gpui_kit::Context<MainVie
 }
 
 /// An app that starts with Windows. All of them have the same command.
-fn starts(name: &str, entry: &str, source: StartupSource) -> StartupItem {
+pub(super) fn starts(name: &str, entry: &str, source: StartupSource) -> StartupItem {
     StartupItem {
         name: name.into(),
         entry: entry.into(),
