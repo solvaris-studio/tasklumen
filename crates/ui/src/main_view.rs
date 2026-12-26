@@ -172,6 +172,8 @@ pub struct MainView {
     history_ask: Option<crate::settings::Ask>,
     /// Whether this window says that a history is kept.
     told: first_run::Told,
+    /// Not while the window is minimized.
+    is_visible: bool,
     tray: Arc<dyn crate::TrayControl>,
     /// The question at the first close is open.
     stay_ask: bool,
@@ -236,6 +238,13 @@ impl MainView {
         cx: &mut Context<Self>,
     ) -> Self {
         begin(&texts, window, cx);
+        cx.observe_window_visibility(window, |this, visibility, _, cx| {
+            this.is_visible = visibility.is_visible();
+            if this.look_for_first_run() {
+                cx.notify();
+            }
+        })
+        .detach();
         pages::measure_list(&texts, window);
         let news = source.subscribe(Consumer::Window);
         let news = cx.spawn(async move |this, cx| {
@@ -404,6 +413,7 @@ impl MainView {
             history,
             history_ask: None,
             told: first_run::Told::default(),
+            is_visible: window.is_visible(),
             tray: started.tray,
             stay_ask: false,
             palette: None,

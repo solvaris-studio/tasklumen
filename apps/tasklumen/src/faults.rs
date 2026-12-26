@@ -1,5 +1,6 @@
 //! Starts that go wrong on request, so that tests can see what the user gets then.
 
+use tasklumen_core::history::{Deletion, HistoryControl};
 use windows::Win32::System::Diagnostics::Debug::{SEM_NOGPFAULTERRORBOX, SetErrorMode};
 
 /// Does what the variable `TASKLUMEN_START` says: `fails`, `hangs` or `panics`.
@@ -52,6 +53,41 @@ pub(crate) fn language() -> Option<String> {
 /// writes into the history of the user.
 pub(crate) fn data() -> Option<std::path::PathBuf> {
     std::env::var_os("TASKLUMEN_DATA").map(Into::into)
+}
+
+/// Clicks in the settings of the history, as early as they can come, from the variable
+/// `TASKLUMEN_HISTORY`: `on`, `off`, `delete`, `told`, and a number for seconds to wait, with commas
+/// between them. Only in the folder of a test.
+pub(crate) fn click_history(control: &'static dyn HistoryControl) {
+    let (Ok(clicks), Some(_)) = (std::env::var("TASKLUMEN_HISTORY"), data()) else {
+        return;
+    };
+    let click = move || {
+        for click in clicks.split(',') {
+            match click {
+                "on" => control.set_keep(true),
+                "off" => control.set_keep(false),
+                "delete" => control.delete(Deletion::All),
+                "told" => control.told(),
+                seconds => {
+                    let seconds = seconds.parse().unwrap_or_default();
+                    std::thread::sleep(std::time::Duration::from_secs(seconds));
+                }
+            }
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("fault-clicks".into())
+        .spawn(click);
+}
+
+/// The disk never has what was written, if the variable `TASKLUMEN_DISK` is `hangs`.
+pub(crate) fn disk() {
+    if std::env::var_os("TASKLUMEN_DISK").is_some_and(|value| value == "hangs") {
+        loop {
+            std::thread::park();
+        }
+    }
 }
 
 /// Where reports about crashes go, from the variable `TASKLUMEN_REPORTS`.

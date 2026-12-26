@@ -80,7 +80,8 @@ pub enum Choices {
     #[default]
     Known,
     /// There is a file of settings, and it cannot be read. So the rest of [`HistoryState`] are the
-    /// defaults and not what the user chose. Nothing is recorded, and nothing can be changed.
+    /// defaults and not what the user chose, but [`HistoryState::keep`] is `false`: nothing is
+    /// recorded. Nothing can be changed.
     Unknown,
     /// The file was damaged, so the defaults count again. Nothing is recorded before
     /// [`HistoryControl::told`].
@@ -91,7 +92,8 @@ pub enum Choices {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryState {
     pub choices: Choices,
-    /// Whether a history is kept on this PC. Off: nothing is kept, and the file is deleted.
+    /// Whether a history is kept on this PC. Off: nothing is kept, and the file is deleted, except
+    /// with [`Choices::Unknown`], when nothing happens to it.
     pub keep: bool,
     /// One of [`KEEP_DAYS`].
     pub keep_days: u32,
@@ -217,6 +219,7 @@ impl NoFile {
         let file = Self::default();
         file.change(|state| {
             state.choices = choices;
+            state.keep = choices != Choices::Unknown;
             state.is_news = choices == Choices::Lost;
         });
         file

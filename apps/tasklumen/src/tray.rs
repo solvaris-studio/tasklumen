@@ -89,7 +89,18 @@ pub(crate) fn settled(
 
 /// Whether Tasklumen goes on without a window: the user wants it, and the icon is there.
 pub(crate) fn stays() -> bool {
-    settings::current().tray.stay == Some(true) && THERE.load(Ordering::Relaxed)
+    let stay = settings::current().tray.stay;
+    wants_to_stay(settings::are_read(), stay, *START.lock()) && THERE.load(Ordering::Relaxed)
+}
+
+/// While the settings are not read, nobody knows the answer of the user. Then the start with Windows
+/// says the same: it only brings the icon, and who turns the icon off turns it off too.
+fn wants_to_stay(are_read: bool, stay: Option<bool>, start: Start) -> bool {
+    if are_read {
+        stay == Some(true)
+    } else {
+        matches!(start, Start::On | Start::Refused(true))
+    }
 }
 
 /// Whether the user has to be asked before the window closes. Not while the settings cannot be read:

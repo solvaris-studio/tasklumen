@@ -516,7 +516,7 @@ value-uptime = { $days } ימים ו־{ $hours } שעות
 
 ## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
 
-settings-unreadable = אי אפשר לקרוא את קובץ ההגדרות, ולכן שום דבר לא נרשם ואי אפשר לשנות כאן כלום. Tasklumen ינסה שוב בהפעלה הבאה.
+settings-unreadable = אי אפשר לקרוא את קובץ ההגדרות, ולכן שום דבר לא נרשם ואי אפשר לשנות כאן כלום. Tasklumen ממשיך לנסות כמה שניות, ומנסה שוב בהפעלה הבאה.
 settings-damaged = קובץ ההגדרות היה פגום, ולכן Tasklumen חזר להגדרות ברירת המחדל.
 
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".

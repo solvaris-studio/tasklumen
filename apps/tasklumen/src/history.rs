@@ -3,13 +3,16 @@
 //! The probe hands every frame to [`Recorder`]. The store comes once the start is settled, from a
 //! thread of its own, because nothing before the first frame may wait for the disk (5.2). So the
 //! frames of the first moments are not kept. Only the one Tasklumen of the user writes ([C34]).
+//!
+//! After a damaged file of settings nothing is recorded until the user has heard of the history
+//! again. What an earlier start has recorded can be seen, copied and deleted all the same.
 
 use crate::{app::Args, files, settings};
 use parking_lot::{Condvar, Mutex};
 use std::{
     collections::BTreeSet,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
         atomic::{AtomicBool, AtomicI64, Ordering},
@@ -19,8 +22,8 @@ use std::{
 };
 use tasklumen_core::{
     history::{
-        AppHistory, Deletion, Erasing, HistoryControl, HistoryRead as _, HistorySink, HistoryState,
-        KEEP_DAYS, LookBack, TimeRange, UserMark, not_recorded,
+        AppHistory, Choices, Deletion, Erasing, HistoryControl, HistoryRead as _, HistorySink,
+        HistoryState, KEEP_DAYS, LookBack, TimeRange, UserMark, not_recorded,
     },
     model::{AppKey, Mono, ProbeSource, Snapshot, Statics},
     rules::{Frame, Verdict},
@@ -34,8 +37,48 @@ use windows::Win32::System::Threading::{
     GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
 };
 
-/// There is none before the start is settled, and none in a start that keeps no history.
+/// There is none in the first moments, and none in a start that is not [`wanted`].
 static STORE: OnceLock<SqliteStore> = OnceLock::new();
+
+/// Whether anything is recorded, in memory as in the file.
+static RECORDS: Records = Records(Mutex::new(None));
+
+/// `None` until the settings are read and the user has heard of the history; then whether they keep
+/// one. What comes while they do not is nowhere, so that turning it on later brings nothing back.
+struct Records(Mutex<Option<bool>>);
+
+impl Records {
+    /// After this returns, nothing of a history that is off is still on its way.
+    fn set(&self, keep: impl FnOnce() -> bool) {
+        let mut records = self.0.lock();
+        *records = Some(keep());
+    }
+
+    /// The history was turned on or off. Before the start has got to it, it finds that by itself.
+    fn change(&self, keep: bool) {
+        if let Some(records) = &mut *self.0.lock() {
+            *records = keep;
+        }
+    }
+
+    fn has_begun(&self) -> bool {
+        self.0.lock().is_some()
+    }
+
+    fn push(&self, store: &SqliteStore, frame: &Frame<'_>, verdict: &Verdict) {
+        let records = self.0.lock();
+        if *records == Some(true) {
+            store.clone().push(frame, verdict);
+        }
+    }
+
+    fn user_marked(&self, store: &SqliteStore, at: Mono, what: UserMark) {
+        let records = self.0.lock();
+        if *records == Some(true) {
+            store.clone().user_marked(at, what);
+        }
+    }
+}
 
 /// So often the store writes: every minute with a window, every 5 minutes without one.
 static WINDOW_OPEN: AtomicBool = AtomicBool::new(true);
@@ -44,20 +87,20 @@ static WINDOW_OPEN: AtomicBool = AtomicBool::new(true);
 /// Read with every frame, so the pause ends by itself.
 static PAUSED_UNTIL: AtomicI64 = AtomicI64::new(0);
 
-/// What the probe sees goes to the store, once there is one.
+/// What the probe sees goes to the store, once it may be recorded.
 pub(crate) struct Recorder;
 
 impl HistorySink for Recorder {
     fn push(&mut self, frame: &Frame<'_>, verdict: &Verdict) {
         if let Some(store) = STORE.get() {
             go_on_when_due(store, frame.unix_s);
-            store.clone().push(frame, verdict);
+            RECORDS.push(store, frame, verdict);
         }
     }
 
     fn user_marked(&mut self, at: Mono, what: UserMark) {
         if let Some(store) = STORE.get() {
-            store.clone().user_marked(at, what);
+            RECORDS.user_marked(store, at, what);
         }
     }
 }
@@ -75,31 +118,15 @@ pub(crate) fn wanted(args: &Args) -> bool {
     true
 }
 
-/// The start is settled: from now on the history is kept, in memory at once and in the file as
-/// soon as it is open.
+/// The start is settled: from now on the history is kept if the user wants one, in memory at once
+/// and in the file as soon as it is open.
 pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
     let work = move || {
         // Settings shows what the user chose also when no history can be kept.
-        if settings::load().is_none() {
-            return;
-        }
-        let wishes = once_told();
-        let Some(pc) = first_facts(&*source) else {
-            eprintln!("No history is kept: the size of the memory is not known.");
-            return;
-        };
-        let store = SqliteStore::in_memory(pc);
-        // A pause from an earlier start lasts until its end, from the first frame on.
-        match wishes.paused_until {
-            Some(until) if wishes.keep && until > now() => {
-                store.pause();
-                PAUSED_UNTIL.store(until, Ordering::Relaxed);
-            }
-            Some(_) => {
-                settings::change(|settings| settings.history.paused_until = None);
-            }
-            None => {}
-        }
+        let are_read = settings::load().is_some();
+        let pc = first_facts(&*source);
+        // Also a start that records nothing has a store, for what the user wants to delete.
+        let store = SqliteStore::in_memory(pc.unwrap_or(UNKNOWN_PC));
         if STORE.set(store.clone()).is_err() {
             return;
         }
@@ -113,11 +140,37 @@ pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
                 eprintln!("The history writes at normal priority: {error}");
             }
         });
+        if !are_read {
+            return;
+        }
+        let file = file();
+        if settings::current().history.waits
+            && let Some(file) = file.as_ref().filter(|file| file.exists())
+        {
+            open(&store, file);
+        }
+        let wishes = once_told();
+        if pc.is_none() {
+            eprintln!("No history is kept: the size of the memory is not known.");
+            return;
+        }
+        // A pause from an earlier start lasts until its end, from the first frame on.
+        match wishes.paused_until {
+            Some(until) if wishes.keep && until > now() => {
+                store.pause();
+                PAUSED_UNTIL.store(until, Ordering::Relaxed);
+            }
+            Some(_) => {
+                settings::change(|settings| settings.history.paused_until = None);
+            }
+            None => {}
+        }
         store.keep_for(wishes.keep_days);
         // Before the file opens, so that it is left out of the file at once.
         let left_out = wishes.not_recorded().into_iter().map(|app| app.key);
         store.leave_out(left_out.collect(), Duration::ZERO);
-        let Some(file) = file() else {
+        RECORDS.set(|| settings::current().history.keep);
+        let Some(file) = file else {
             eprintln!("The history is only in memory: Windows did not say where data lie.");
             return;
         };
@@ -128,16 +181,30 @@ pub(crate) fn settled(source: Arc<dyn ProbeSource>) {
             }
             return;
         }
-        // It waits for the disk, and some seconds if the file was damaged.
-        if let Err(error) = store.attach(&file, may_convert()) {
-            eprintln!("The history is only in memory: {error}");
-        }
+        open(&store, &file);
     };
     if let Err(error) = thread::Builder::new()
         .name("history-open".into())
         .spawn(work)
     {
         eprintln!("No history is kept: {error}");
+    }
+    #[cfg(feature = "fault-switches")]
+    crate::faults::click_history(&Control);
+}
+
+/// With these facts nothing is ever recorded.
+const UNKNOWN_PC: PcFacts = PcFacts {
+    os_build: 0,
+    ram_mib: 0,
+    cpus: 0,
+};
+
+/// Opens the file, or makes a new one. It waits for the disk, and some seconds if the file was
+/// damaged.
+fn open(store: &SqliteStore, file: &Path) {
+    if let Err(error) = store.attach(file, may_convert()) {
+        eprintln!("The history is only in memory: {error}");
     }
 }
 
@@ -220,22 +287,28 @@ static SIZE: Mutex<(Option<u64>, Option<Instant>)> = Mutex::new((None, None));
 /// of its own.
 pub(crate) struct Control;
 
+/// Whether a history is kept. While nobody knows what the user chose, it is not.
+fn is_kept(choices: Choices, wishes: &settings::History) -> bool {
+    wishes.keep && choices != Choices::Unknown
+}
+
 impl HistoryControl for Control {
     fn state(&self) -> HistoryState {
-        let wishes = settings::current().history;
+        let (choices, wishes) = (settings::choices(), settings::current().history);
+        let keep = is_kept(choices, &wishes);
         let mut erasing = *ERASING.lock();
         if erasing != Erasing::None && STORE.get().is_some_and(|store| store.status().is_deleting) {
             erasing = Erasing::Running;
         }
         HistoryState {
-            choices: settings::choices(),
-            keep: wishes.keep,
+            choices,
+            keep,
             keep_days: wishes.keep_days,
-            file_bytes: wishes.keep.then(file_size).flatten(),
+            file_bytes: keep.then(file_size).flatten(),
             erasing,
-            paused_until: wishes.paused_until.filter(|_| wishes.keep),
+            paused_until: wishes.paused_until.filter(|_| keep),
             not_recorded: wishes.not_recorded(),
-            is_news: settings::are_read() && !wishes.told,
+            is_news: settings::are_read() && wishes.is_news(),
         }
     }
 
@@ -257,8 +330,10 @@ impl HistoryControl for Control {
         if settings::current().history.keep == keep || !settings::change(changed) {
             return;
         }
+        let has_begun = RECORDS.has_begun();
+        RECORDS.change(keep);
         is_told();
-        // Off ends a pause: what stays in memory goes on.
+        // Off ends a pause.
         if PAUSED_UNTIL.swap(0, Ordering::Relaxed) != 0
             && let Some(store) = STORE.get()
         {
@@ -266,17 +341,13 @@ impl HistoryControl for Control {
         }
         if keep {
             *ERASING.lock() = Erasing::None;
-            in_background("history-on", |store, file| {
-                if let Err(error) = store.attach(&file, may_convert()) {
-                    eprintln!("The history is only in memory: {error}");
-                }
-            });
+            in_background("history-on", |store, file| open(store, &file));
         } else {
             // What this run holds in memory goes too, so that turning it on again brings nothing
-            // back.
-            erase(|store, file| {
-                let all = store.delete_all(ERASE_AT_MOST);
-                store.turn_off(&file, ERASE_AT_MOST) && all
+            // back. Nothing comes to it from now on.
+            erase(move |store, file| {
+                let all = !has_begun || store.delete_all(ERASE_AT_MOST);
+                store.turn_off(file, ERASE_AT_MOST) && all
             });
         }
     }
@@ -295,15 +366,13 @@ impl HistoryControl for Control {
 
     fn delete(&self, what: Deletion) {
         let now = now();
-        // Up to the end of time: a row from a clock that was ahead goes too.
-        let since = move |seconds: i64| TimeRange {
-            start: now - seconds,
-            end: i64::MAX,
-        };
-        erase(move |store, _| match what {
-            Deletion::LastHour => store.delete(since(60 * 60), ERASE_AT_MOST),
-            Deletion::LastDay => store.delete(since(24 * 60 * 60), ERASE_AT_MOST),
-            Deletion::All => store.delete_all(ERASE_AT_MOST),
+        erase(move |store, file| {
+            // Before the history begins, perhaps nobody has opened the file. What is in it goes all
+            // the same.
+            if !RECORDS.has_begun() && Control.keeps() {
+                open(store, file);
+            }
+            delete(store, what, now)
         });
     }
 
@@ -348,7 +417,7 @@ impl HistoryControl for Control {
     /// Reads the file, on the thread that asks.
     fn apps(&self, range: TimeRange) -> AppHistory {
         match STORE.get() {
-            Some(store) if settings::current().history.keep => AppHistory {
+            Some(store) if self.keeps() => AppHistory {
                 apps: store.app_totals(range),
                 since: store.recorded_since(),
             },
@@ -359,9 +428,29 @@ impl HistoryControl for Control {
     /// The same.
     fn look_back(&self, range: TimeRange) -> LookBack {
         match STORE.get() {
-            Some(store) if settings::current().history.keep => store.look_back(range),
+            Some(store) if self.keeps() => store.look_back(range),
             _ => LookBack::default(),
         }
+    }
+}
+
+impl Control {
+    fn keeps(&self) -> bool {
+        is_kept(settings::choices(), &settings::current().history)
+    }
+}
+
+/// Deletes in memory and in the file what was recorded up to `now`. `false`: it is not finished yet.
+fn delete(store: &SqliteStore, what: Deletion, now: i64) -> bool {
+    // Up to the end of time: a row from a clock that was ahead goes too.
+    let since = |seconds: i64| TimeRange {
+        start: now - seconds,
+        end: i64::MAX,
+    };
+    match what {
+        Deletion::LastHour => store.delete(since(60 * 60), ERASE_AT_MOST),
+        Deletion::LastDay => store.delete(since(24 * 60 * 60), ERASE_AT_MOST),
+        Deletion::All => store.delete_all(ERASE_AT_MOST),
     }
 }
 
@@ -387,11 +476,15 @@ fn go_on_when_due(store: &SqliteStore, now: i64) {
     }
 }
 
-/// Runs a deletion. Until the file is really rewritten, the settings say that it is running.
-fn erase(how: impl FnOnce(&SqliteStore, PathBuf) -> bool + Send + 'static) {
+/// Runs a deletion. Until the file is really rewritten, the settings say that it is running, also in
+/// the first moments, when it waits for the store.
+fn erase(how: impl FnOnce(&SqliteStore, &Path) -> bool + Send + 'static) {
+    let Some(file) = file() else {
+        return;
+    };
     let before = std::mem::replace(&mut *ERASING.lock(), Erasing::Running);
-    let runs = in_background("history-erase", move |store, file| {
-        if !how(store, file) {
+    let runs = on_a_thread("history-erase", move || {
+        if !how(STORE.wait(), &file) {
             eprintln!("A deletion of the history is not finished yet.");
         }
         // The store says itself whether something is still in the file.
@@ -408,10 +501,11 @@ fn in_background(name: &str, work: impl FnOnce(&SqliteStore, PathBuf) + Send + '
     let (Some(store), Some(file)) = (STORE.get(), file()) else {
         return false;
     };
-    match thread::Builder::new()
-        .name(name.into())
-        .spawn(move || work(store, file))
-    {
+    on_a_thread(name, move || work(store, file))
+}
+
+fn on_a_thread(name: &str, work: impl FnOnce() + Send + 'static) -> bool {
+    match thread::Builder::new().name(name.into()).spawn(work) {
         Ok(_) => true,
         Err(error) => {
             eprintln!("The history was not changed: {error}");
@@ -477,16 +571,14 @@ pub(crate) fn close(by_user: bool, at_most: Duration) {
 }
 
 /// After a new version of this copy that did not work: takes the file again, which [`close`] let
-/// go of. Meanwhile the history went on in memory. Only if the user keeps one.
+/// go of. Meanwhile the history went on in memory. Only if the user keeps one, and while it waits only
+/// the file that is there.
 pub(crate) fn take_back() {
     let (Some(store), Some(file)) = (STORE.get(), file()) else {
         return;
     };
-    if !settings::current().history.keep {
-        return;
-    }
-    if let Err(error) = store.attach(&file, may_convert()) {
-        eprintln!("The history is only in memory: {error}");
+    if Control.keeps() && (RECORDS.has_begun() || file.exists()) {
+        open(store, &file);
     }
 }
 

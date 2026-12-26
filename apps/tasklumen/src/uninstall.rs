@@ -54,8 +54,10 @@ pub(crate) fn run(may_ask: bool) -> u32 {
 /// Only what the app writes itself: the settings, the record of a crash, and the history with the
 /// files that SQLite keeps beside it and those that were set aside because they were damaged.
 fn is_ours(name: &str) -> bool {
-    matches!(name, "settings.json" | "settings.json.new" | "crash.json")
-        || name.starts_with("history.db")
+    matches!(
+        name,
+        "settings.json" | "settings.json.new" | "settings.json.end" | "crash.json"
+    ) || name.starts_with("history.db")
         || (name.starts_with("history.bad-") && name.contains(".db"))
         || crate::settings::is_set_aside(name)
 }
@@ -125,6 +127,7 @@ mod tests {
         let ours = [
             "settings.json",
             "settings.json.new",
+            "settings.json.end",
             "crash.json",
             "history.db",
             "history.db-wal",

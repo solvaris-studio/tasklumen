@@ -120,7 +120,22 @@ impl Sum {
     }
 }
 
-pub(crate) fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) -> Shown {
+/// The page as it is with these settings. While they cannot be read, nobody knows whether the history
+/// is off, so it does not say that.
+pub(crate) fn page_with(
+    asked: &Asked,
+    state: &HistoryState,
+    utc_offset_s: i64,
+    texts: &Texts,
+) -> Shown {
+    let mut shown = page(asked, state.keep, utc_offset_s, texts);
+    if state.choices == Choices::Unknown {
+        shown.note = settings::about_the_file(state, texts);
+    }
+    shown
+}
+
+fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) -> Shown {
     let units = texts.units();
     let ranges = RANGES
         .iter()

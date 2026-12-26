@@ -16,7 +16,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    Role, StatefulInteractiveElement as _, Styled as _, Window,
     assets::IconName,
     component::{Icon, v_flex},
     div,
@@ -178,6 +178,9 @@ impl MainView {
         let width = (f32::from(window.viewport_size().width) - list - M - R).clamp(240., COLUMN);
         let about_the_file = settings::about_the_file(&state, &self.texts).map(|said| {
             words(body)
+                .id("settings-file")
+                .role(Role::Paragraph)
+                .aria_label(said.clone())
                 .debug_selector(|| "settings-file".to_owned())
                 .w(px(width))
                 .mt(px(8.))
@@ -191,7 +194,14 @@ impl MainView {
                 .items_s()
                 .ps(px(M))
                 .pt(px(24.))
-                .child(words(title).child(word("nav-settings")))
+                .child(
+                    words(title)
+                        .id("settings-heading")
+                        .role(Role::Heading)
+                        .aria_level(1)
+                        .aria_label(word("nav-settings"))
+                        .child(word("nav-settings")),
+                )
                 .children(about_the_file)
                 .into_any_element();
         }

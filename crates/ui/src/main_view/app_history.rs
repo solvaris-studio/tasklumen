@@ -108,9 +108,9 @@ impl MainView {
             tokens.role("value"),
         );
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-        let shown = app_history::page(
+        let shown = app_history::page_with(
             &self.app_history,
-            self.history.state().keep,
+            &self.history.state(),
             (self.utc_offset)(),
             &self.texts,
         );

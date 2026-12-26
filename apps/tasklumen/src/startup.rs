@@ -2,7 +2,12 @@
 //! Manager opens instead, and no process stays behind without a window.
 
 use parking_lot::{Condvar, Mutex};
-use std::{panic, sync::Once, thread, time::Duration};
+use std::{
+    panic,
+    sync::Once,
+    thread,
+    time::{Duration, Instant},
+};
 use tasklumen_ipc::win::{
     handle::Com, registry::Hive, replacement::Replacement, shell::open_inbox,
 };
@@ -109,16 +114,19 @@ pub(crate) enum Ending {
     Windows,
 }
 
-/// Saves the history and ends this process, within 3 seconds (`contracts.md` C49). It runs once:
-/// whoever comes second waits until the process is gone.
+/// Saves the settings and the history and ends this process, within 3 seconds (`contracts.md` C49).
+/// It runs once: whoever comes second waits until the process is gone.
 pub(crate) fn end(code: u32, by: Ending) -> ! {
     static ENDING: Mutex<()> = Mutex::new(());
     let _once = ENDING.lock();
-    crate::history::close(by == Ending::User, Duration::from_secs(3));
-    // "Quit" in the question at the first close changes a setting and ends the program at once.
+    let start = Instant::now();
+    // "Quit" in the question at the first close changes a setting and ends the program at once. A
+    // choice of the user counts for more than the last minutes of the history.
     if !crate::settings::finish(Duration::from_secs(1)) {
         eprintln!("The settings were not saved in time.");
     }
+    let left = Duration::from_secs(3).saturating_sub(start.elapsed());
+    crate::history::close(by == Ending::User, left);
     crate::tray::gone();
     end_process(code)
 }

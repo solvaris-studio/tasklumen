@@ -2,8 +2,8 @@
 //!
 //! The file is read once the start is settled, and written by a thread of its own after each
 //! change: first a new file, and once that is on the disk it takes the place of the old one, so that
-//! a crash never leaves half a file. Whatever a newer version wrote and this one does not know stays
-//! in the file.
+//! a crash never leaves half a file. Only the end of the program does not wait for a slow disk, see
+//! [`finish`]. Whatever a newer version wrote and this one does not know stays in the file.
 //!
 //! Only a file that is not there means the defaults. While there is one that cannot be read, nobody
 //! knows what the user chose: nothing is recorded, asked or written. A damaged one is set aside
@@ -16,8 +16,8 @@ use serde_json::{Map, Value};
 use std::{
     fs,
     io::{self, Read as _, Write as _},
-    path::{Path, PathBuf},
-    sync::Arc,
+    path::Path,
+    sync::{Arc, mpsc},
     thread,
     time::{Duration, Instant, SystemTime},
 };
@@ -32,6 +32,10 @@ use tasklumen_ui::{
 
 /// In the folder of the files of the user.
 const FILE: &str = file::SETTINGS;
+/// Where the settings are written before they take the place of the file. The end of the program has
+/// a name of its own, because a slow write can still hold the other file.
+const NEW: &str = "settings.json.new";
+const NEW_AT_THE_END: &str = "settings.json.end";
 /// A larger file is not read (`contracts.md` 5.2), and none is written.
 const MOST: u64 = 64 * 1024;
 /// A damaged file gets this name, with the time in seconds since 1970 between the two parts.
@@ -336,6 +340,11 @@ pub(crate) struct App {
 }
 
 impl History {
+    /// Whether a window still has to say that a history is kept.
+    pub(crate) fn is_news(&self) -> bool {
+        !self.told || self.waits
+    }
+
     /// The list as the history knows it. What is not the key of an app is left out.
     pub(crate) fn not_recorded(&self) -> Vec<NotRecorded> {
         let read = |app: &App| {
@@ -376,6 +385,7 @@ static CURRENT: Mutex<Option<Settings>> = Mutex::new(None);
 static CHOICES: Mutex<Choices> = Mutex::new(Choices::Known);
 /// One write at a time. Each one writes the newest settings.
 static WRITING: Mutex<()> = Mutex::new(());
+static SAVER: Saver = Saver::new();
 /// How many changes are not in the file yet.
 static UNSAVED: Mutex<usize> = Mutex::new(0);
 static SAVED: Condvar = Condvar::new();
@@ -398,7 +408,29 @@ impl Drop for Unsaved {
 }
 
 /// Before the program ends: waits until every change is in the file. Returns whether it is.
+///
+/// A disk with much to do can take longer than Windows gives a program at the end of its session. So
+/// after half of the time the settings are saved without waiting for it. Windows has them then, and
+/// writes them also when this program is gone: only a power cut in these seconds could lose them.
 pub(crate) fn finish(at_most: Duration) -> bool {
+    let start = Instant::now();
+    if are_saved(at_most / 2) {
+        return true;
+    }
+    let (Some(folder), true) = (files::folder(), are_read()) else {
+        return false;
+    };
+    let left = at_most.saturating_sub(start.elapsed());
+    let (done, is_done) = mpsc::channel();
+    let save = move || {
+        let _ = done.send(patiently(left, || SAVER.save_at_once(&folder, current)));
+    };
+    // Also this can take long, and nobody waits longer than allowed.
+    let saves = thread::Builder::new().name("settings-end".into());
+    saves.spawn(save).is_ok() && matches!(is_done.recv_timeout(left), Ok(Ok(())))
+}
+
+fn are_saved(at_most: Duration) -> bool {
     let until = Instant::now() + at_most;
     let mut unsaved = UNSAVED.lock();
     while *unsaved > 0 {
@@ -495,10 +527,10 @@ pub(crate) fn change(how: impl FnOnce(&mut Settings)) -> bool {
     let write = move || {
         let _unsaved = unsaved;
         let _one = WRITING.lock();
-        let (Some(folder), Some(settings)) = (files::folder(), CURRENT.lock().clone()) else {
+        let Some(folder) = files::folder() else {
             return;
         };
-        if let Err(error) = patiently(PATIENCE, || write(&folder, &settings)) {
+        if let Err(error) = SAVER.save(&folder, PATIENCE, current) {
             eprintln!("The settings were not saved: {error}");
         }
     };
@@ -543,9 +575,7 @@ fn read(folder: &Path) -> io::Result<Settings> {
         Found::Damaged => after_damage(),
         // The program can end after it has set a damaged file aside and before the new one has its
         // name.
-        Found::Nothing if new_file(folder).try_exists()? && has_set_aside(folder)? => {
-            after_damage()
-        }
+        Found::Nothing if has_new(folder)? && has_set_aside(folder)? => after_damage(),
         Found::Nothing => Settings::default(),
     })
 }
@@ -583,21 +613,81 @@ fn written(settings: &Settings) -> io::Result<String> {
     }
 }
 
-fn write(folder: &Path, settings: &Settings) -> io::Result<()> {
-    let text = written(settings)?;
-    fs::create_dir_all(folder)?;
-    let (file, new) = (folder.join(FILE), new_file(folder));
-    write_new(&new, &text)?;
-    if matches!(look(&file)?, Found::Damaged) {
-        set_aside(&file)?;
-    }
-    // Replaces the old file in one step.
-    fs::rename(&new, file)
+/// Puts the settings into the file.
+struct Saver {
+    /// What this program put there last. Locked while a new file takes the place of the old one.
+    placed: Mutex<Option<Settings>>,
 }
 
-/// Where the settings are written before they take the place of the file.
-fn new_file(folder: &Path) -> PathBuf {
-    folder.join(format!("{FILE}.new"))
+impl Saver {
+    const fn new() -> Self {
+        Self {
+            placed: Mutex::new(None),
+        }
+    }
+
+    /// Saves the `newest` settings, and tries again for a while if the file is in use. An error: the
+    /// file is as it was.
+    fn save(
+        &self,
+        folder: &Path,
+        at_most: Duration,
+        newest: impl Fn() -> Settings,
+    ) -> io::Result<()> {
+        let start = Instant::now();
+        let left = || at_most.saturating_sub(start.elapsed());
+        let (file, new) = (folder.join(FILE), folder.join(NEW));
+        loop {
+            let settings = newest();
+            if self.placed.lock().as_ref() == Some(&settings) {
+                return Ok(());
+            }
+            let text = written(&settings)?;
+            // Beside a file that cannot be read nothing is written.
+            patiently(left(), || look(&file))?;
+            patiently(left(), || {
+                fs::create_dir_all(folder)?;
+                write_new(&new, &text)
+            })?;
+            let is_newest = patiently(left(), || {
+                let mut placed = self.placed.lock();
+                // The disk can take long. What came meanwhile is not replaced by something older.
+                let is_newest = newest() == settings;
+                if is_newest && placed.as_ref() != Some(&settings) {
+                    place(&new, &file)?;
+                    *placed = Some(settings.clone());
+                }
+                Ok(is_newest)
+            })?;
+            if is_newest {
+                return Ok(());
+            }
+        }
+    }
+
+    /// The same, once and without waiting until the disk has them.
+    fn save_at_once(&self, folder: &Path, newest: impl Fn() -> Settings) -> io::Result<()> {
+        let (file, new) = (folder.join(FILE), folder.join(NEW_AT_THE_END));
+        let mut placed = self.placed.lock();
+        let settings = newest();
+        if placed.as_ref() == Some(&settings) {
+            return Ok(());
+        }
+        look(&file)?;
+        fs::create_dir_all(folder)?;
+        fs::write(&new, written(&settings)?)?;
+        place(&new, &file)?;
+        *placed = Some(settings);
+        Ok(())
+    }
+}
+
+/// The new file takes the place of the old one in one step. A damaged one is set aside before.
+fn place(new: &Path, file: &Path) -> io::Result<()> {
+    if matches!(look(file)?, Found::Damaged) {
+        set_aside(file)?;
+    }
+    fs::rename(new, file)
 }
 
 /// All of it is on the disk afterwards. Otherwise a power cut after the renaming could leave a file
@@ -605,7 +695,14 @@ fn new_file(folder: &Path) -> PathBuf {
 fn write_new(file: &Path, text: &str) -> io::Result<()> {
     let mut file = fs::File::create(file)?;
     file.write_all(text.as_bytes())?;
+    #[cfg(feature = "fault-switches")]
+    crate::faults::disk();
     file.sync_all()
+}
+
+/// Whether the program ended before the new file had its name.
+fn has_new(folder: &Path) -> io::Result<bool> {
+    Ok(folder.join(NEW).try_exists()? || folder.join(NEW_AT_THE_END).try_exists()?)
 }
 
 /// Gives the damaged file a name that nothing has yet.
@@ -645,10 +742,14 @@ fn has_set_aside(folder: &Path) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::windows::fs::OpenOptionsExt as _;
+    use std::{cell::Cell, os::windows::fs::OpenOptionsExt as _};
 
     fn parse(text: &str) -> Settings {
         parsed(text.as_bytes()).unwrap()
+    }
+
+    fn write(folder: &Path, settings: &Settings) -> io::Result<()> {
+        Saver::new().save(folder, Duration::ZERO, || settings.clone())
     }
 
     /// The names in the folder, in their order.
@@ -683,6 +784,10 @@ mod tests {
         let result = patiently(Duration::from_millis(250), || read(folder.path()));
         assert!(result.is_err(), "the defaults would turn the history on");
         assert!(write(folder.path(), &Settings::default()).is_err());
+        let saver = Saver::new();
+        let at_the_end = saver.save_at_once(folder.path(), Settings::default);
+        assert!(at_the_end.is_err());
+        assert_eq!(names(folder.path()), [FILE], "nothing is left beside it");
 
         let other = thread::spawn(move || {
             thread::sleep(PAUSE * 3);
@@ -692,6 +797,76 @@ mod tests {
         other.join().unwrap();
         assert_eq!(settings, parse(OFF));
         assert_eq!(fs::read_to_string(&file).unwrap(), OFF);
+    }
+
+    #[test]
+    fn while_the_file_cannot_be_replaced_the_new_one_is_not_written_again() {
+        const FILE_SHARE_READ: u32 = 1;
+        let folder = tempfile::tempdir().unwrap();
+        let (file, new) = (folder.path().join(FILE), folder.path().join(NEW));
+        fs::write(&file, OFF).unwrap();
+        let mut reads = fs::File::options();
+        let held = reads.read(true).share_mode(FILE_SHARE_READ).open(&file);
+        let saver = Saver::new();
+        let tries = Duration::from_secs(2);
+        assert!(saver.save(folder.path(), tries, Settings::default).is_err());
+        let age = fs::metadata(new).unwrap().modified().unwrap().elapsed();
+        assert!(age.unwrap() > tries / 2);
+        assert_eq!(fs::read_to_string(&file).unwrap(), OFF);
+        drop(held);
+        saver
+            .save(folder.path(), tries, Settings::default)
+            .unwrap();
+        assert_eq!(names(folder.path()), [FILE]);
+        assert_eq!(read(folder.path()).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn a_slow_write_never_replaces_something_newer() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let saver = Saver::new();
+        let days = |days| {
+            let mut settings = parse(OFF);
+            settings.history.keep_days = days;
+            settings
+        };
+        // The user changes something while the disk is busy with the change before.
+        let asked = Cell::new(0);
+        let newest = || {
+            asked.set(asked.get() + 1);
+            days(if asked.get() == 1 { 1 } else { 7 })
+        };
+        saver.save(folder, PAUSE, newest).unwrap();
+        assert_eq!(read(folder).unwrap(), days(7));
+
+        // The same, and then the program ends. The next version already uses the file.
+        const NEXT: &str = r#"{ "of": "the next version" }"#;
+        let asked = Cell::new(0);
+        let newest = || {
+            asked.set(asked.get() + 1);
+            if asked.get() > 1 {
+                return days(30);
+            }
+            saver.save_at_once(folder, || days(30)).unwrap();
+            assert_eq!(read(folder).unwrap(), days(30));
+            fs::write(folder.join(FILE), NEXT).unwrap();
+            days(1)
+        };
+        saver.save(folder, PAUSE, newest).unwrap();
+        assert_eq!(fs::read_to_string(folder.join(FILE)).unwrap(), NEXT);
+    }
+
+    #[test]
+    fn also_the_end_sets_a_damaged_file_aside() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join(FILE), "{").unwrap();
+        let saver = Saver::new();
+        saver.save_at_once(folder.path(), after_damage).unwrap();
+        let aside = names(folder.path()).remove(0);
+        assert!(is_set_aside(&aside), "{aside}");
+        assert_eq!(names(folder.path()), [aside.as_str(), FILE]);
+        assert_eq!(read(folder.path()).unwrap(), after_damage());
     }
 
     /// Half a file, an empty one, one of zeros as after a power cut, and one that is too large.
@@ -746,7 +921,7 @@ mod tests {
     fn a_crash_between_writing_and_renaming_changes_no_choice() {
         let folder = tempfile::tempdir().unwrap();
         let folder = folder.path();
-        let new = new_file(folder);
+        let new = folder.join(NEW);
         fs::write(folder.join(FILE), OFF).unwrap();
         for left in ["{ \"history\": ", "{}"] {
             fs::write(&new, left).unwrap();
@@ -760,6 +935,9 @@ mod tests {
         fs::write(&new, "{}").unwrap();
         set_aside(&folder.join(FILE)).unwrap();
         assert!(read(folder).unwrap().history.waits);
+        fs::rename(&new, folder.join(NEW_AT_THE_END)).unwrap();
+        assert!(read(folder).unwrap().history.waits);
+        fs::remove_file(folder.join(NEW_AT_THE_END)).unwrap();
 
         // A user who deletes the file begins again as at the first start.
         write(folder, &Settings::default()).unwrap();
@@ -927,6 +1105,15 @@ mod tests {
         settings.history.told = true;
         let saved = serde_json::to_string(&settings).unwrap();
         assert!(parse(&saved).history.told);
+    }
+
+    #[test]
+    fn a_history_that_waits_is_news_also_if_the_file_says_told() {
+        let is_news = |text: &str| parse(text).history.is_news();
+        assert!(is_news("{}"));
+        assert!(!is_news(r#"{ "history": { "told": true } }"#));
+        assert!(is_news(r#"{ "history": { "told": true, "waits": true } }"#));
+        assert!(after_damage().history.is_news());
     }
 
     #[test]

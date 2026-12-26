@@ -28,7 +28,7 @@ const LINK: f32 = 36.;
 /// Whether this window says it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Told {
-    /// The settings were not read yet, or the page Now was not open.
+    /// The settings were not read yet, or the user could not see the page Now.
     #[default]
     NotYet,
     Now,
@@ -37,10 +37,13 @@ pub(super) enum Told {
 }
 
 impl MainView {
-    /// Says it once the settings are read, if no start before this one did.
+    /// Says it once the settings are read, if no start before this one did. Not in a window that
+    /// nobody can see, such as a minimized one: that does not count as told.
     pub(super) fn look_for_first_run(&mut self) -> bool {
-        let tells =
-            self.told == Told::NotYet && self.page == Page::Now && self.history.state().is_news;
+        let tells = self.told == Told::NotYet
+            && self.page == Page::Now
+            && self.is_visible
+            && self.history.state().is_news;
         if tells {
             self.told = Told::Now;
             self.history.told();
