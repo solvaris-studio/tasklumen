@@ -74,11 +74,11 @@ All notable changes are listed here. The format follows
 - Started with "Run as administrator", Tasklumen starts itself again with the rights of the user who is signed
   in, so neither the window nor the icon in the tray keeps administrator rights. Before, a portable copy and one
   for a single user kept them until they ended. If there are no lower rights, as with UAC off, or the second
-  start fails, the window opens as before. So does a portable copy in a folder that only an administrator can
-  write to, because its settings and history are there. With the rights of the user, a portable copy cannot end
+  start fails, the window opens as before. So does a portable copy if only an administrator can write to its
+  folder or change the settings and history there. With the rights of the user, a portable copy cannot end
   programs of other users, or programs that run as administrator.
-- Opened with Ctrl+Shift+Esc or from the Start menu, Tasklumen has high priority only until its window is there,
-  and for 5 seconds at most. Before, it kept it until it ended.
+- Opened with Ctrl+Shift+Esc or from the Start menu, Tasklumen has high priority only until its window is there.
+  Before, it kept it until it ended. A high priority that you chose yourself stays.
 - `tl why` no longer says that Tasklumen is not running when another version runs or it does not answer.
 
 ## [0.1.0-beta.8] - 2026-12-21

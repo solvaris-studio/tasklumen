@@ -231,6 +231,17 @@ impl Running {
         ready: Option<Nonce>,
         until: Instant,
     ) -> Result<Handover> {
+        self.show_and(page, ready, until, || ())
+    }
+
+    /// `accepted` runs as soon as it has accepted the request, before the wait for the window.
+    fn show_and(
+        &self,
+        page: Option<PageRef>,
+        ready: Option<Nonce>,
+        until: Instant,
+        accepted: impl FnOnce(),
+    ) -> Result<Handover> {
         let (nonce, event) = match ready {
             Some(nonce) => (nonce, None),
             None => {
@@ -246,7 +257,7 @@ impl Running {
             ready: Some(nonce),
         };
         match self.ask(&show, ANSWER) {
-            Ok(AppReply::Shown) => {}
+            Ok(AppReply::Shown) => accepted(),
             Ok(_) | Err(AskError::TimedOut | AskError::NotTheInstance | AskError::Protocol(_)) => {
                 return Ok(Handover::NoWindow);
             }
@@ -403,10 +414,21 @@ pub fn hand_over(page: Option<PageRef>, ready: Option<Nonce>) -> Result<Handover
 
 #[doc(hidden)]
 pub fn hand_over_at(name: &str, page: Option<PageRef>, ready: Option<Nonce>) -> Result<Handover> {
+    hand_over_and(name, page, ready, || ())
+}
+
+/// The same. `accepted` runs as soon as the running one has accepted the request, before the wait
+/// for its window.
+pub fn hand_over_and(
+    name: &str,
+    page: Option<PageRef>,
+    ready: Option<Nonce>,
+    accepted: impl FnOnce(),
+) -> Result<Handover> {
     match find_at(name)? {
         Found::Nobody => Ok(Handover::Gone),
         Found::Unreachable => Ok(Handover::NoWindow),
-        Found::Running(running) => running.show(page, ready, after(WINDOW)),
+        Found::Running(running) => running.show_and(page, ready, after(WINDOW), accepted),
     }
 }
 

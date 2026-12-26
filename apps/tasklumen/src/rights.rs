@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 use std::{mem, thread};
-use tasklumen_ipc::names::{arg, exit, object};
+use tasklumen_ipc::names::{arg, exit, file, object};
 use tasklumen_ipc::win::event::Event;
 use tasklumen_ipc::win::impersonation::with_token;
 use tasklumen_ipc::win::process::Process;
@@ -71,6 +71,9 @@ enum Step {
 /// Does `work` on a thread of its own, because Windows may hold it for any time. After an error, a
 /// panic or the limit, no program that it has started runs, and none starts later: there are never
 /// two windows.
+///
+/// If this process ends while Windows still makes the new one, that one can stay behind. It has not
+/// run a single instruction and never will, but nobody ends it before the user signs out.
 fn within(
     limit: Duration,
     work: impl FnOnce(&Mutex<Step>) -> anyhow::Result<End> + Send + 'static,
@@ -151,14 +154,27 @@ fn again(
 }
 
 /// A portable copy keeps the files of its user beside itself. If only we can write there, a program
-/// with fewer rights would begin with empty ones somewhere else.
+/// with fewer rights would begin with empty ones somewhere else, or could not change those that are
+/// there.
 fn only_we_can_write(user: &Process, folder: &Path) -> error::Result<bool> {
-    if !folders::takes_files(folder) {
+    if !takes_our_files(folder) {
         return Ok(false);
     }
-    let token = user.token(TOKEN_DUPLICATE)?.to_act_with()?;
-    let user_can = with_token(&token, || folders::takes_files(folder))?;
+    // An administrator may not open the token of another account in this way. Then nobody can say
+    // what that user may do, and the window has the rights of the user as everywhere else.
+    let Ok(token) = user.token(TOKEN_DUPLICATE) else {
+        return Ok(false);
+    };
+    let user_can = with_token(&token.to_act_with()?, || takes_our_files(folder))?;
     Ok(!user_can)
+}
+
+/// Whether this thread can make the settings and the history in a folder, and change those that are
+/// there. In `C:\ProgramData` everybody can make files, but not change those of an administrator.
+fn takes_our_files(folder: &Path) -> bool {
+    let history = ["", "-wal", "-shm"].map(|end| format!("{}{end}", file::HISTORY));
+    let mut files = history.iter().map(String::as_str).chain([file::SETTINGS]);
+    folders::takes_files(folder) && files.all(|name| folders::lets_change(&folder.join(name)))
 }
 
 /// `code`: that of the new program, which has ended before it took over.
@@ -269,6 +285,20 @@ mod tests {
         let facts = Token::of_this_process().unwrap().facts().unwrap();
         let programs = folders::program_files().unwrap();
         let only_we = only_we_can_write(user.process(), &programs);
+        assert_eq!(only_we, Ok(facts.elevated));
+
+        // Everybody can make files in this one, but the settings belong to the administrators.
+        let settings = own.path().join(file::SETTINGS);
+        std::fs::write(&settings, "{}").unwrap();
+        assert_eq!(only_we_can_write(user.process(), own.path()), Ok(false));
+        let changed = Command::new(folders::system32().unwrap().join("icacls.exe"))
+            .arg(&settings)
+            .args(["/inheritance:r", "/grant", "*S-1-5-32-544:F"])
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .output()
+            .unwrap();
+        assert!(changed.status.success(), "{changed:?}");
+        let only_we = only_we_can_write(user.process(), own.path());
         assert_eq!(only_we, Ok(facts.elevated));
     }
 }

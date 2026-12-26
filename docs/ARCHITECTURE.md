@@ -159,7 +159,9 @@ The window keeps administrator rights only
 - if none of these has fewer: UAC is off, or it is the built-in administrator,
 - if none of them can be used, or the new one has not taken over within 5 seconds, because whoever asks for a
   task manager gets one. The new one is ended first, so there are never two windows,
-- in a portable copy whose folder that user cannot write to, because its settings and history are there,
+- in a portable copy if that user cannot write to its folder, or cannot change the settings and the history
+  that are there. If Windows does not let us find out, as with the account of another administrator, the new
+  one runs with the rights of the user,
 - and in the two measurements `--startup-bench` and `--page-bench`, which print to their terminal and end.
 
 The reason goes to the error output: `tasklumen.exe 2> why.txt` in a terminal of an administrator.

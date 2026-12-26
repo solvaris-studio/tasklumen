@@ -202,6 +202,7 @@ pub(crate) fn run() {
             tasklumen_ipc::win::shell::inbox::test_replacement(nonce, Duration::from_secs(5));
         std::process::exit(i32::from(answered.is_err()));
     }
+    startup::look_at_priority(args.ready.is_some());
     // Before the single instance, so that the one that runs always has the rights of the user.
     rights::give_up(&args);
     // A second start ends here (`contracts.md` 11). It comes before the watch of the start, because
