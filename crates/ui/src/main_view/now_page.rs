@@ -1168,7 +1168,7 @@ fn picture(
     match chart {
         Chart::Columns(bars) => h_flex()
             .items_start()
-            .children(bars.into_iter().map(|bar| {
+            .children(bars.into_iter().enumerate().map(|(at, bar)| {
                 let height = (plot * bar.height).max(1.);
                 let column = v_flex()
                     .flex_1()
@@ -1180,9 +1180,15 @@ fn picture(
                             .flex()
                             .flex_col()
                             .justify_end()
+                            // Over its own words, which begin at the right in Hebrew.
+                            .items_s()
                             .border_b_1()
                             .border_color(palette.rule_strong)
-                            .child(fill(bar.lit, bar.hollow).h(px(height))),
+                            .child(
+                                fill(bar.lit, bar.hollow)
+                                    .h(px(height))
+                                    .debug_selector(|| format!("now-bar-{at}")),
+                            ),
                     )
                     .child(
                         text(value)

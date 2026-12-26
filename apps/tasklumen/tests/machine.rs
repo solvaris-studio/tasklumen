@@ -76,7 +76,13 @@ impl App {
         for words in [&["--page", "details"][..], &["--tray"]] {
             assert_eq!(end_of(&mut self.start(words)), Some(0), "{words:?}");
             assert_eq!(running().info, app.info);
-            assert_eq!(testing::running(&self.0).len(), 1);
+            // One with the rights of the user tells ours as soon as the running one has accepted, and
+            // waits for its window. So it can end a moment after ours. It has no window itself.
+            let until = Instant::now() + LONG;
+            while testing::running(&self.0).len() != 1 {
+                assert!(Instant::now() < until, "a second one stays");
+                sleep(Duration::from_millis(50));
+            }
         }
         assert!(app.close(Duration::from_secs(10)).unwrap());
         assert_eq!(end_of(&mut first), Some(0));

@@ -34,6 +34,7 @@ take() {
   fi
 }
 take 'The tag and Cargo.toml agree' version
+take 'No document has a gap' gaps
 take 'The text of the release' notes
 take 'The commit of the tag is on main' main
 take 'Whether this version can update itself' keys
@@ -64,6 +65,22 @@ for expected in 'v1 goes on' 'v2 goes on' 'v3 stops' 'v4 stops'; do
   g checkout -q "$tag" 2> /dev/null
   say "$(step main)" "${expected#* }" "$expected"
 done
+
+echo '== No document has a gap'
+g init -q "$tmp/papers"
+cd "$tmp/papers" || exit 1
+mkdir docs
+echo 'Memory: 90 MB' > README.md
+# shellcheck disable=SC2016
+echo 'run: ${{ github.ref }} {{version}}' > docs/a.md
+g add . && say "$(step gaps)" 'goes on' 'none, and braces of other kinds'
+echo 'Memory: {{MEMORY}}' > docs/b.md
+g add . && say "$(step gaps)" stops 'a mark in a folder'
+echo 'After {{WINDOW-MINUTES}} minutes' > docs/b.md
+g add . && say "$(step gaps)" stops 'a mark of two words'
+mkdir "$tmp/no-repository"
+cd "$tmp/no-repository" || exit 1
+say "$(GIT_CEILING_DIRECTORIES=$tmp step gaps)" stops 'git cannot look'
 
 # From here on, a source with only the files that the steps read.
 mkdir -p "$tmp/source"

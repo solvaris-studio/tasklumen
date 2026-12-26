@@ -134,6 +134,41 @@ function Show-Diagnostics {
     Get-ChildItem $machine, $perUser -Recurse -ErrorAction SilentlyContinue | Select-Object FullName, Length | Out-Host
 }
 
+# PowerShell turns SeDebugPrivilege on for itself, and what it starts inherits that. A setup that somebody
+# opens with a double click has it off, and then Windows refuses to open the process of a service. The
+# betas failed there on real PCs, while they passed here.
+Add-Type @"
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class DebugRight {
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    struct Privilege { public int Count; public long Luid; public int Attributes; }
+    [DllImport("advapi32.dll", SetLastError = true)]
+    static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool LookupPrivilegeValueW(string system, string name, out long luid);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    static extern bool AdjustTokenPrivileges(IntPtr token, bool all, ref Privilege wanted, int size, IntPtr before, IntPtr length);
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+    public static void Set(bool on) {
+        IntPtr token;
+        if (!OpenProcessToken(GetCurrentProcess(), 0x28, out token)) throw new Win32Exception();
+        try {
+            var wanted = new Privilege { Count = 1, Attributes = on ? 2 : 0 };
+            if (!LookupPrivilegeValueW(null, "SeDebugPrivilege", out wanted.Luid)) throw new Win32Exception();
+            bool done = AdjustTokenPrivileges(token, false, ref wanted, 0, IntPtr.Zero, IntPtr.Zero);
+            int error = Marshal.GetLastWin32Error();
+            if (!done || error != 0) throw new Win32Exception(error);
+        } finally { CloseHandle(token); }
+    }
+}
+"@
+[DebugRight]::Set($false)
+
 Write-Host "Setup $Setup, version $version"
 $before = Get-Traces
 Write-Host "Before: $before"
@@ -248,7 +283,10 @@ function Test-MachineVersion([string] $now) {
 function Update-Earlier([switch] $InTray) {
     $place = if ($InTray) { 'it is only in the tray' } else { 'its window is open' }
     Write-Host "`n== Update from $earlierVersion while $place"
-    Check ((Invoke-Program $Earlier '--silent', '--machine', '--no-update-check') -eq 0) 'the earlier setup ends with 0'
+    # The setup of a beta needs what it had here until now.
+    [DebugRight]::Set($true)
+    try { Check ((Invoke-Program $Earlier '--silent', '--machine', '--no-update-check') -eq 0) 'the earlier setup ends with 0' }
+    finally { [DebugRight]::Set($false) }
     Check ((Get-Value $keys.Machine 'CurrentVersion') -eq $earlierVersion) 'the earlier version is installed'
     $old = Start-App (Join-Path $machine "app-$earlierVersion\tasklumen.exe") -InTray:$InTray
     Check ((Invoke-Program $Setup '--silent', '--machine', '--no-update-check') -eq 0) 'setup ends with 0'

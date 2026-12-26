@@ -3,10 +3,9 @@
 Instructions for coding agents. People start with [README.md](README.md) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-A task manager for Windows 10 22H2 and Windows 11 (x64 and ARM64), written in Rust. It will open with one
-sentence that says what is slowing the PC down. Today it opens a window without data;
-[ROADMAP.md](ROADMAP.md) says what comes next. Public repository, MIT OR Apache-2.0, all documents and code
-in English.
+A task manager for Windows 10 22H2 and Windows 11 (x64 and ARM64), written in Rust. It opens with one
+sentence that says what is slowing the PC down. [ROADMAP.md](ROADMAP.md) says what comes next. Public
+repository, MIT OR Apache-2.0, all documents and code in English.
 
 <!-- BEGIN core-rules v2 (generated from the shared core-rules.md; do not edit by hand) -->
 

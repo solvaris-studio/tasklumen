@@ -1,7 +1,7 @@
 //! The first page: what setup will do, and for whom.
 
 use super::dialog::{Handler, Page, Window, show};
-use crate::args::{AS_ADMINISTRATOR, Choice, Scope};
+use crate::args::{AS_ADMINISTRATOR, Choice, Scope, update_check_at_first};
 use crate::journal::number;
 use crate::texts::Texts;
 use std::cell::{Cell, RefCell};
@@ -72,9 +72,7 @@ pub fn decide(
     let link = format!("<a href=\"privacy\">{}</a>", texts.privacy);
     text.push(&link);
     let text = text.join("\n\n");
-    // Whether Tasklumen may look for new versions. Only a first install asks: a copy that is there
-    // keeps its answer, and without one it does not look until the user turns it on in Settings.
-    let update_check = installed.is_none().then_some(true);
+    let update_check = update_check_at_first(installed.is_some());
     let mut buttons = vec![if is_elevated {
         first.to_owned()
     } else {

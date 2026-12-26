@@ -102,8 +102,8 @@ fn open(pid: u32, program: Option<&Path>) -> Result<Option<(Process, TokenFacts)
 }
 
 /// Administrator rights can come from another account than the one that is signed in. Windows then
-/// lets us open his programs only with this privilege.
-pub(super) fn open_also_of_others(open: impl Fn() -> Result<Process>) -> Result<Process> {
+/// lets us open his programs only with this privilege. The same goes for the process of a service.
+pub fn open_also_of_others(open: impl Fn() -> Result<Process>) -> Result<Process> {
     match open() {
         Err(error) if error.is(ERROR_ACCESS_DENIED) => {
             with_privilege(SE_DEBUG_NAME, open).map_err(|_| error)

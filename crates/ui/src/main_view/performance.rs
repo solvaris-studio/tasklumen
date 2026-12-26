@@ -335,7 +335,13 @@ impl MainView {
                     .mt(px(32.))
                     .gap(px(32.))
                     .children(map.map(|map| map_view(&map, layout.width, palette, texts, window)))
-                    .child(facts_view(&facts, name, layout.width, palette, true))
+                    .child(facts_view(
+                        &facts,
+                        name,
+                        layout.width,
+                        palette,
+                        half.is_some(),
+                    ))
                     .into_any_element();
             }
             _ => self
@@ -859,7 +865,9 @@ fn cores_view(
                 .w(px(pitch))
                 .child(columns)
                 .children(numbered.then(|| {
+                    // Under its columns, which count from the left in every language.
                     words(scale)
+                        .text_left()
                         .text_color(palette.ink_2)
                         .child(core.to_string())
                 }))
