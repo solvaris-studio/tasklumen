@@ -61,7 +61,8 @@ pub struct Grouper {
     facts: Facts,
     members: HashMap<ProcId, Member>,
     groups: BTreeMap<GroupId, Group>,
-    bonds: HashMap<Bond, GroupId>,
+    /// Several groups can have the same name for the taskbar. No list is empty.
+    bonds: HashMap<Bond, Vec<GroupId>>,
     /// The newest one. No number is used twice, so nobody can take a new group for an old one.
     last: GroupId,
 }
@@ -125,7 +126,7 @@ impl Grouper {
                     self.put(row.id, group, first, true);
                     if let Some(bond) = bond {
                         self.groups.entry(group).or_default().bond = Some(bond.clone());
-                        self.bonds.insert(bond, group);
+                        self.bonds.entry(bond).or_default().push(group);
                     }
                 }
             }
@@ -142,6 +143,7 @@ impl Grouper {
             known,
             hosts,
             members: &self.members,
+            groups: &self.groups,
             bonds: &self.bonds,
         }
     }
@@ -189,8 +191,12 @@ impl Grouper {
         place.get_mut().members.retain(|member| *member != id);
         if place.get().members.is_empty()
             && let Some(bond) = place.remove().bond
+            && let Some(groups) = self.bonds.get_mut(&bond)
         {
-            self.bonds.remove(&bond);
+            groups.retain(|other| *other != group);
+            if groups.is_empty() {
+                self.bonds.remove(&bond);
+            }
         }
     }
 }

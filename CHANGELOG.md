@@ -60,6 +60,10 @@ All notable changes are listed here. The format follows
 - On Users and Details, the total of a column that cannot be read is a dash. It was 0.
 - On Details, the number in the search field counts the rows that this page found. It counted those of
   Processes.
+- A program that gives its windows the name of another app for the taskbar is no longer counted as a part of
+  that app. Its folder has to fit too, as with a launcher, an updater or a second version of the same app.
+- A program is an app in the list also if its window is called like the ones that Windows shows around a Store
+  app or in place of a window that hangs. If it is called like the taskbar, it can be the app in front.
 
 ## [0.1.0-beta.8] - 2026-12-21
 

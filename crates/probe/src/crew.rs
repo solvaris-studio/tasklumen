@@ -193,8 +193,8 @@ impl Post {
             post: self,
             seat,
             alarm: match self.role {
-                // It uses COM, which sends it messages.
-                Role::Worker => Alarm::with_messages(),
+                // Both enter an `Apartment`, and that needs a thread which answers messages.
+                Role::Worker | Role::Watch => Alarm::with_messages(),
                 _ => Alarm::new(),
             },
         };
@@ -331,9 +331,12 @@ impl Shift<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::{
-        Change,
-        tests::{shared, shared_and_clock, wait_for},
+    use crate::{
+        shared::{
+            Change,
+            tests::{shared, shared_and_clock, wait_for},
+        },
+        win::{HiddenWindow, is_answered},
     };
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     use tasklumen_core::model::{CollectorState, Consumer, Query};
@@ -411,6 +414,24 @@ mod tests {
         shared.ring(Role::Device);
         assert_eq!(next_tick(&shared).metered.unwrap().data, Ok(true));
         shared.stop();
+    }
+
+    /// Otherwise a program that tells all windows something waits for this one.
+    #[test]
+    fn a_thread_with_com_answers_messages_while_it_waits() {
+        for role in [Role::Worker, Role::Watch] {
+            let shared = shared();
+            let (sender, windows) = mpsc::channel();
+            let work = move |shift: &Shift<'_>| {
+                let class = format!("Tasklumen.Crew.{}", shift.role().name());
+                let window = HiddenWindow::open(&class, |_| {}).unwrap();
+                sender.send(window.number()).unwrap();
+                while shift.wait(None).is_some() {}
+            };
+            let _crew = Crew::start(role, &shared, PATIENCE, work).unwrap();
+            assert!(is_answered(windows.recv().unwrap()), "{}", role.name());
+            shared.stop();
+        }
     }
 
     #[test]
