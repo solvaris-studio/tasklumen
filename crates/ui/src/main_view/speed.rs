@@ -16,7 +16,7 @@ use crate::{
     theme::{Palette, Tokens},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use std::sync::Arc;
@@ -215,6 +215,9 @@ impl MainView {
         let chip = div()
             .id("speed-go-on")
             .debug_selector(|| "speed-go-on".into())
+            .role(Role::Button)
+            .aria_label(go_on.clone())
+            .aria_description(words.clone())
             .flex()
             .reading()
             .items_center()

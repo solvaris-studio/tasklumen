@@ -3,6 +3,7 @@
 
 use super::{
     MainView,
+    grid::Reads as _,
     shapes::{self, Shapes as _},
     stops::Stop as _,
 };
@@ -13,7 +14,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, Window,
     component::{Icon, IconName, Sizable as _},
     div, px,
 };
@@ -113,6 +114,9 @@ impl MainView {
             div()
                 .id("minute-press")
                 .debug_selector(|| "minute-press".into())
+                .role(Role::Button)
+                .aria_label(word.clone())
+                .aria_description(words.clone())
                 .cursor_pointer()
                 .rounded(px(4.))
                 .font_weight(body.strong)
@@ -133,6 +137,8 @@ impl MainView {
             div()
                 .id("minute-close")
                 .debug_selector(|| "minute-close".into())
+                .role(Role::Button)
+                .aria_label(word.clone())
                 .flex()
                 .reading()
                 .items_center()
@@ -166,7 +172,12 @@ impl MainView {
             .font_family(body.family)
             .text_size(body.size)
             .text_color(palette.ink_2)
-            .child(words)
+            .child(
+                div()
+                    .id("minute-words")
+                    .a11y_words(words.clone())
+                    .child(words),
+            )
             .children(press)
             .children(close);
         Some((chip.into_any_element(), width))

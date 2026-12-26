@@ -127,25 +127,29 @@ impl MainView {
         let io = room >= IO;
         let net = room >= IO + NET;
 
-        let ranges = shown.ranges.iter().enumerate();
-        let ranges = ranges.map(|(at, (days, name, chosen))| {
-            let (days, chosen) = (*days, *chosen);
-            let face = segment(("history-range", at), name.clone(), chosen, true, palette)
-                .role(Role::RadioButton)
-                .aria_label(name.clone())
-                .aria_toggled(chosen.into())
-                .aria_position_in_set(at);
-            if chosen {
-                face
-            } else {
-                face.on_click(cx.listener(move |this, _, _, cx| this.choose_range(days, cx)))
-            }
-        });
         let ranges = segments(palette)
             .id("history-ranges")
             .role(Role::RadioGroup)
+            .aria_label(word("a11y-range"))
             .aria_size_of_set(shown.ranges.len())
-            .children(ranges);
+            .children(
+                shown
+                    .ranges
+                    .iter()
+                    .enumerate()
+                    .map(|(at, (days, name, chosen))| {
+                        let (days, chosen) = (*days, *chosen);
+                        let face =
+                            segment(("history-range", at), name.clone(), chosen, true, palette);
+                        if chosen {
+                            face
+                        } else {
+                            face.on_click(
+                                cx.listener(move |this, _, _, cx| this.choose_range(days, cx)),
+                            )
+                        }
+                    }),
+            );
         let clear = button(
             "history-clear",
             word("history-clear"),

@@ -4,13 +4,14 @@
 use super::{
     MainView,
     pages::{PAGES, same},
+    reach::{Reach as _, kept, show, take_wanted},
 };
 use crate::{NextStop, PreviousStop, performance, theme::Palette};
 use gpui_kit::{
     AnyElement, App, BorderStyle, Bounds, BoxShadow, ClickEvent, Context, Div, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement as _, PaintQuad, ParentElement as _, Pixels, Role,
     ScrollHandle, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
-    TextLayout, Window, canvas, div, point, px, quad, size, transparent_black,
+    TextLayout, Window, accesskit::Action, canvas, div, point, px, quad, size, transparent_black,
 };
 use std::{cell::Cell, ops::Range, rc::Rc};
 use tasklumen_core::model::Page;
@@ -20,6 +21,9 @@ const AWAY: f32 = 1.;
 const THICK: f32 = 2.;
 /// What comes into view with the keyboard keeps this distance from the edge of the page.
 const EDGE: f32 = 16.;
+/// The colours of [`mark`].
+const KEYS: f32 = 0.5;
+const NO_KEY: f32 = 0.25;
 /// The words on Now that lead somewhere: at most so many in the sentence, and as many in the less
 /// important findings, which begin here.
 pub(super) const ALSO: usize = 4;
@@ -31,23 +35,34 @@ pub(super) trait Stop {
     fn stop(self, palette: &Palette) -> Self;
     /// For rows and entries that touch each other: the frame lies inside.
     fn stop_inside(self, palette: &Palette) -> Self;
+    /// For what holds entries and has no click of its own: a screen reader presses an entry, not it.
+    fn stop_around(self, palette: &Palette) -> Self;
 }
 
 impl Stop for Stateful<Div> {
     fn stop(self, palette: &Palette) -> Self {
-        // The gap lies over the frame, and fills what has no ground of its own.
-        let frames = vec![
-            ring(palette.ink, AWAY + THICK, false),
-            ring(palette.layer, AWAY, false),
-        ];
-        // Round corners also where the control has none.
-        framed(self, |style| style.shadow(frames).rounded(px(4.)))
+        framed(self.in_reach(), around(palette))
     }
 
     fn stop_inside(self, palette: &Palette) -> Self {
         let frame = vec![ring(palette.ink, THICK, true)];
-        framed(self, |style| style.shadow(frame))
+        framed(self.in_reach(), |style| style.shadow(frame))
     }
+
+    fn stop_around(self, palette: &Palette) -> Self {
+        framed(self.in_view(), around(palette))
+    }
+}
+
+/// The frame outside of a control.
+fn around(palette: &Palette) -> impl FnOnce(StyleRefinement) -> StyleRefinement + use<> {
+    // The gap lies over the frame, and fills what has no ground of its own.
+    let frames = vec![
+        ring(palette.ink, AWAY + THICK, false),
+        ring(palette.layer, AWAY, false),
+    ];
+    // Round corners also where the control has none.
+    |style| style.shadow(frames).rounded(px(4.))
 }
 
 fn framed(
@@ -56,12 +71,21 @@ fn framed(
 ) -> Stateful<Div> {
     control
         .tab_index(0)
-        .focus_visible(|style| frame(style).text_bg(mark()))
+        .focus(|style| style.text_bg(mark(NO_KEY)))
+        .focus_visible(|style| frame(style).text_bg(mark(KEYS)))
         .child(
             canvas(
-                |bounds, window, _| {
-                    if window.text_style().background_color == Some(mark()) {
+                |bounds, window, cx| {
+                    let ground = window.text_style().background_color;
+                    if ground == Some(mark(KEYS)) {
                         window.request_autoscroll(bounds);
+                    }
+                    // The screen reader brought the focus here without a key. Once, so that the
+                    // mouse can scroll away from it.
+                    let here = ground == Some(mark(NO_KEY)) && window.is_a11y_active();
+                    let was_here = kept::<Cell<bool>>("reader", window).replace(here);
+                    if here && !was_here && !bounds.intersects(&window.content_mask().bounds) {
+                        show(bounds, cx);
                     }
                 },
                 |_, (), _, _| {},
@@ -72,10 +96,11 @@ fn framed(
 }
 
 /// An element does not tell what it contains that it has the keyboard. Its text style does reach
-/// them, so the style of the focus carries this ground, which nobody sees.
-fn mark() -> Hsla {
+/// them, so the style of the focus carries this ground, which nobody sees. It has another colour
+/// while the last input was no key.
+fn mark(hue: f32) -> Hsla {
     Hsla {
-        h: 0.5,
+        h: hue,
         ..transparent_black()
     }
 }
@@ -137,6 +162,8 @@ pub(super) fn word(
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let (has_focus, ink) = (focus.clone(), palette.ink);
+    let press = Rc::new(press);
+    let press_heard = press.clone();
     div()
         .id(("word", at))
         // "Northwind Browser, show in Processes" (`system.md` 15).
@@ -145,7 +172,11 @@ pub(super) fn word(
         .track_focus(focus)
         .absolute()
         .size_0()
-        .on_click(press)
+        .on_click(move |event, window, cx| press(event, window, cx))
+        // It has no size, so the library finds no place for the click of a screen reader.
+        .on_a11y_action(Action::Click, move |_, window, cx| {
+            press_heard(&ClickEvent::default(), window, cx);
+        })
         .child(
             canvas(
                 move |_, window, _| {
@@ -220,25 +251,26 @@ pub(super) struct Reveal {
 pub(super) fn outside(reveal: &Rc<Reveal>) -> impl gpui_kit::IntoElement + use<> {
     let reveal = reveal.clone();
     canvas(
-        move |_, window, _| reveal.at.set(window.take_autoscroll()),
+        move |_, window, cx| {
+            reveal.at.set(window.take_autoscroll());
+            take_wanted(cx);
+        },
         |_, (), _, _| {},
     )
     .absolute()
     .size_0()
 }
 
-/// After a key: scrolls the page so that the stop is in view. It stands after the page, which has
-/// said by then where the stop is.
+/// After a key, or when the screen reader wants it: scrolls the page so that the stop is in view. It
+/// stands after the page, which has said by then where the stop is.
 pub(super) fn reveal(reveal: &Rc<Reveal>, scroll: &ScrollHandle) -> impl gpui_kit::IntoElement {
     let (reveal, scroll) = (reveal.clone(), scroll.clone());
     canvas(
-        move |_, window, _| {
+        move |_, window, cx| {
             let stop = window.take_autoscroll();
             reveal.at.set(stop.or(reveal.at.get()));
-            if !reveal.asked.replace(false) {
-                return;
-            }
-            let Some(stop) = stop else {
+            let asked = reveal.asked.replace(false);
+            let Some(stop) = take_wanted(cx).or(stop.filter(|_| asked)) else {
                 return;
             };
             let (page, mut offset) = (scroll.bounds(), scroll.offset());
@@ -358,6 +390,11 @@ impl MainView {
             self.reveal.asked.set(true);
             window.focus(&self.table_focus, cx);
         }
+    }
+
+    /// The next frame brings what the arrows chose into view.
+    pub(super) fn show_the_stop(&self) {
+        self.reveal.asked.set(true);
     }
 
     /// Page up and Page down, by this part of what is in view. A table moves its row instead.

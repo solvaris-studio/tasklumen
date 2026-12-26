@@ -815,6 +815,19 @@ look-when = From { $from } to { $to }, { $length }.
 look-show-app = Show { $app } in Processes
 look-app-gone = { $app } is not running now.
 look-open = Look back
+look-range-off = The history is not kept that long.
+# For the screen reader: the list, a row of it, and the picture, { $times } being "14:05 yesterday to now".
+look-list = What slowed the PC down
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nothing was above the line.
+    [one] Once above the line.
+   *[other] { $count } times above the line.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -844,6 +857,7 @@ theme-refused = This file is not a Tasklumen theme.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $value } percent
 a11y-kilobytes = { $count ->
     [one] { $value } kilobyte

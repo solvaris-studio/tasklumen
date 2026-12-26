@@ -105,6 +105,10 @@ pub struct MainView {
     page_scroll: gpui_kit::ScrollHandle,
     reveal: std::rc::Rc<stops::Reveal>,
     _focus_lost: Subscription,
+    /// The stops of Settings that stay where a control goes.
+    stops: settings::Stops,
+    /// What the screen reader is told by itself, besides a new finding.
+    news: heard::News,
     /// The question before a task is ended: Enter presses its main button.
     question_focus: FocusHandle,
     /// The menu of a row, while it is open, and its keys.
@@ -211,6 +215,7 @@ pub(crate) const QUESTION: &str = "Question";
 pub(crate) const PAGES: &str = "Pages";
 /// The columns of the picture on Now.
 pub(crate) const COLUMNS: &str = "Columns";
+pub(crate) use choices::CHOICES;
 pub(crate) use menu::MENU;
 pub(crate) use quick_view::QUICK;
 pub use quick_view::{Goes, QUICK_WIDTH, QuickStarted, QuickView};
@@ -325,6 +330,7 @@ impl MainView {
         let (table_focus, pages_focus, devices_focus) = (stop(), stop(), stop());
         let picture_focus = stop();
         let word_focus = std::array::from_fn(|_| stop());
+        let stops = settings::Stops::new(stop);
         // The content of the first page has the keyboard: on Processes the table.
         window.focus(
             if stops::has_rows(started.page) {
@@ -371,6 +377,8 @@ impl MainView {
             page_scroll: gpui_kit::ScrollHandle::new(),
             reveal: std::rc::Rc::default(),
             _focus_lost: cx.on_focus_lost(window, Self::focus_lost),
+            stops,
+            news: heard::News::default(),
             question_focus: cx.focus_handle(),
             menu: None,
             menu_focus: cx.focus_handle(),
@@ -613,18 +621,26 @@ fn told_aloud(tree: &mut gpui_kit::A11ySubtreeBuilder, words: gpui_kit::SharedSt
 impl MainView {
     /// The words of a new finding for the screen reader, made only when one comes: numbers that
     /// change every second are never told again. Nothing is told while another window is active;
-    /// the message of the tray does that.
+    /// the message of the tray does that. The rest of what is told is in [`heard`].
     fn aloud(
         &mut self,
         snapshot: Option<&tasklumen_core::model::Snapshot>,
         window: &Window,
     ) -> gpui_kit::SharedString {
+        let mut words = self.news(window);
         let told = now::told(&now::verdict(snapshot));
         if told.is_some() && told != self.finding_told {
             self.finding_told = told;
             if window.is_a11y_active() && window.is_window_active() {
-                self.aloud = now::aloud(snapshot, &self.texts).into();
+                words.insert(0, now::aloud(snapshot, &self.texts));
             }
+        }
+        // Words about a page that is gone would mislead whoever reads on to them.
+        let stale = std::mem::take(&mut self.news.stale);
+        if !words.is_empty() {
+            self.say(words.join(" "));
+        } else if stale {
+            self.aloud = gpui_kit::SharedString::default();
         }
         self.aloud.clone()
     }
@@ -702,12 +718,14 @@ fn sentence_of(view: &MainView) -> tasklumen_i18n::Sentence {
 
 mod admin;
 mod app_history;
+mod choices;
 mod crash_reports;
 mod details;
 mod evidence;
 mod find;
 mod first_run;
 mod grid;
+mod heard;
 mod keys;
 mod look_back;
 mod menu;
@@ -717,6 +735,7 @@ mod pages;
 mod palette;
 mod performance;
 mod quick_view;
+mod reach;
 mod services;
 mod settings;
 mod shapes;

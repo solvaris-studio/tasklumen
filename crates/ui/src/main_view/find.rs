@@ -3,6 +3,7 @@
 
 use super::{
     MainView,
+    grid::{self, Reads as _},
     pages::{M, button},
     paragraph,
     shapes::{self, Drawn as _, Shapes as _},
@@ -16,8 +17,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, ClipboardItem, Context, Entity, ExternalPaths, Focusable as _,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, ScrollStrategy,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Role,
+    ScrollStrategy, StatefulInteractiveElement as _, Styled as _, Window,
     component::{
         Icon, IconName, Sizable as _,
         input::{Input, InputEvent, InputState},
@@ -50,6 +51,7 @@ fn cell(column: Column, cell: &Cell, body: TypeRole, palette: &Palette) -> AnyEl
     let quiet = matches!(column, Column::Uses | Column::User | Column::Protocol);
     words(body)
         .id(column.label())
+        .a11y_cell(cell.heard())
         .w(px(column.width()))
         .flex_none()
         .ps(px(GAP))
@@ -111,6 +113,7 @@ impl MainView {
             self.source.cancel(*id);
         }
         self.find = Asked::default();
+        self.news.found = false;
         self.demand();
     }
 
@@ -142,7 +145,7 @@ impl MainView {
         cx: &mut Context<Self>,
     ) {
         self.forget_find();
-        self.note = None;
+        self.set_note(None);
         let what = match find::meaning(typed) {
             Meaning::Nothing => What::Nothing,
             Meaning::Neither => What::Neither(typed.to_owned()),
@@ -331,6 +334,8 @@ impl MainView {
         let back_tip = word("find-back");
         let back = div()
             .id("find-back")
+            .role(Role::Button)
+            .aria_label(word("find-back"))
             .absolute()
             .inset_s(px(M - 40.))
             .top(px(24.))
@@ -354,6 +359,8 @@ impl MainView {
             }));
         let heading =
             words(title)
+                .id("find-title")
+                .a11y_title(shown.title.plain())
                 .w_full()
                 .ps(px(M))
                 .pe(px(R))
@@ -369,8 +376,20 @@ impl MainView {
         } else {
             super::TABLE
         };
+        // The question about another computer has its reason with it, as every question.
+        let asks = shown.server.as_ref().map(|_| {
+            let notes: Vec<_> = shown.notes.iter().map(|note| note.plain()).collect();
+            notes.join(" ")
+        });
         let mut rest = v_flex()
             .id("find-rest")
+            .role(if asks.is_some() {
+                Role::AlertDialog
+            } else {
+                Role::Group
+            })
+            .aria_label(shown.title.plain())
+            .when_some(asks, |rest, why| rest.aria_description(why))
             .w_full()
             .flex_1()
             .min_h_0()
@@ -424,8 +443,7 @@ impl MainView {
         }
         let rows = shown.table.is_some();
         if let Some(table) = shown.table {
-            let (head, list) = self.find_table(table, palette, window, cx);
-            rest = rest.child(head).child(list);
+            rest = rest.child(self.find_table(table, palette, window, cx));
         }
         rest = rest.child(
             v_flex()
@@ -436,8 +454,10 @@ impl MainView {
                 .pt(px(if rows { 16. } else { 4. }))
                 .pb(px(16.))
                 .gap(px(8.))
-                .children(shown.notes.into_iter().map(|note| {
+                .children(shown.notes.into_iter().enumerate().map(|(at, note)| {
                     v_flex()
+                        .id(("find-words", at))
+                        .a11y_words(note.plain())
                         .children(note.head.map(|head| words(body).child(head)))
                         .child(words(body).text_color(palette.ink_2).child(note.text))
                 })),
@@ -496,19 +516,21 @@ impl MainView {
                     .children(location.map(|path| {
                         button("find-location", word("find-location"), true, false, palette)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.note = match this.actions.show_file(&path) {
+                                let note = match this.actions.show_file(&path) {
                                     Ok(()) => None,
                                     Err(_) => this.texts.text("find-location-failed", &[]),
                                 };
+                                this.set_note(note);
                                 cx.notify();
                             }))
                     }))
-                    .children(
-                        self.note
-                            .clone()
-                            .filter(|_| !rows)
-                            .map(|note| words(small).text_color(palette.ink_2).child(note)),
-                    ),
+                    .children(self.note.clone().filter(|_| !rows).map(|note| {
+                        words(small)
+                            .id("find-note")
+                            .a11y_words(note.clone())
+                            .text_color(palette.ink_2)
+                            .child(note)
+                    })),
             );
         }
 
@@ -577,6 +599,7 @@ impl MainView {
                                     Input::new(field)
                                         .appearance(false)
                                         .cleanable(true)
+                                        .role(Role::SearchInput)
                                         .aria_label(word("find-field")),
                                 )
                             })),
@@ -609,7 +632,12 @@ impl MainView {
                     ),
             )
             .when(wrong, |entry| {
-                entry.child(words(body).child(word("find-wrong")))
+                entry.child(
+                    words(body)
+                        .id("find-wrong")
+                        .a11y_words(word("find-wrong"))
+                        .child(word("find-wrong")),
+                )
             })
             .into_any_element()
     }
@@ -619,8 +647,10 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let word = |id: &str| self.texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-        let hint = |icon: IconName, head: &str, text: &str| {
+        let hint = |icon: IconName, head: &'static str, text: &str| {
             h_flex()
+                .id(head)
+                .a11y_words(self.texts.head_and_text(word(head), word(text)))
                 .items_start()
                 .gap(px(12.))
                 .child(
@@ -655,6 +685,8 @@ impl MainView {
             ))
             .child(
                 words(small)
+                    .id("find-not-kept")
+                    .a11y_words(word("find-not-kept"))
                     .text_color(palette.ink_3)
                     .child(word("find-not-kept")),
             )
@@ -706,6 +738,8 @@ impl MainView {
             // A part of Windows is not ended from here: the words stand where the button would.
             .child(if windows {
                 words(small)
+                    .id("find-windows")
+                    .a11y_words(word("processes-part-of-windows"))
                     .h(px(32.))
                     .flex()
                     .reading()
@@ -748,23 +782,25 @@ impl MainView {
                         .on_click(cx.listener(|this, _, _, cx| this.stop_find(cx))),
                 )
             })
-            .children(
-                self.note
-                    .clone()
-                    .map(|note| words(small).text_color(palette.ink_2).child(note)),
-            )
+            .children(self.note.clone().map(|note| {
+                words(small)
+                    .id("find-note")
+                    .a11y_words(note.clone())
+                    .text_color(palette.ink_2)
+                    .child(note)
+            }))
             .into_any_element()
     }
 
-    /// The head and the rows. The list is only as high as its rows, so that the words about it
-    /// stand right under it.
+    /// The head and the rows, one grid for the screen reader. The list is only as high as its rows,
+    /// so that the words about it stand right under it.
     fn find_table(
         &self,
         table: Table,
         palette: &Palette,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> (AnyElement, AnyElement) {
+    ) -> AnyElement {
         let tokens = Tokens::get();
         let (small, body, value) = (
             tokens.role("small"),
@@ -775,7 +811,21 @@ impl MainView {
         let width =
             f32::from(window.viewport_size().width) - super::pages::list_width(window) - M - R;
         let columns = Column::fit(table.columns, width);
+        let grid = v_flex()
+            .id("find-table")
+            .a11y_grid(word("nav-find"), table.rows.len(), columns.len() + 1)
+            .w_full()
+            .flex_shrink(1.)
+            .min_h_0();
+        // The selected row says its values too, each after the name of its column.
+        let names: Vec<String> = table
+            .columns
+            .iter()
+            .map(|column| word(column.label()))
+            .collect();
         let head = h_flex()
+            .id("find-heads")
+            .a11y_heads()
             .w_full()
             .flex_none()
             .h(px(56.))
@@ -786,6 +836,8 @@ impl MainView {
             .border_color(palette.rule_strong)
             .child(
                 v_flex()
+                    .id("find-app")
+                    .a11y_head(word("find-app"), Some(table.count.clone()))
                     .flex_1()
                     .min_w_0()
                     .pt(px(8.))
@@ -798,6 +850,8 @@ impl MainView {
             )
             .children(columns.iter().map(|column| {
                 words(small)
+                    .id(column.label())
+                    .a11y_head(word(column.label()), None)
                     .w(px(column.width()))
                     .flex_none()
                     .ps(px(GAP))
@@ -805,8 +859,7 @@ impl MainView {
                     .text_color(palette.ink_2)
                     .when(*column == Column::Pid, |head| head.text_right())
                     .child(word(column.label()))
-            }))
-            .into_any_element();
+            }));
 
         let height = ROW * table.rows.len() as f32;
         let table = Rc::new(table);
@@ -814,6 +867,7 @@ impl MainView {
         let view = cx.entity().downgrade();
         let colours = palette.clone();
         let focus = self.table_focus.clone();
+        let texts = self.texts.clone();
         let list = uniform_list("find", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
@@ -830,6 +884,7 @@ impl MainView {
                         .map(|(column, value)| cell(*column, value, body, palette));
                     let name = words(body)
                         .id("app")
+                        .a11y_name(row.name.heard())
                         .flex_none()
                         .max_w_full()
                         .overflow_hidden()
@@ -841,9 +896,22 @@ impl MainView {
                         .when_some(row.name.tip.clone(), |name, tip| {
                             name.tooltip(move |window, cx| shapes::tip(tip.clone(), window, cx))
                         });
-                    h_flex()
-                        .id(at)
-                        .w_full()
+                    // The chosen row is the active one. Marked as chosen, it would lose its press:
+                    // Windows offers a row either to be pressed or to be chosen.
+                    let said = grid::Line {
+                        at,
+                        place: grid::flat(at, drawn.rows.len()),
+                        selected: None,
+                        open: None,
+                        more: Some(row.heard(&names, &texts)),
+                    };
+                    let line = h_flex().id(at).a11y_line(row.name.heard(), said);
+                    let line = if row.selected {
+                        line.aria_active_descendant()
+                    } else {
+                        line
+                    };
+                    line.w_full()
                         .h(px(ROW))
                         .ps(px(M))
                         .pe(px(R))
@@ -861,6 +929,7 @@ impl MainView {
                                     let tip = detail.clone();
                                     words(small)
                                         .id("detail")
+                                        .a11y_words(detail.clone())
                                         .flex_1()
                                         .min_w_0()
                                         .overflow_hidden()
@@ -890,9 +959,8 @@ impl MainView {
         .w_full()
         .h(px(height))
         .flex_shrink(1.)
-        .min_h_0()
-        .into_any_element();
-        (head, list)
+        .min_h_0();
+        grid.child(head).child(list).into_any_element()
     }
 
     /// Moves the selection by this many rows, and keeps it in view.

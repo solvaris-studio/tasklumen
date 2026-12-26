@@ -812,6 +812,18 @@ look-when = Von { $from } bis { $to }, { $length }.
 look-show-app = { $app } in Prozesse zeigen
 look-app-gone = { $app } läuft gerade nicht.
 look-open = Rückblick
+look-range-off = So lange wird der Verlauf nicht aufbewahrt.
+look-list = Was den PC gebremst hat
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nichts lag über der Linie.
+    [one] Einmal über der Linie.
+   *[other] { $count }-mal über der Linie.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -841,6 +853,7 @@ theme-refused = Diese Datei ist kein Tasklumen-Design.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $value } Prozent
 a11y-kilobytes = { $value } Kilobyte
 a11y-megabytes = { $value } Megabyte

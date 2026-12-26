@@ -90,7 +90,7 @@ fn click(what: &'static str, cx: &mut VisualTestContext) {
     cx.simulate_click(bounds.center(), Modifiers::default());
 }
 
-fn is_open(cx: &VisualTestContext) -> bool {
+pub(super) fn is_open(cx: &VisualTestContext) -> bool {
     !cx.windows().is_empty()
 }
 

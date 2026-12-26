@@ -1,9 +1,14 @@
 //! The group Crash reports in Settings, and the question after a crash: when it comes, what it shows
 //! and that nothing is sent without a click on "Send".
 
-use super::{Reports, draw, run_until, sim, started};
+use super::{
+    Reports, draw,
+    reader::{in_front, nodes, told, with_role},
+    run_until, sim, started,
+};
 use crate::{
-    CrashChoice, CrashReports, CrashReportsControl, NoAdmin, NoReplacement, NoUpdates, Page, Texts,
+    CrashChoice, CrashReports, CrashReportsControl, NoAdmin, NoReplacement, NoUpdates, Page,
+    Sending, Texts,
     main_view::{MainView, Started},
 };
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -13,18 +18,18 @@ use tasklumen_core::{
     sim::{SimProbe, Story},
 };
 
-const REPORT: &str = r#"{"format":1,"version":"0.1.0","arch":"x64","windows":"26100.4652","file":"crates/ui/src/now.rs","line":412}"#;
+pub(super) const REPORT: &str = r#"{"format":1,"version":"0.1.0","arch":"x64","windows":"26100.4652","file":"crates/ui/src/now.rs","line":412}"#;
 
 /// Does what the window asks for only in words.
 #[derive(Debug, Default)]
-struct Fake {
+pub(super) struct Fake {
     now: Mutex<CrashReports>,
     calls: Mutex<Vec<String>>,
     wake: Mutex<Vec<async_channel::Sender<()>>>,
 }
 
 impl Fake {
-    fn with(has_server: bool, choice: CrashChoice) -> Arc<Self> {
+    pub(super) fn with(has_server: bool, choice: CrashChoice) -> Arc<Self> {
         let fake = Self::default();
         *fake.now.lock().unwrap() = CrashReports {
             has_server,
@@ -34,14 +39,14 @@ impl Fake {
         Arc::new(fake)
     }
 
-    fn change(&self, change: impl FnOnce(&mut CrashReports)) {
+    pub(super) fn change(&self, change: impl FnOnce(&mut CrashReports)) {
         change(&mut self.now.lock().unwrap());
         for wake in self.wake.lock().unwrap().iter() {
             let _ = wake.try_send(());
         }
     }
 
-    fn calls(&self) -> Vec<String> {
+    pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
     }
 
@@ -153,6 +158,53 @@ fn the_user_chooses_what_happens_after_a_crash(cx: &mut TestAppContext) {
     assert_eq!(
         fake.calls(),
         ["choose Ask", "choose Always", "choose Never"]
+    );
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_finds_the_choice_and_hears_how_the_sending_went(cx: &mut TestAppContext) {
+    let fake = Fake::with(true, CrashChoice::Ask);
+    let (_view, cx) = settings(fake.clone(), cx);
+    in_front(cx);
+    for _ in 0..2 {
+        draw(cx);
+    }
+    let tree = nodes(cx);
+    let groups = with_role(&tree, "RadioGroup");
+    let name = "Send a report after a crash";
+    let choice = groups.iter().find(|one| one["label"] == name);
+    let choice = choice.unwrap_or_else(|| panic!("{groups:?}"));
+    let explains = choice["description"].as_str().unwrap_or_default();
+    assert!(explains.ends_with("only if you agree."), "{choice}");
+    let buttons = with_role(&tree, "RadioButton");
+    let chosen = buttons.iter().find(|one| one["label"] == "Ask each time");
+    assert_eq!(chosen.expect("a choice")["toggled"], "True");
+
+    fake.change(|now| now.sending = Some(Sending::Sent));
+    cx.run_until_parked();
+    draw(cx);
+    let words = told(&nodes(cx)).unwrap_or_default();
+    assert_eq!(words.trim_end(), "The report was sent.");
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_can_read_the_whole_report_before_the_answer(cx: &mut TestAppContext) {
+    let fake = Fake::with(true, CrashChoice::Ask);
+    let source = sim(Story::Calm);
+    let (view, cx) = open(fake.clone(), &source, cx);
+    run_until(&source, 2);
+    draw(cx);
+    in_front(cx);
+    ask(&fake, &view, cx);
+    let tree = nodes(cx);
+    let questions = with_role(&tree, "AlertDialog");
+    assert_eq!(questions.len(), 1);
+    let question = "Tasklumen closed unexpectedly. Send a report?";
+    assert_eq!(questions[0]["label"], question);
+    let texts = with_role(&tree, "Label");
+    assert!(
+        texts.iter().any(|text| text["value"] == REPORT),
+        "{texts:?}"
     );
 }
 

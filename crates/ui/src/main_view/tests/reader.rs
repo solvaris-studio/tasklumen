@@ -19,6 +19,15 @@ pub(super) fn with_role<'a>(nodes: &'a [Value], role: &str) -> Vec<&'a Value> {
     nodes.iter().filter(|node| node["role"] == role).collect()
 }
 
+/// What the reader stands on: what has the keyboard, or in a list the entry that is chosen.
+pub(super) fn focused(cx: &mut VisualTestContext) -> Value {
+    let json = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree: Value = serde_json::from_str(&json.expect("a tree for the reader")).unwrap();
+    let entry = tree["active_descendant_focus"].as_str();
+    let node = entry.or(tree["gpui_focus"].as_str());
+    node.map_or(Value::Null, |node| tree["nodes"][node]["aria"].clone())
+}
+
 /// The window in front, with a screen reader.
 pub(super) fn in_front(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.activate_window());

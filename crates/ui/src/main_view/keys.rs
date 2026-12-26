@@ -196,7 +196,10 @@ impl MainView {
         } else if self.question.take().is_some() {
             window.focus(&self.table_focus, cx);
             cx.notify();
-        } else if self.cancel_admin(window, cx) || self.cancel_find(window, cx) {
+        } else if self.cancel_admin(window, cx)
+            || self.close_picker(window, cx)
+            || self.cancel_find(window, cx)
+        {
         } else if !self.table.filter.is_empty() {
             self.search
                 .update(cx, |search, cx| search.clean(window, cx));

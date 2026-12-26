@@ -140,6 +140,8 @@ impl MainView {
             .map(|words| {
                 div()
                     .id("finding")
+                    .role(Role::Link)
+                    .aria_label(words.clone())
                     .flex()
                     .reading()
                     .items_center()

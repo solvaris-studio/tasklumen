@@ -4,27 +4,32 @@
 
 use super::{
     MainView,
+    choices::{Choice, choices},
+    grid::Reads as _,
+    heard::Heard as _,
     pages::M,
     paragraph,
-    settings::{segment, segments},
+    reach::Reach as _,
     shapes::{Drawn as _, Shapes as _},
     stops::{Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
 use crate::{
-    Down, Open, Shut, Up,
+    Down, First, Last, Open, Shut, Up,
     look_back::{self, AppNow, Row, Shown},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, MouseButton,
-    NavigationDirection, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    NavigationDirection, ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _,
+    Window,
     component::{Icon, v_flex},
     div,
     prelude::FluentBuilder as _,
     px,
 };
 use tasklumen_core::model::{Page, RowRef, Snapshot};
+use tasklumen_i18n::Value;
 
 const R: f32 = 40.;
 /// The list, and the room that "What was said" needs beside it; with less it goes below.
@@ -204,6 +209,26 @@ impl MainView {
         self.step_finding(false, cx);
     }
 
+    /// Home: the newest finding, on top of the list.
+    fn look_first(&mut self, _: &First, _: &mut Window, cx: &mut Context<Self>) {
+        let newest = self
+            .shown_look_back()
+            .and_then(|shown| shown.findings.last().copied());
+        if let Some(at) = newest {
+            self.choose_finding(at, cx);
+        }
+    }
+
+    /// End: the oldest one.
+    fn look_last(&mut self, _: &Last, _: &mut Window, cx: &mut Context<Self>) {
+        let oldest = self
+            .shown_look_back()
+            .and_then(|shown| shown.findings.first().copied());
+        if let Some(at) = oldest {
+            self.choose_finding(at, cx);
+        }
+    }
+
     /// Back to Now: the icon, Alt+Left, Esc and the back button of the mouse.
     pub(super) fn leave_look_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.page == Page::LookBack {
@@ -239,6 +264,8 @@ impl MainView {
 
         let back = div()
             .id("look-back-back")
+            .role(Role::Button)
+            .aria_label(word("look-back"))
             .absolute()
             .inset_s(px(M - 40.))
             .top(px(24.))
@@ -257,13 +284,19 @@ impl MainView {
             )
             .stop(palette)
             .on_click(cx.listener(|this, _, window, cx| this.leave_look_back(window, cx)));
-        let heading = words(title).w_full().pt(px(24.)).children(
-            shown
-                .title
-                .paragraphs
-                .iter()
-                .map(|spans| div().child(paragraph(spans, title.strong, palette.rule_strong))),
-        );
+        let name = shown.title.plain();
+        let heading =
+            words(title)
+                .id("look-title")
+                // Without words while the answer is on its way.
+                .when(!name.is_empty(), |title| title.a11y_title(name))
+                .w_full()
+                .pt(px(24.))
+                .children(
+                    shown.title.paragraphs.iter().map(|spans| {
+                        div().child(paragraph(spans, title.strong, palette.rule_strong))
+                    }),
+                );
 
         let mut column = v_flex()
             .w_full()
@@ -276,6 +309,8 @@ impl MainView {
             column = column.child(
                 words(body)
                     .id("look-back-settings")
+                    .role(Role::Link)
+                    .aria_label(word("look-open-settings"))
                     .mt(px(12.))
                     .text_color(palette.accent)
                     .cursor_pointer()
@@ -287,29 +322,25 @@ impl MainView {
                     })),
             );
         } else {
-            let ranges =
-                segments(palette)
-                    .mt(px(12.))
-                    .children(shown.ranges.iter().enumerate().map(
-                        |(at, (name, chosen, usable))| {
-                            let face = segment(
-                                ("look-range", at),
-                                name.clone(),
-                                *chosen,
-                                *usable,
-                                palette,
-                            );
-                            if *chosen || !*usable {
-                                face
-                            } else {
-                                face.on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.choose_look_range(at, cx)
-                                    }),
-                                )
-                            }
-                        },
-                    ));
+            let ranges: Vec<Choice> = shown
+                .ranges
+                .iter()
+                .map(|(name, chosen, usable)| Choice {
+                    name: name.clone(),
+                    chosen: *chosen,
+                    usable: *usable,
+                })
+                .collect();
+            let ranges = choices(
+                "look-range",
+                word("a11y-range"),
+                &ranges,
+                Some(&word("look-range-off")),
+                |this, at, _, cx| this.choose_look_range(at, cx),
+                palette,
+                cx,
+            )
+            .mt(px(12.));
             let count =
                 look_back::RANGES[self.look_back.range.min(look_back::RANGES.len() - 1)].columns();
             let height = match f32::from(viewport.height) {
@@ -317,9 +348,13 @@ impl MainView {
                 low if low < 600. => LOW,
                 _ => HEIGHT,
             };
-            column = column
-                .child(ranges)
+            // For the screen reader the picture is one text. The list has what it shows.
+            let picture = div()
+                .id("look-picture")
+                .role(Role::Figure)
+                .aria_label(self.look_heard(&shown))
                 .child(self.look_picture(&shown, count, width, height, true, window, palette, cx));
+            column = column.child(ranges).child(picture);
             let list = self.look_list(&shown, palette, cx);
             let said = self.look_said(&shown, palette, cx);
             // Beside the list if there is room for both, else below it.
@@ -343,16 +378,35 @@ impl MainView {
 
         div()
             .id("look-back")
+            .role(Role::Group)
+            .aria_label(word("look-open"))
             .relative()
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.page_scroll)
             .key_context(super::TABLE)
-            .track_focus(&self.table_focus)
+            // The list has the keyboard, but there may be none.
+            .when(shown.findings.is_empty(), |page| {
+                page.track_focus(&self.table_focus)
+            })
             .on_action(cx.listener(Self::look_earlier))
             .on_action(cx.listener(Self::look_later))
             .on_action(cx.listener(Self::look_up))
             .on_action(cx.listener(Self::look_down))
+            .on_action(cx.listener(Self::look_first))
+            .on_action(cx.listener(Self::look_last))
+            // Else a click beside the list would take the arrows away from it.
+            .when(!shown.findings.is_empty(), |page| {
+                page.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        if !window.default_prevented() {
+                            window.focus(&this.table_focus, cx);
+                            window.prevent_default();
+                        }
+                    }),
+                )
+            })
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|this, _, window, cx| this.leave_look_back(window, cx)),
@@ -360,6 +414,35 @@ impl MainView {
             .child(column)
             .child(back)
             .into_any_element()
+    }
+
+    /// The picture as words: its time, how often something was above the line, and the gaps with
+    /// their reasons.
+    pub(super) fn look_heard(&self, shown: &Shown) -> String {
+        let text = |id: &str, args: &[(&str, Value)]| self.texts.text(id, args).unwrap_or_default();
+        let range = shown.ranges.iter().find(|(_, chosen, _)| *chosen);
+        let times = [
+            ("from", Value::Text(shown.from.clone())),
+            ("to", Value::Text(shown.to.clone())),
+        ];
+        let range = range.map(|(name, ..)| name.clone()).unwrap_or_default();
+        let range = ("range", Value::Text(range));
+        let times = ("times", Value::Text(text("look-gap-times", &times)));
+        if shown.columns.is_empty() {
+            // The answer is on its way: nobody knows yet what was above the line.
+            return text("look-picture-waiting", &[range, times]);
+        }
+        let count = ("count", Value::Number(shown.times_above() as f64));
+        let mut heard = text("look-picture", &[range, times, count]);
+        for (times, words) in shown.holes.iter().filter_map(|hole| hole.heard.as_ref()) {
+            let args = [
+                ("times", Value::Text(times.clone())),
+                ("words", Value::Text(words.clone())),
+            ];
+            heard.push(' ');
+            heard.push_str(&text("look-picture-gap", &args));
+        }
+        heard
     }
 
     /// Form H: one column of 2 for each part of the time, from the line on in `column`; the gaps
@@ -496,7 +579,10 @@ impl MainView {
             if let Some(finding) = column.finding.filter(|_| choosing) {
                 slot = slot
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose_finding(finding, cx)));
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        window.focus(&this.table_focus, cx);
+                        this.choose_finding(finding, cx);
+                    }));
             }
             picture = picture.child(slot);
         }
@@ -577,8 +663,21 @@ impl MainView {
             tokens.role("value"),
         );
         let row_height = f32::from(body.line).max(20.) + 12.;
+        let text = |id: &str, args: &[(&str, &String)]| {
+            let args: Vec<_> = args
+                .iter()
+                .map(|(name, words)| (*name, Value::Text((*words).clone())))
+                .collect();
+            self.texts.text(id, &args).unwrap_or_default()
+        };
+        // For the screen reader each finding says its day itself, and what was said about the
+        // chosen one follows it.
+        let (mut today, mut place) = (None, 0);
+        let said = shown.said.as_ref().map(|said| said.sentence.plain());
         let rows = shown.rows.iter().enumerate().map(|(at, row)| match row {
             Row::Day(day) => words(small)
+                .id(("look-day", at))
+                .a11y_words(today.insert(day).clone())
                 .pt(px(12.))
                 .pb(px(4.))
                 .font_weight(small.strong)
@@ -595,8 +694,28 @@ impl MainView {
                 let start = *start;
                 let colours = palette.chosen(*chosen);
                 let palette = &*colours;
+                let parts = [("time", time), ("title", title), ("length", length)];
+                let heard = match today {
+                    Some(day) => {
+                        let [time, title, length] = parts;
+                        text("look-row-day", &[("day", day), time, title, length])
+                    }
+                    None => text("look-row", &parts),
+                };
+                place += 1;
                 h_flex()
                     .id(("look-row", at))
+                    .role(Role::ListBoxOption)
+                    .aria_label(heard)
+                    .aria_selected(*chosen)
+                    .aria_position_in_set(place - 1)
+                    .when(*chosen, |row| {
+                        let row = row.aria_active_descendant();
+                        match &said {
+                            Some(said) => row.aria_description(said.clone()),
+                            None => row,
+                        }
+                    })
                     .w_full()
                     .h(px(row_height.max(32.)))
                     .px(px(8.))
@@ -622,6 +741,7 @@ impl MainView {
                             .text_color(palette.ink_2)
                             .child(length.clone()),
                     )
+                    .in_reach()
                     .on_click(cx.listener(move |this, _, _, cx| this.choose_finding(start, cx)))
                     .children(chosen.then(|| frame(&self.table_focus, palette)))
                     .into_any_element()
@@ -631,6 +751,11 @@ impl MainView {
                 words: what,
                 length,
             } => h_flex()
+                .id(("look-gap", at))
+                .a11y_words(text(
+                    "look-row",
+                    &[("time", times), ("title", what), ("length", length)],
+                ))
                 .w_full()
                 .min_h(px(row_height.max(32.)))
                 .px(px(8.))
@@ -646,7 +771,16 @@ impl MainView {
                 .child(words(small).flex_none().child(length.clone()))
                 .into_any_element(),
         });
-        v_flex().w(px(LIST)).children(rows).into_any_element()
+        let list = v_flex().id("look-list").w(px(LIST)).children(rows);
+        if shown.findings.is_empty() {
+            return list.into_any_element();
+        }
+        let name = self.texts.text("look-list", &[]).unwrap_or_default();
+        list.role(Role::ListBox)
+            .aria_label(name)
+            .aria_size_of_set(shown.findings.len())
+            .track_focus(&self.table_focus)
+            .into_any_element()
     }
 
     /// What Tasklumen said about the chosen finding: the line above it, the sentence as it was, when
@@ -669,6 +803,8 @@ impl MainView {
                 let group = *group;
                 words(body)
                     .id("look-show-app")
+                    .role(Role::Link)
+                    .aria_label(link.clone())
                     .text_color(palette.accent)
                     .cursor_pointer()
                     .hover(|style| style.underline())
@@ -682,29 +818,41 @@ impl MainView {
                     .into_any_element()
             }
             AppNow::Gone(words_now) => words(body)
+                .id("look-app-gone")
+                .a11y_words(words_now.clone())
                 .text_color(palette.ink_2)
                 .child(words_now.clone())
                 .into_any_element(),
         });
         Some(
             v_flex()
+                .id("look-said")
+                .role(Role::Group)
+                .aria_label(said.heading.clone())
                 .w_full()
                 .max_w(px(640.))
                 .items_s()
                 .gap(px(8.))
                 .child(
                     words(small)
+                        .id("look-said-at")
+                        .heads(said.heading.clone())
                         .font_weight(small.strong)
                         .text_color(palette.ink_2)
                         .child(said.heading.clone()),
                 )
                 .child(
-                    words(sentence).children(said.sentence.paragraphs.iter().map(|spans| {
-                        div().child(paragraph(spans, sentence.strong, palette.rule_strong))
-                    })),
+                    words(sentence)
+                        .id("look-said-words")
+                        .a11y_words(said.sentence.plain())
+                        .children(said.sentence.paragraphs.iter().map(|spans| {
+                            div().child(paragraph(spans, sentence.strong, palette.rule_strong))
+                        })),
                 )
                 .child(
                     words(body)
+                        .id("look-said-when")
+                        .a11y_words(said.when.clone())
                         .mt(px(8.))
                         .text_color(palette.ink_2)
                         .child(said.when.clone()),
@@ -748,6 +896,8 @@ impl MainView {
         let newest = shown.newest.clone().map(|(at, line)| {
             words(body)
                 .id("now-hour-event")
+                .role(Role::Link)
+                .aria_label(line.clone())
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
@@ -762,6 +912,10 @@ impl MainView {
                 }))
         });
         let picture = self.look_picture(&shown, 60, width, height, false, window, palette, cx);
+        let above = shown.columns.iter().filter(|column| column.above).count();
+        let heard = [("count", Value::Number(above as f64))];
+        let heard = self.texts.text("a11y-hour", &heard).unwrap_or_default();
+        let leads = self.texts.text("look-open", &[]).unwrap_or_default();
         Some(
             v_flex()
                 .w_full()
@@ -769,12 +923,21 @@ impl MainView {
                     h_flex()
                         .w_full()
                         .gap(px(16.))
-                        .child(words(body).font_weight(body.strong).child(heading))
+                        .child(
+                            words(body)
+                                .id("now-hour-title")
+                                .heads(heading.clone())
+                                .font_weight(body.strong)
+                                .child(heading),
+                        )
                         .children(newest),
                 )
                 .child(
                     div()
                         .id("now-hour")
+                        .role(Role::Link)
+                        .aria_label(heard)
+                        .aria_description(leads)
                         .cursor_pointer()
                         .child(picture)
                         .stop(palette)

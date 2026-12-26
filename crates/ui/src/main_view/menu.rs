@@ -15,7 +15,7 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, Bounds, ClipboardItem, Context, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, Point, StatefulInteractiveElement as _, Styled as _, Window,
+    ParentElement as _, Pixels, Point, Role, StatefulInteractiveElement as _, Styled as _, Window,
     anchored,
     component::{Icon, IconName, v_flex},
     deferred, div, point, px,
@@ -275,9 +275,9 @@ impl MainView {
                     .as_deref()
                     .is_some_and(|file| self.actions.show_file(file).is_ok());
                 let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-                self.note = (!shown)
-                    .then(|| self.texts.text("file-failed", &[("app", app)]))
-                    .flatten();
+                let failed = || self.texts.text("file-failed", &[("app", app)]);
+                let note = (!shown).then(failed).flatten();
+                self.set_note(note);
             }
             Entry::Copy => {
                 let copy = tasklumen_i18n::unmarked(&offer.copy);
@@ -311,9 +311,9 @@ impl MainView {
             })
             .count();
         let app = tasklumen_i18n::Value::Text(offer.target.name.clone());
-        self.note = (failed > 0)
-            .then(|| self.texts.text("efficiency-failed", &[("app", app)]))
-            .flatten();
+        let words = || self.texts.text("efficiency-failed", &[("app", app)]);
+        let note = (failed > 0).then(words).flatten();
+        self.set_note(note);
         self.show_what_follows();
     }
 
@@ -323,6 +323,7 @@ impl MainView {
         let tokens = Tokens::get();
         let (body, small) = (tokens.role("body"), tokens.role("small"));
         let entries = ENTRIES.iter().enumerate().map(|(at, entry)| {
+            let place = ENTRIES[..at].iter().flatten().count();
             let Some(entry) = *entry else {
                 return div()
                     .py(px(4.))
@@ -347,6 +348,10 @@ impl MainView {
             };
             let row = h_flex()
                 .id(("menu", at))
+                .role(Role::MenuItem)
+                .aria_label(word.clone())
+                .aria_disabled(!enabled)
+                .aria_position_in_set(place)
                 .h(px(32.))
                 .ps(px(10.))
                 .pe(px(12.))
@@ -376,9 +381,14 @@ impl MainView {
                         )
                         .child(keys)
                 }));
+            let row = match entry.keys() {
+                Some(keys) => row.aria_keyshortcuts(keys),
+                None => row,
+            };
             // The keyboard is on it: the ground of the pointer and a frame of 2 px inside.
             let row = if is_chosen {
-                row.bg(palette.hover_raise)
+                row.aria_active_descendant()
+                    .bg(palette.hover_raise)
                     .border_2()
                     .border_color(palette.ink)
             } else {
@@ -402,6 +412,11 @@ impl MainView {
         });
         let panel = v_flex()
             .id("menu")
+            // What lies under it cannot be pressed through it.
+            .occlude()
+            .role(Role::Menu)
+            .aria_label(open.offer.target.name.clone())
+            .aria_size_of_set(ENTRIES.iter().flatten().count())
             .key_context(MENU)
             .track_focus(&self.menu_focus)
             .on_action(cx.listener(Self::menu_up))

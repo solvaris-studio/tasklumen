@@ -866,6 +866,20 @@ look-when = С { $from } до { $to }, { $length }.
 look-show-app = Показать { $app } в Процессах
 look-app-gone = { $app } сейчас не выполняется.
 look-open = Взгляд назад
+look-range-off = Журнал не хранится так долго.
+look-list = Что замедляло компьютер
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Ничто не было выше линии.
+    [one] { $count } раз выше линии.
+    [few] { $count } раза выше линии.
+    [many] { $count } раз выше линии.
+   *[other] { $count } раза выше линии.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -899,6 +913,7 @@ theme-refused = Этот файл не является темой Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $count ->
     [one] { $value } процент
     [few] { $value } процента

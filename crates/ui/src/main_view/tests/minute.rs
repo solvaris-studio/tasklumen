@@ -1,6 +1,6 @@
 //! "Record one minute": from the button to the file, and what is not in the file.
 
-use super::{SAVED, draw, now::now_after, run_until};
+use super::{draw, now::now_after, run_until, saved};
 use crate::{
     Goes, Page,
     main_view::MainView,
@@ -80,22 +80,22 @@ fn one_minute_is_recorded_and_saved_without_names(cx: &mut TestAppContext) {
     assert_eq!(said(&view, cx), "Recorded: 60 seconds");
 
     // "Cancel" in the dialog of Windows writes nothing, and the recording stays.
-    let before = SAVED.lock().unwrap().len();
+    let file = PathBuf::from("C:/copies").join(minute::FILE);
     click("minute-press", cx);
     assert_eq!(stage(&view, cx), Stage::Saving);
     assert!(cx.did_prompt_for_new_path());
     cx.simulate_new_path_selection(|_| None);
     draw(cx);
     assert_eq!(stage(&view, cx), Stage::Ready);
-    assert_eq!(SAVED.lock().unwrap().len(), before);
+    assert!(saved(&file).is_empty());
 
     click("minute-press", cx);
-    let file = PathBuf::from("C:/copies").join(minute::FILE);
     cx.simulate_new_path_selection(|_| Some(file.clone()));
     draw(cx);
     assert_eq!(stage(&view, cx), Stage::Saved(minute::FILE.into()));
-    let saved = SAVED.lock().unwrap().clone();
-    let (_, text) = saved.iter().rfind(|(path, _)| *path == file).unwrap();
+    let written = saved(&file);
+    assert_eq!(written.len(), 1);
+    let text = &written[0];
     for private in ["Northwind", "Lanternfish", "Mossgate", r":\\"] {
         assert!(!text.contains(private), "{private}");
     }

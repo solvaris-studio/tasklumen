@@ -722,6 +722,17 @@ look-when = { $from } – { $to }、{ $length }。
 look-show-app = { $app } を [プロセス] で表示
 look-app-gone = { $app } は現在実行されていません。
 look-open = 振り返り
+look-range-off = 履歴はそれほど長く保存されません。
+look-list = PC を遅くしたもの
+look-row = { $time }、{ $title }、{ $length }
+look-row-day = { $day }、{ $time }、{ $title }、{ $length }
+look-picture = { $range }。{ $times }。{ $count ->
+    [0] 線より上になったことはありません。
+   *[other] 線より上になったのは { $count } 回です。
+}
+look-picture-gap = { $times }、{ $words }。
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }。{ $times }。
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -745,6 +756,7 @@ theme-refused = このファイルは Tasklumen のテーマではありませ�
 
 ## For the screen reader only
 
+a11y-head = { $head }。{ $text }
 a11y-percent = { $value } パーセント
 a11y-kilobytes = { $value } キロバイト
 a11y-megabytes = { $value } メガバイト

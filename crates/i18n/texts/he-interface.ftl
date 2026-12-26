@@ -857,6 +857,19 @@ look-when = מ־{ $from } עד { $to }, { $length }.
 look-show-app = הצגת התוכנה { $app } בתהליכים
 look-app-gone = התוכנה { $app } לא פועלת עכשיו.
 look-open = מבט לאחור
+look-range-off = ההיסטוריה לא נשמרת לזמן ארוך כל כך.
+look-list = מה האט את המחשב
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] שום דבר לא היה מעל הקו.
+    [one] פעם אחת מעל הקו.
+    [two] פעמיים מעל הקו.
+   *[other] { $count } פעמים מעל הקו.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -888,6 +901,7 @@ theme-refused = הקובץ הזה הוא לא ערכת נושא של Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
 a11y-percent = { $count ->
     [one] { $value } אחוז
    *[other] { $value } אחוזים

@@ -4,6 +4,7 @@
 
 use super::{
     MainView,
+    heard::Heard as _,
     now_page::{height, plain, text},
     pages::button,
     settings::{COLUMN, row},
@@ -16,7 +17,7 @@ use crate::{
     theme::{Palette, Tokens},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, px,
 };
 use tasklumen_core::model::Page;
@@ -80,12 +81,16 @@ impl MainView {
         v_flex()
             .id("first-run")
             .debug_selector(|| "first-run".to_owned())
+            .role(Role::Group)
+            .aria_label(block.title.clone())
             .flex_none()
             .w_full()
             .max_w(px(COLUMN))
             .items_s()
             .child(
                 text(body)
+                    .id("first-title")
+                    .heads(block.title.clone())
                     .font_weight(body.strong)
                     .mb(px(HEADING))
                     .child(block.title),
@@ -99,6 +104,8 @@ impl MainView {
                 text(body)
                     .id("first-settings")
                     .debug_selector(|| "first-settings".to_owned())
+                    .role(Role::Link)
+                    .aria_label(block.more.clone())
                     .h(px(LINK))
                     .pt(px(8.))
                     .cursor_pointer()

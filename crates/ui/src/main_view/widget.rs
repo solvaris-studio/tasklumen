@@ -2,7 +2,10 @@
 //! small window that stays on top. A click opens Tasklumen, and whoever drags it moves it.
 
 use super::{
-    begin, lit_paragraph,
+    begin,
+    grid::Reads as _,
+    heard::Heard as _,
+    lit_paragraph,
     now_page::{height, text},
     performance::tube,
 };
@@ -15,7 +18,8 @@ use crate::{
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
-    Pixels, Point, Render, StatefulInteractiveElement as _, Styled as _, Task, TextRun, Window,
+    Pixels, Point, Render, Role, StatefulInteractiveElement as _, Styled as _, Task, TextRun,
+    Window, accesskit,
     base::{Placement, TooltipOverlay, TooltipRequest},
     component::{ActiveTheme as _, ElementExt as _, tooltip::Tooltip, v_flex},
     div, font,
@@ -111,6 +115,8 @@ pub struct Widget {
     /// The size and the name that the window has.
     fits: (f32, f32),
     name: String,
+    /// A screen reader finds the readings here, so they have to be those of now.
+    has_reader: bool,
     /// The tube under the pointer, what the hint says or said last, and the hint itself.
     over: Option<usize>,
     told: Option<String>,
@@ -234,6 +240,7 @@ impl Widget {
             pressed: None,
             fits: (0., 0.),
             name: String::new(),
+            has_reader: false,
             over: None,
             told: None,
             hints: cx.new(|_| TooltipOverlay::new()),
@@ -273,7 +280,8 @@ impl Widget {
         let face = Face::new(self.size, self.source.latest().as_deref(), &self.texts);
         // A hint that is going keeps its last words.
         let told = self.hint().or_else(|| self.told.clone());
-        if face != self.face || told != self.told {
+        let is_old = self.has_reader && self.title() != self.name;
+        if face != self.face || told != self.told || is_old {
             self.face = face;
             self.told = told;
             cx.notify();
@@ -443,6 +451,7 @@ type Points = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 
 /// The tubes, each with the room around it up to the middle between two, where the pointer finds it.
 fn tubes(
+    readings: &[Reading; 5],
     full: &[Option<u16>; 5],
     lit: Option<usize>,
     [wide, high, between]: [f32; 3],
@@ -450,23 +459,28 @@ fn tubes(
     places: &Places,
     points: &Points,
 ) -> impl IntoElement + use<> {
-    let tubes = full.iter().enumerate().map(|(at, full)| {
-        let fill = full.map(|full| f32::from(full) / (high - 4.));
-        let (places, points) = (places.clone(), points.clone());
-        div()
-            .id(("widget-tube", at))
-            .debug_selector(move || format!("widget-tube-{at}"))
-            .flex_none()
-            .mx(px(-between / 2.))
-            .px(px(between / 2.))
-            .on_hover(move |is_over, window, cx| points(at, *is_over, window, cx))
-            .on_prepaint(move |bounds, _, _| {
-                if let Some(place) = places.borrow_mut().get_mut(at) {
-                    *place = bounds;
-                }
-            })
-            .child(tube(fill, lit == Some(at), wide, high, palette))
-    });
+    let tubes = full
+        .iter()
+        .zip(readings)
+        .enumerate()
+        .map(|(at, (full, reading))| {
+            let fill = full.map(|full| f32::from(full) / (high - 4.));
+            let (places, points) = (places.clone(), points.clone());
+            div()
+                .id(("widget-tube", at))
+                .debug_selector(move || format!("widget-tube-{at}"))
+                .measures(reading)
+                .flex_none()
+                .mx(px(-between / 2.))
+                .px(px(between / 2.))
+                .on_hover(move |is_over, window, cx| points(at, *is_over, window, cx))
+                .on_prepaint(move |bounds, _, _| {
+                    if let Some(place) = places.borrow_mut().get_mut(at) {
+                        *place = bounds;
+                    }
+                })
+                .child(tube(fill, lit == Some(at), wide, high, palette))
+        });
     h_flex()
         .debug_selector(|| "widget-tubes".to_owned())
         .flex_none()
@@ -482,7 +496,9 @@ fn sentence_view(sentence: &Sentence, is_lit: bool, palette: &Palette) -> impl I
         .map(|spans| lit_paragraph(spans, words.strong, palette.rule_strong, light))
         .collect();
     v_flex()
+        .id("widget-words")
         .debug_selector(|| "widget-words".to_owned())
+        .a11y_words(sentence.plain())
         .w_full()
         .font_family(words.family)
         .font_weight(words.weight)
@@ -519,6 +535,9 @@ impl Render for Widget {
             let _ = this.update(cx, |this, cx| this.point_at(tube, is_over, window, cx));
         });
         let places = self.places.clone();
+        self.has_reader = window.is_a11y_active();
+        let latest = self.source.latest();
+        let heard = now::readings(latest.as_deref(), &self.texts);
         let inside: AnyElement = match &self.face {
             Face::Small {
                 words,
@@ -528,8 +547,17 @@ impl Render for Widget {
                 .size_full()
                 .px(px(SMALL_SIDE))
                 .gap(px(SMALL_GAP))
-                .child(tubes(full, *lit, SMALL_TUBE, &palette, &places, &points))
-                .child(text(body).flex_none().child(words.clone()))
+                .child(tubes(
+                    &heard, full, *lit, SMALL_TUBE, &palette, &places, &points,
+                ))
+                .child(
+                    text(body)
+                        .id("widget-words")
+                        // There is no room for the whole sentence, but it can be heard.
+                        .a11y_words(now::sentence(latest.as_deref(), &self.texts).plain())
+                        .flex_none()
+                        .child(words.clone()),
+                )
                 .into_any_element(),
             Face::Medium {
                 sentence,
@@ -541,7 +569,15 @@ impl Render for Widget {
                 .pt(px(TOP))
                 .gap(px(GAP))
                 .child(sentence_view(sentence, *is_lit, &palette))
-                .child(tubes(full, None, MEDIUM_TUBE, &palette, &places, &points))
+                .child(tubes(
+                    &heard,
+                    full,
+                    None,
+                    MEDIUM_TUBE,
+                    &palette,
+                    &places,
+                    &points,
+                ))
                 .into_any_element(),
             Face::Large {
                 sentence,
@@ -550,10 +586,17 @@ impl Render for Widget {
                 readings,
             } => {
                 let [wide, high, between] = LARGE_TUBE;
-                let columns = readings.iter().zip(full).zip(COLUMNS);
-                let columns = columns.map(|(((name, reading), full), column)| {
+                let columns = readings
+                    .iter()
+                    .zip(full)
+                    .zip(COLUMNS)
+                    .zip(&heard)
+                    .enumerate();
+                let columns = columns.map(|(at, ((((name, reading), full), column), heard))| {
                     let fill = full.map(|full| f32::from(full) / (high - 4.));
                     h_flex()
+                        .id(("widget-reading", at))
+                        .measures(heard)
                         .flex_none()
                         .w(px(column))
                         .gap(px(between))
@@ -585,6 +628,12 @@ impl Render for Widget {
         div()
             .id("widget")
             .debug_selector(|| "widget".to_owned())
+            .role(Role::Button)
+            .aria_label(self.texts.text("tray-open", &[]).unwrap_or_default())
+            .on_a11y_action(accesskit::Action::Click, {
+                let open = self.started.open.clone();
+                move |_, window, cx| open(window, cx)
+            })
             .size_full()
             .overflow_hidden()
             .cursor_pointer()
