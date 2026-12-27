@@ -2,6 +2,8 @@
 
 Les fichiers ne sont pas encore signés avec un certificat de signature de code, donc Windows peut afficher un avertissement à leur sujet. Tant qu’une version n’annonce pas le contraire, aucun fichier de Tasklumen ne porte de signature de code. Cette page changera le jour où ce ne sera plus vrai.
 
+Nous avons fait une demande auprès de la [SignPath Foundation](https://signpath.org), qui signe gratuitement des logiciels open source.
+
 Ce que Windows peut afficher, et ce que nous vous demandons de ne pas désactiver, se trouve sous [Avant le premier démarrage](/#first-start).
 
 ## Vérifier un téléchargement {#check-a-download}

@@ -2,6 +2,8 @@
 
 Los archivos aún no están firmados con un certificado de firma de código, así que puede que Windows avise de ellos. Mientras una versión no diga lo contrario, ningún archivo de Tasklumen lleva una firma de código. Esta página cambiará el día en que eso deje de ser así.
 
+Hemos solicitado a [SignPath Foundation](https://signpath.org) la firma de código gratuita para software de código abierto.
+
 Lo que puede mostrar Windows, y lo que te pedimos que no desactives, está en [Antes del primer inicio](/#first-start).
 
 ## Comprobar una descarga {#check-a-download}

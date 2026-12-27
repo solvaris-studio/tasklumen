@@ -2,6 +2,8 @@
 
 这些文件尚未使用代码签名证书签名，所以 Windows 可能会对它们发出警告。除非某个版本另有说明，否则 Tasklumen 的任何文件都没有代码签名。情况一旦改变，本页会在当天更新。
 
+我们已向 [SignPath Foundation](https://signpath.org) 申请面向开源软件的免费代码签名。
+
 Windows 可能会显示什么，以及我们请你不要关闭什么，请看[第一次启动之前](/#first-start)。
 
 ## 检查下载的文件 {#check-a-download}
