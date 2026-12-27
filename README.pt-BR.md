@@ -38,7 +38,7 @@ O Tasklumen começa com uma conclusão: uma frase simples sobre o que deixa o PC
   <img src="docs/images/pt/performance.webp" width="32%" alt="Desempenho no último minuto">
   <img src="docs/images/pt/history.webp" width="32%" alt="O que cada aplicativo usou nos últimos sete dias">
 </p>
-<p align="center"><sub>As imagens mostram o modo de demonstração: um PC fictício com aplicativos fictícios.</sub></p>
+<p align="center"><sub>As imagens mostram o modo de demonstração: um PC fictício com aplicativos fictícios.<br><a href="https://tasklumen.pages.dev/pt/#demo">Experimentar no navegador</a></sub></p>
 
 <details>
 <summary><b>Tudo o mais que ele faz</b></summary>

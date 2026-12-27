@@ -57,8 +57,7 @@ Version 1.0 took only repairs at the end. What had to wait comes now:
    arrow keys on Now follow the direction of a language that reads from right to left.
 5. **Look.** The accent colour of Windows, its Mica background, themes to choose from, a look for a row while it is
    pressed, and a clearer icon for emptying the search field in a contrast theme.
-6. **A demo in the browser**, with a simulated PC.
-7. **winget and a code signature.** Until the programs have a signature, Windows can warn about them.
+6. **winget and a code signature.** Until the programs have a signature, Windows can warn about them.
 
 Recordings of real PCs for the rules are still missing; `tl record` and "Record one minute on this PC" help
 with them.

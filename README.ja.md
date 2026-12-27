@@ -38,7 +38,7 @@ Tasklumen が最初に表示するのは結論です。PC を遅くしている�
   <img src="docs/images/ja/performance.webp" width="32%" alt="直近 1 分間のパフォーマンス">
   <img src="docs/images/ja/history.webp" width="32%" alt="直近 7 日間の各アプリの使用量">
 </p>
-<p align="center"><sub>画像はデモ モードのものです。PC もアプリも架空のものです。</sub></p>
+<p align="center"><sub>画像はデモ モードのものです。PC もアプリも架空のものです。<br><a href="https://tasklumen.pages.dev/ja/#demo">ブラウザーで試す</a></sub></p>
 
 <details>
 <summary><b>そのほかにできること</b></summary>

@@ -3,10 +3,11 @@
 export const SITE = 'https://tasklumen.pages.dev';
 export const REPO = 'https://github.com/solvaris-studio/tasklumen';
 
-// The live demo. `null`: the site does not mention it. Otherwise the folder with the finished demo,
-// from the root of the repository: 'target/web-demo' after `cargo xtask web-demo`. The build copies it
-// to /demo/, and a button under the picture of the home page loads it after a click.
-export const DEMO = null;
+// The live demo: the folder with the finished demo, from the root of the repository, where
+// `cargo xtask web-demo` puts it. The build copies it to /demo/, and a button under the picture of the
+// home page loads it after a click. `null`: the site does not mention it. TASKLUMEN_SITE_DEMO=off does
+// that for one build, where there is no demo.
+export const DEMO = process.env.TASKLUMEN_SITE_DEMO === 'off' ? null : 'target/web-demo';
 
 // Speed and load of one version, from its entry in CHANGELOG.md. The page names the version, so the
 // numbers stay true after the next release. Change all of them together, never one alone.

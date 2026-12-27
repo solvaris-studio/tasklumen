@@ -38,7 +38,7 @@ Tasklumen empieza por la conclusión: una frase clara sobre qué ralentiza el PC
   <img src="docs/images/es/performance.webp" width="32%" alt="Rendimiento en el último minuto">
   <img src="docs/images/es/history.webp" width="32%" alt="Lo que usó cada aplicación en los últimos siete días">
 </p>
-<p align="center"><sub>Las imágenes muestran el modo de demostración: un PC inventado con aplicaciones inventadas.</sub></p>
+<p align="center"><sub>Las imágenes muestran el modo de demostración: un PC inventado con aplicaciones inventadas.<br><a href="https://tasklumen.pages.dev/es/#demo">Probar en el navegador</a></sub></p>
 
 <details>
 <summary><b>Todo lo demás que puede hacer</b></summary>

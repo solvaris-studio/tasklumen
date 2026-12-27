@@ -4,6 +4,7 @@
 use super::{
     MainView,
     grid::Reads as _,
+    no_dialog,
     shapes::{self, Shapes as _},
     stops::Stop as _,
 };
@@ -53,13 +54,14 @@ impl MainView {
         cx.notify();
         let chosen = cx.prompt_for_new_path(Path::new(""), Some(minute::FILE));
         let (statics, save) = (self.source.statics(), self.save_file);
+        let texts = self.texts.clone();
         cx.spawn(async move |this, cx| {
             let stage = match chosen.await {
                 Ok(Ok(Some(path))) => {
                     cx.background_spawn(async move { minute::write(&path, &statics, &taken, save) })
                         .await
                 }
-                Ok(Err(error)) => Stage::Failed(error.to_string()),
+                Ok(Err(error)) => Stage::Failed(no_dialog(&error, &texts)),
                 _ => Stage::Ready,
             };
             let _ = this.update(cx, |this, cx| {

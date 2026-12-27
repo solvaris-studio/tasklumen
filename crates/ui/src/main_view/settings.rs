@@ -7,6 +7,7 @@ use super::{
     choices::{Choice, choices},
     grid::Reads as _,
     heard::Heard as _,
+    no_dialog,
     pages::{M, button, button_face},
     reach::Reach as _,
     shapes::{self, Drawn as _, Shapes as _},
@@ -1197,7 +1198,7 @@ impl MainView {
                 Ok(Ok(Some(path))) => path,
                 Ok(Err(error)) => {
                     let _ = this.update(cx, |this, cx| {
-                        this.copying = Copying::Failed(error.to_string());
+                        this.copying = Copying::Failed(no_dialog(&error, &this.texts));
                         cx.notify();
                     });
                     return;

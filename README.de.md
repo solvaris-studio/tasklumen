@@ -38,7 +38,7 @@ Tasklumen beginnt mit dem Ergebnis: ein einfacher Satz darüber, was den PC brem
   <img src="docs/images/de/performance.webp" width="32%" alt="Leistung in der letzten Minute">
   <img src="docs/images/de/history.webp" width="32%" alt="Was jede App in den letzten sieben Tagen genutzt hat">
 </p>
-<p align="center"><sub>Die Bilder zeigen den Demomodus: einen erfundenen PC mit erfundenen Apps.</sub></p>
+<p align="center"><sub>Die Bilder zeigen den Demomodus: einen erfundenen PC mit erfundenen Apps.<br><a href="https://tasklumen.pages.dev/de/#demo">Im Browser ausprobieren</a></sub></p>
 
 <details>
 <summary><b>Was es sonst noch kann</b></summary>

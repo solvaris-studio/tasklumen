@@ -35,7 +35,7 @@ Tasklumen מתחיל במסקנה: משפט אחד פשוט על מה שמאט �
   <img src="docs/images/he/performance.webp" width="32%" alt="הביצועים בדקה האחרונה">
   <img src="docs/images/he/history.webp" width="32%" alt="כמה השתמשה כל תוכנה בשבעת הימים האחרונים">
 </p>
-<p align="center" dir="rtl"><sub>התמונות הן ממצב ההדגמה: מחשב מומצא עם תוכנות מומצאות.</sub></p>
+<p align="center" dir="rtl"><sub>התמונות הן ממצב ההדגמה: מחשב מומצא עם תוכנות מומצאות.<br><a href="https://tasklumen.pages.dev/he/#demo">לנסות בדפדפן</a></sub></p>
 
 <div dir="rtl">
 

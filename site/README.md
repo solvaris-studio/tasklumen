@@ -1,17 +1,20 @@
 # The website
 
 Static pages for `tasklumen.pages.dev`, in the nine languages of the app. Plain Node.js scripts make them: no packages
-to install, no framework, no script in the finished pages while the demo is off. The pages set no cookies and
-load nothing from other servers.
+to install, no framework, and one script in the finished pages, which loads the demo after a click. The pages set
+no cookies and load nothing from other servers.
 
 ```
+cargo xtask web-demo    # makes the demo in target/web-demo, a folder that must not exist yet
 node site/build.mjs     # makes site/dist; needs Node.js 20 or newer, and the network
 node site/check.mjs     # links, anchors, languages, nothing from elsewhere; --online asks other sites too
 node site/serve.mjs     # shows site/dist at http://127.0.0.1:4173/ with its headers
 ```
 
 `node site/build.mjs --offline` works without the network and leaves out sizes and checksums. It is for
-working on the pages, never for publishing.
+working on the pages, never for publishing. With `TASKLUMEN_SITE_DEMO=off` in the environment, for both
+commands, the site is made without the demo and does not mention it. What `cargo xtask web-demo` needs is in the
+[README of the demo](../apps/web-demo/README.md).
 
 ## What is where
 
@@ -47,7 +50,7 @@ There are two ways. A project that begins with one cannot change to the other; t
    | Project name | `tasklumen` |
    | Production branch | `main` |
    | Framework preset | None |
-   | Build command | `node site/build.mjs && node site/check.mjs` |
+   | Build command | `TASKLUMEN_SITE_DEMO=off; export TASKLUMEN_SITE_DEMO; node site/build.mjs && node site/check.mjs` |
    | Build output directory | `site/dist` |
 
 4. **Save and Deploy**.
@@ -55,12 +58,13 @@ There are two ways. A project that begins with one cannot change to the other; t
    every branch gets a public address.
 6. Leave Web Analytics off. The page Privacy says that the site has no statistics.
 
-From then on every change on `main` builds the site. The files of a release appear on GitHub after that, so
+This way has no demo, unless the build command makes it too. From then on every change on `main` builds the site. The files of a release appear on GitHub after that, so
 **after each release** open **Deployments** and choose **Retry deployment** for the newest one.
 
 ### B. From your own PC
 
 ```
+cargo xtask web-demo
 node site/build.mjs
 node site/check.mjs --online
 npx wrangler@4.177.0 login
@@ -69,7 +73,7 @@ npx wrangler@4.177.0 pages deploy site/dist --project-name tasklumen --branch ma
 ```
 
 `login` opens the browser. It and `project create` are needed once. The last command is needed again after each
-release and each change of the site, after the first two. Without `--force`, `project create` makes a project for
+release and each change of the site, after the first three. Without `--force`, `project create` makes a project for
 Workers instead of Pages.
 
 ### Afterwards
@@ -85,9 +89,8 @@ Workers instead of Pages.
 - **`PRIVACY.md` changes:** every other page says that the English one counts, until its `text/privacy.*.md` is
   up to date. The first line holds the SHA-256 of the `PRIVACY.md` that it translates, with LF at the end of lines.
 - **New measurements:** `MEASURED` in `config.mjs`, all together and from one version.
-- **The demo is ready:** `cargo xtask web-demo`, then `DEMO = 'target/web-demo'` in `config.mjs`. A button under
-  the picture of the home page then loads the demo after a click. With way A the server of Cloudflare would have to
-  build the demo as well, so way B is simpler with it.
+- **The app looks different, or has a new version:** build the demo again. It shows the code of the day it was
+  built.
 - **The app looks different:** new pictures, see below.
 - **A new language:** a file in `text` for each one of `en`, a line in `languages.mjs`, its sentence in
   `tools/share_picture.py`, the pictures, a `README.<language>.md`, and a link to it in every other README.

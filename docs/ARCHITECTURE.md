@@ -29,7 +29,7 @@ Today the window uses every crate in the picture. The command line, `apps/cli`, 
 | `apps/cli` | the `tl` command | actions |
 | `apps/service`, `apps/launcher`, `apps/elevate` | the parts with administrator rights, installed only on request | |
 | `apps/setup` | installs, updates and removes | |
-| `apps/web-demo` (*planned*) | the views with made-up data, in the browser | |
+| `apps/web-demo` | the views with an invented PC, in a browser | Windows calls, network access |
 | `worker` | the server that counts crash reports: a Cloudflare Worker, not a part of the app | the address of a sender, logs |
 
 `core` has no I/O so that the rules can be tested with recorded data, and so that the app, the command

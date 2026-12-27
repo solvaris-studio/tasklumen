@@ -38,7 +38,7 @@ Tasklumen начинает с вывода: одно простое предло
   <img src="docs/images/ru/performance.webp" width="32%" alt="Производительность за последнюю минуту">
   <img src="docs/images/ru/history.webp" width="32%" alt="Что использовало каждое приложение за последние семь дней">
 </p>
-<p align="center"><sub>На снимках демонстрационный режим: компьютер и приложения вымышленные.</sub></p>
+<p align="center"><sub>На снимках демонстрационный режим: компьютер и приложения вымышленные.<br><a href="https://tasklumen.pages.dev/ru/#demo">Попробовать в браузере</a></sub></p>
 
 <details>
 <summary><b>Всё остальное, что он умеет</b></summary>

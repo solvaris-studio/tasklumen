@@ -94,7 +94,8 @@ function headers() {
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'self'",
-    ];    lines.push('/demo/*', '  ! Content-Security-Policy', `  Content-Security-Policy: ${own.join('; ')}`);
+    ];
+    lines.push('/demo/*', '  ! Content-Security-Policy', `  Content-Security-Policy: ${own.join('; ')}`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -156,7 +157,7 @@ write('favicon.svg', readFileSync(join(ROOT, 'assets/logo/app.svg')));
 write('favicon.ico', readFileSync(join(ROOT, 'assets/logo/app.ico')));
 if (DEMO) {
   const demo = join(ROOT, DEMO);
-  if (!existsSync(join(demo, 'frame.html'))) throw new Error(`There is no finished demo in ${DEMO}`);
+  if (!existsSync(join(demo, 'frame.html'))) throw new Error(`There is no finished demo in ${DEMO}: see site/README.md`);
   cpSync(demo, join(DIST, 'demo'), { recursive: true });
 }
 

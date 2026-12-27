@@ -38,7 +38,7 @@ Tasklumen starts with a conclusion: one plain sentence about what is slowing the
   <img src="docs/images/performance.webp" width="32%" alt="Performance over the last minute">
   <img src="docs/images/history.webp" width="32%" alt="What each app used in the last seven days">
 </p>
-<p align="center"><sub>The pictures show the demo mode: a made-up PC with made-up apps.</sub></p>
+<p align="center"><sub>The pictures show the demo mode: a made-up PC with made-up apps.<br><a href="https://tasklumen.pages.dev/#demo">Try it in the browser</a></sub></p>
 
 <details>
 <summary><b>Everything else it can do</b></summary>

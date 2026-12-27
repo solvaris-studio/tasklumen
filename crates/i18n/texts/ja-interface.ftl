@@ -27,6 +27,9 @@ window-minimize = 最小化
 window-maximize = 最大化
 window-restore = 元に戻す
 window-close = 閉じる
+# The demo in a browser. The second stands after "was not saved:", as the reason.
+demo-opens-window = これはデモです。実際の PC では、ここで別のウィンドウが開きます。
+demo-saves-nothing = デモではファイルを保存しません。
 
 ## Resources. The same five words everywhere.
 

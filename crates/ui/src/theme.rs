@@ -191,6 +191,15 @@ pub fn read_contrast_with(read: fn() -> Option<SystemColors>) {
     let _ = CONTRAST.set(read);
 }
 
+/// The one face of a program that has no fonts of Windows.
+static FACE: OnceLock<&'static str> = OnceLock::new();
+
+/// For the demo in a browser, which may not bring the fonts of Windows: called once before the
+/// first window, it draws every role in this face. Sizes and weights stay.
+pub fn draw_with(family: &'static str) {
+    let _ = FACE.set(family);
+}
+
 #[cfg(test)]
 thread_local! {
     /// The contrast theme that a test shows. Each test has a thread of its own.
@@ -334,13 +343,17 @@ impl Tokens {
     /// A type role such as `sentence-40`, `body` or `value`.
     pub fn role(&self, name: &str) -> TypeRole {
         let roles = self.voices.get(&Voice::now()).unwrap_or(&self.roles);
-        roles.get(name).copied().unwrap_or(TypeRole {
+        let mut role = roles.get(name).copied().unwrap_or(TypeRole {
             family: "Segoe UI",
             size: px(14.),
             line: px(20.),
             weight: FontWeight::NORMAL,
             strong: FontWeight::SEMIBOLD,
-        })
+        });
+        if let Some(family) = FACE.get() {
+            role.family = family;
+        }
+        role
     }
 }
 

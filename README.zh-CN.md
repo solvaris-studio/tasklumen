@@ -38,7 +38,7 @@ Tasklumen 一打开就给出结论：用一句简单的话说明是什么拖慢�
   <img src="docs/images/zh/performance.webp" width="32%" alt="最近一分钟的性能">
   <img src="docs/images/zh/history.webp" width="32%" alt="最近七天每个应用的使用情况">
 </p>
-<p align="center"><sub>图片显示的是演示模式：电脑和应用都是虚构的。</sub></p>
+<p align="center"><sub>图片显示的是演示模式：电脑和应用都是虚构的。<br><a href="https://tasklumen.pages.dev/zh/#demo">在浏览器中试用</a></sub></p>
 
 <details>
 <summary><b>它还能做的其他事情</b></summary>

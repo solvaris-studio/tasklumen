@@ -38,7 +38,7 @@ Tasklumen commence par la conclusion : une phrase simple sur ce qui ralentit le
   <img src="docs/images/fr/performance.webp" width="32%" alt="Performances pendant la dernière minute">
   <img src="docs/images/fr/history.webp" width="32%" alt="Ce que chaque application a utilisé ces sept derniers jours">
 </p>
-<p align="center"><sub>Les images montrent le mode démonstration : un PC fictif avec des applications fictives.</sub></p>
+<p align="center"><sub>Les images montrent le mode démonstration : un PC fictif avec des applications fictives.<br><a href="https://tasklumen.pages.dev/fr/#demo">Essayer dans le navigateur</a></sub></p>
 
 <details>
 <summary><b>Tout ce qu’il sait faire d’autre</b></summary>

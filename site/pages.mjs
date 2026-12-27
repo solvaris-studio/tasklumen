@@ -90,7 +90,7 @@ ${phone ? small('dark', ' and (prefers-color-scheme: dark)') + small('light', ''
       .map((each) => `<dt><code dir="ltr">${each.name}</code></dt>\n<dd><code dir="ltr">${each.sha256}</code></dd>`);
 
     // The demo runs in the place of the first picture, which shows what it begins with.
-    const demo = `<div class="demo">
+    const demo = `<div class="demo" id="demo">
 <p class="get"><a class="button" href="/demo/frame.html" data-title="${plain(t.demoFrame)}" data-loading="${plain(t.demoLoading)}" data-ready="${plain(t.demoReady)}" data-failed="${plain(t.demoFailed)}">${plain(t.demoButton)}</a> <span class="quiet" role="status"></span></p>
 <p class="quiet">${plain(t.demoText)}</p>
 </div>`;
