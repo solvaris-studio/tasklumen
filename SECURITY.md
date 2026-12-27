@@ -11,7 +11,7 @@ Say what is affected, how to reproduce it and what an attacker could do. You wil
 
 ## Supported versions
 
-Only the newest version gets security fixes. While Tasklumen is in beta, that is the newest beta.
+Only the newest version gets security fixes.
 
 ## What matters most
 
@@ -23,7 +23,11 @@ Only the newest version gets security fixes. While Tasklumen is in beta, that is
 ## What it does not protect against
 
 - **Programs that already run as you.** Tasklumen's window runs with your rights, like any other
-  program of yours. A program that runs as you can start it, change what it does, or pretend to be it.
+  program of yours. Started as administrator, it starts itself again without these rights. It keeps them if
+  Windows has no user with fewer rights signed in, as when UAC is off, if that start fails, or in a portable
+  copy if only an administrator can write to its folder or change its settings and history, and then
+  everything it does has them. A program that runs as you can start it, change what it does, or pretend to
+  be it.
   When you approve one administrator request (one UAC prompt), the window may use the actions of the
   optional service until Tasklumen closes: end, pause or change the priority of processes of other
   users and of services, start and stop services, sign out sessions, switch startup entries, and read
@@ -33,5 +37,15 @@ Only the newest version gets security fixes. While Tasklumen is in beta, that is
 - **Administrators.** Anyone with administrator rights can change Tasklumen and everything else on the
   PC.
 
-Some antivirus programs may warn about any new program that is not signed. That is not a vulnerability,
-but a normal issue about it is welcome.
+## Warnings of Windows and of antivirus programs
+
+The files are not signed yet, so SmartScreen warns about them, Smart App Control probably blocks them, and
+an antivirus program may report them. That is not a vulnerability. [Install, check and
+remove](docs/INSTALL.md) says what to do, and for an alarm of an antivirus program there is
+[a form](https://github.com/solvaris-studio/tasklumen/issues/new?template=antivirus_alarm.yml).
+
+## Complaints about a file
+
+Use the private form above too if a file of ours does harm, or if somebody offers a file as Tasklumen that
+is not from our [releases](https://github.com/solvaris-studio/tasklumen/releases). Say where you got it, and
+its SHA-256. We look into every report and answer within 14 days.

@@ -114,7 +114,7 @@ pub(crate) fn nt(numbers: &[u32]) -> Sid {
 }
 
 /// A level of integrity, for tests.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn integrity(level: u32) -> Sid {
     let mut words = Sid::nt(&[level]).0;
     words[1] = 16_u32.swap_bytes();

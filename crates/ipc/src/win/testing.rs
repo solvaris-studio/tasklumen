@@ -1,31 +1,50 @@
 //! For tests only: a registry that is none, a key that goes by itself, a second process, a place
-//! that notices who opens it, and the gate before everything that changes a PC.
+//! that notices who opens it, a program with the rights of a normal user, and the gate before everything that changes a PC.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use super::error::{Result, WinError};
+use super::error::{Context, Result, WinError};
+use super::folders::system32;
+use super::handle::{own, raw};
+use super::place::leads_to;
 use super::process::Process;
 use super::random;
 use super::registry::{Hive, Lasting, MAX_VALUE, Registry, Value};
-use super::sd::instance_pipe;
+use super::sd::{LocalSd, instance_pipe};
 use super::server::{Listener, Waiting};
-use super::token::Token;
+use super::shell::named;
+use super::sid;
+use super::token::{Integrity, Token};
 use super::wait::wait_any;
 use super::wide::Wide;
 use crate::hex;
 use std::collections::BTreeMap;
 use std::ops::Deref;
-use std::os::windows::io::AsHandle;
+use std::os::windows::io::{AsHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PROCESS_ABORTED};
+use windows::Win32::Foundation::{
+    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PROCESS_ABORTED, HANDLE,
+};
+use windows::Win32::Security::{
+    CreateRestrictedToken, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, LUA_TOKEN,
+    SID_AND_ATTRIBUTES, SetFileSecurityW, SetTokenInformation, TOKEN_ADJUST_DEFAULT,
+    TOKEN_ASSIGN_PRIMARY, TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_INFORMATION_CLASS,
+    TOKEN_MANDATORY_LABEL, TOKEN_OWNER, TOKEN_QUERY, TokenDefaultDacl, TokenIntegrityLevel,
+    TokenOwner,
+};
 use windows::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteTreeW};
 use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
+use windows::Win32::System::Threading::{
+    CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
+    PROCESS_INFORMATION, PROCESS_TERMINATE, STARTUPINFOW,
+};
+use windows::core::{BOOL, PCWSTR};
 
 /// The first line of every test that changes something outside a folder of its own: a service, the
 /// registry of the PC, a scheduled task, Program Files. Such a test is also marked
@@ -83,6 +102,140 @@ pub fn is_in_front() -> bool {
     let session = Process::current().and_then(|this| this.session());
     // SAFETY: the call has no conditions.
     session.unwrap() == unsafe { WTSGetActiveConsoleSessionId() }
+}
+
+/// A program of Windows with the rights of a normal user, also where the test and everybody else
+/// is an administrator, as on the machines of GitHub. It never runs, but it can be the parent of
+/// another program. It goes with this value.
+pub struct NormalUser(Process);
+
+impl NormalUser {
+    /// `program`: the name of one in System32. With `taskhostw.exe`, [`super::shell::find`] finds it
+    /// if there is no other one, so a test does that only on a disposable machine.
+    pub fn new(program: &str) -> Self {
+        let token = token_of_a_normal_user();
+        let program = Wide::new(system32().unwrap().join(program)).unwrap();
+        let startup = STARTUPINFOW {
+            cb: size_of::<STARTUPINFOW>() as u32,
+            ..Default::default()
+        };
+        let mut created = PROCESS_INFORMATION::default();
+        // SAFETY: the token is open, the path ends with a 0, and the structures outlive the call.
+        unsafe {
+            CreateProcessAsUserW(
+                Some(raw(&token)),
+                program.pcwstr(),
+                None,
+                None,
+                None,
+                false,
+                CREATE_SUSPENDED | CREATE_NO_WINDOW,
+                None,
+                PCWSTR::null(),
+                &raw const startup,
+                &raw mut created,
+            )
+        }
+        .unwrap();
+        // SAFETY: the call succeeded, so these are two new handles that only we have.
+        let [process, _thread] =
+            [created.hProcess, created.hThread].map(|handle| unsafe { own(handle, "a program") });
+        Self(Process::from_handle(process.unwrap()))
+    }
+
+    pub fn process(&self) -> &Process {
+        &self.0
+    }
+}
+
+impl Drop for NormalUser {
+    fn drop(&mut self) {
+        let _ = self.0.terminate(1);
+    }
+}
+
+/// All processes that run this program and not only one of the same name. The caller may end them.
+pub fn running(program: &Path) -> Vec<Process> {
+    let name = program.file_name().unwrap().to_str().unwrap();
+    let open = |pid| Process::open(pid, PROCESS_TERMINATE).ok();
+    let is_it = |process: &Process| process.image().is_ok_and(|image| leads_to(&image, program));
+    let found = named(name).unwrap().into_iter().filter_map(open);
+    found.filter(is_it).collect()
+}
+
+/// From now on nobody but an administrator can read or change this file. What it had before, inherited
+/// or its own, is gone.
+pub fn only_for_administrators(file: &Path) -> Result<()> {
+    let access = LocalSd::new("D:P(A;;FA;;;BA)")?;
+    let file = Wide::new(file)?;
+    // SAFETY: the path ends with a 0, and the security descriptor outlives the call.
+    unsafe { SetFileSecurityW(file.pcwstr(), DACL_SECURITY_INFORMATION, access.psd()) }
+        .ok()
+        .context("protect a file")
+}
+
+/// Our own without the rights of an administrator.
+fn token_of_a_normal_user() -> OwnedHandle {
+    let access = TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT;
+    let mut ours = HANDLE::default();
+    // SAFETY: the first argument stands for this process, and the token outlives the call.
+    unsafe { OpenProcessToken(GetCurrentProcess(), access, &raw mut ours) }.unwrap();
+    // SAFETY: the call succeeded, so this is a new handle that only we have.
+    let ours = unsafe { own(ours, "a token") }.unwrap();
+    let mut token = HANDLE::default();
+    // SAFETY: the token is open, and the new one outlives the call.
+    unsafe { CreateRestrictedToken(raw(&ours), LUA_TOKEN, None, None, None, &raw mut token) }
+        .unwrap();
+    // SAFETY: the call succeeded, so this is a new handle that only we have.
+    let token = unsafe { own(token, "a token") }.unwrap();
+
+    let level = sid::integrity(Integrity::MEDIUM.0);
+    let label = TOKEN_MANDATORY_LABEL {
+        Label: SID_AND_ATTRIBUTES {
+            Sid: level.psid(),
+            Attributes: 0x20,
+        },
+    };
+    // SAFETY: the structure belongs to the class, and the identifier in it is still there.
+    unsafe { set(&token, TokenIntegrityLevel, &label) };
+    // What an administrator creates belongs to all of them, and then this user could not open it.
+    let user = Token::of_this_process().unwrap().facts().unwrap().user;
+    let owner = TOKEN_OWNER { Owner: user.psid() };
+    // SAFETY: as above.
+    unsafe { set(&token, TokenOwner, &owner) };
+    let access = LocalSd::new(&format!("D:(A;;GA;;;SY)(A;;GA;;;{user})")).unwrap();
+    let mut list = TOKEN_DEFAULT_DACL::default();
+    let (mut is_there, mut is_default) = (BOOL(0), BOOL(0));
+    // SAFETY: the security descriptor lives until the end of this function, and the three results
+    // outlive the call.
+    unsafe {
+        GetSecurityDescriptorDacl(
+            access.psd(),
+            &raw mut is_there,
+            &raw mut list.DefaultDacl,
+            &raw mut is_default,
+        )
+    }
+    .unwrap();
+    // SAFETY: the structure belongs to the class, and the list that it leads to is still there.
+    unsafe { set(&token, TokenDefaultDacl, &list) };
+    token
+}
+
+/// # Safety
+///
+/// `T` must be what Windows reads for this class, and what it points to must be there.
+unsafe fn set<T>(token: &OwnedHandle, class: TOKEN_INFORMATION_CLASS, value: &T) {
+    // SAFETY: the token is open, the value has this size, and the caller promises the rest.
+    unsafe {
+        SetTokenInformation(
+            raw(token),
+            class,
+            std::ptr::from_ref(value).cast(),
+            size_of::<T>() as u32,
+        )
+    }
+    .unwrap();
 }
 
 const CHILD: &str = "TASKLUMEN_TEST_CHILD";

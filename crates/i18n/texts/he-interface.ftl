@@ -208,12 +208,17 @@ menu-details = הצגת פרטים
 menu-file = פתיחת מיקום הקובץ
 menu-copy = העתקת שם ו־PID
 end-title = לסיים את התוכנה { $app }?
+end-title-one = לסיים את התהליך { $app } (PID { $pid })?
 end-title-many = { $count ->
     [two] לסיים שתי משימות?
    *[other] לסיים { $count } משימות?
 }
 end-text = היא לא תוכל לבקש ממך לשמור. עבודה שלא נשמרה תאבד.
 end-text-many = הן לא יוכלו לבקש ממך לשמור. עבודה שלא נשמרה תאבד.
+end-text-started = { $count ->
+    [two] יסתיים גם כל מה שהיא הפעילה, שני תהליכים בסך הכול. הם לא יוכלו לבקש ממך לשמור. עבודה שלא נשמרה בהם תאבד.
+   *[other] יסתיים גם כל מה שהיא הפעילה, { $count } תהליכים בסך הכול. הם לא יוכלו לבקש ממך לשמור. עבודה שלא נשמרה בהם תאבד.
+}
 end-text-windows = זה חלק מ־Windows. ייתכן ש־Windows יפסיק לעבוד או יופעל מחדש.
 end-cancel = ביטול
 end-failed = אי אפשר לסיים את התוכנה { $app }. Windows לא מאפשר זאת.
@@ -442,6 +447,8 @@ startup-failed = אי אפשר לקרוא את התוכנות שנפתחות ע�
 startup-nothing = אף תוכנה לא נפתחת עם Windows.
 startup-on = לפתוח עם Windows
 startup-off = לא לפתוח
+startup-starts-with = התוכנה { $app } נפתחת עם Windows
+startup-asks = Windows יבקש אישור
 startup-name = שם
 startup-impact = מאט את ההפעלה
 startup-publisher = מפרסם
@@ -517,6 +524,11 @@ value-per-second = { $count } בשנייה
 value-active = { $pct } עסוק
 value-uptime = { $days } ימים ו־{ $hours } שעות
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = אי אפשר לקרוא את קובץ ההגדרות, ולכן שום דבר לא נרשם ואי אפשר לשנות כאן כלום. Tasklumen ממשיך לנסות כמה שניות, ומנסה שוב בהפעלה הבאה.
+settings-damaged = קובץ ההגדרות היה פגום, ולכן Tasklumen חזר להגדרות ברירת המחדל. גם רשימת התוכנות שלא נרשמות ריקה.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = היסטוריה
@@ -581,7 +593,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = למחוק את ההיסטוריה של השעה האחרונה?
 ask-delete-day = למחוק את ההיסטוריה של 24 השעות האחרונות?
-ask-delete-part-text = אי אפשר יהיה לשחזר אותה. ההגדרות שלך נשארות.
+ask-delete-part-text = הדף "היסטוריית תוכנות" מסכם ימים שלמים, ולכן כל יום שהזמן הזה נוגע בו יימחק שם לגמרי. אי אפשר לשחזר היסטוריה שנמחקה. ההגדרות שלך נשארות.
 ask-delete-button = מחיקה
 ask-turn-off = לכבות את ההיסטוריה?
 ask-turn-off-text = { $days ->
@@ -697,6 +709,7 @@ settings-updates-newer = גרסה { $version } יצאה. ה־setup שלה בדף
 settings-updates-scoop = גרסה { $version } יצאה. Scoop מעדכן את העותק הזה: scoop update tasklumen
 settings-updates-unverified = אי אפשר היה לאמת את המידע על העדכון, ולכן שום דבר ממנו לא נשמר.
 settings-updates-unconfirmed = אי אפשר היה לוודא שזו הגרסה האחרונה.
+settings-updates-unpublished = אין כרגע מידע על עדכונים ב־GitHub. Tasklumen ישאל שוב מאוחר יותר.
 settings-updates-unreachable = אין חיבור ל־GitHub. Tasklumen ישאל שוב מאוחר יותר.
 settings-updates-now = לבדוק עכשיו
 settings-updates-here = גרסה { $version } יצאה, והעותק הזה יכול להתקין אותה.
@@ -857,6 +870,19 @@ look-when = מ־{ $from } עד { $to }, { $length }.
 look-show-app = הצגת התוכנה { $app } בתהליכים
 look-app-gone = התוכנה { $app } לא פועלת עכשיו.
 look-open = מבט לאחור
+look-range-off = ההיסטוריה לא נשמרת לזמן ארוך כל כך.
+look-list = מה האט את המחשב
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] שום דבר לא היה מעל הקו.
+    [one] פעם אחת מעל הקו.
+    [two] פעמיים מעל הקו.
+   *[other] { $count } פעמים מעל הקו.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -888,6 +914,33 @@ theme-refused = הקובץ הזה הוא לא ערכת נושא של Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
+a11y-percent = { $count ->
+    [one] { $value } אחוז
+   *[other] { $value } אחוזים
+}
+a11y-kilobytes = { $value } קילו־בייט
+a11y-megabytes = { $value } מגה־בייט
+a11y-gigabytes = { $value } ג'יגה־בייט
+a11y-kilobits = { $value } קילו־ביט
+a11y-megabits = { $value } מגה־ביט
+a11y-gigabits = { $value } ג'יגה־ביט
+a11y-per-second = { $value } לשנייה
+a11y-hours = { $count ->
+    [one] שעה אחת
+    [two] שעתיים
+   *[other] { $count } שעות
+}
+a11y-minutes = { $count ->
+    [one] דקה אחת
+    [two] שתי דקות
+   *[other] { $count } דקות
+}
+a11y-seconds = { $count ->
+    [one] שנייה אחת
+    [two] שתי שניות
+   *[other] { $count } שניות
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, מוזכרת במשפט
 a11y-row-lit = { $name }, מוזכרת במשפט
@@ -917,11 +970,13 @@ a11y-range = הזמן שמוצג
 a11y-core = ליבה { $core }, עכשיו { $now }, הגבוה ביותר { $high }
 a11y-core-two = ליבה { $core }, הליך משנה ראשון עכשיו { $now }, הגבוה ביותר { $high }, הליך משנה שני עכשיו { $other }, הגבוה ביותר { $other-high }
 a11y-thread = הליך משנה { $core }, עכשיו { $now }, הגבוה ביותר { $high }
+a11y-sorted-a = ממוין לפי { $column }, לפי סדר האלף־בית
 a11y-sorted = ממוין לפי { $column }, הגדול קודם
 a11y-sorted-up = ממוין לפי { $column }, הקטן קודם
 
 ## The names of groups that are parts of Windows
 title-shared-host = מארח שירותים ({ $count } שירותים)
+title-nothing-to-see = (שם בלי תווים נראים)
 title-virtual-machines = מכונות וירטואליות
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -1031,6 +1086,11 @@ find-folder-itself = התיקייה עצמה
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } ועוד { $count }
 find-more = ועוד { $count }
+find-rows-more = { $count ->
+    [one] עוד חיבור אחד לא מוצג.
+    [two] עוד שני חיבורים לא מוצגים.
+   *[other] עוד { $count } חיבורים לא מוצגים.
+}
 find-so-far = { $count } עד עכשיו
 find-entries = { $count ->
     [one] רשומה אחת
@@ -1050,13 +1110,22 @@ find-no-other-side-udp = UDP עובד בלי צד שני קבוע.
 ## The question of the app while setup removes Tasklumen.
 
 uninstall-ask = למחוק גם את ההגדרות ואת ההיסטוריה?
-uninstall-text = הן נמצאות ב־{ $folder }. אי אפשר לשחזר היסטוריה שנמחקה. מה שנשאר יחזור כשמתקינים את Tasklumen בפעם הבאה.
+uninstall-text =
+    הן נמצאות בתיקייה הזאת:
+    { $folder }
+    אי אפשר לשחזר היסטוריה שנמחקה. מה שנשאר יחזור כשמתקינים את Tasklumen בפעם הבאה.
 # A copy for one user removes itself: Windows' own buttons Yes, No and Cancel answer it.
 uninstall-own-ask = להסיר את Tasklumen מהמחשב הזה?
-uninstall-own-data = ההגדרות וההיסטוריה שלך נמצאות ב־{ $folder }. "כן" מוחק גם אותן, ואי אפשר לשחזר היסטוריה שנמחקה. "לא" משאיר אותן להתקנה הבאה של Tasklumen. "ביטול" לא משנה שום דבר.
+uninstall-own-data =
+    ההגדרות וההיסטוריה שלך נמצאות בתיקייה הזאת:
+    { $folder }
+    "כן" מוחק גם אותן, ואי אפשר לשחזר היסטוריה שנמחקה. "לא" משאיר אותן להתקנה הבאה של Tasklumen. "ביטול" לא משנה שום דבר.
 uninstall-own-running = Tasklumen לא הסתיים, ולכן שום דבר לא הוסר. לפתוח את מנהל המשימות של Windows כדי לסיים אותו?
 uninstall-own-in-use = תוכנות משתמשות בקבצים האלה של Tasklumen: { $files }. שום דבר אחר לא הוסר. אחרי שסוגרים את התוכנות האלה, אפשר להסיר את Tasklumen שוב.
-uninstall-own-program = Tasklumen הוסר, אבל אי אפשר היה למחוק את התיקייה שלו: { $folder }. אפשר למחוק אותה ידנית.
+uninstall-own-program =
+    Tasklumen הוסר, אבל אי אפשר היה למחוק את התיקייה שלו:
+    { $folder }
+    אפשר למחוק אותה ידנית.
 
 ## The page Now at the first start.
 

@@ -36,6 +36,8 @@ struct Series {
     /// The least of every ten minutes, the oldest one first. So memory that a program takes and
     /// gives back within this time does not count.
     blocks: VecDeque<f64>,
+    /// When the first sample of each of them was taken, and of the one that is not full yet.
+    begun: VecDeque<Mono>,
     /// The block that is not full yet: its least, and how many samples it has.
     least: f64,
     samples: usize,
@@ -44,6 +46,7 @@ struct Series {
 
 #[derive(Clone, Debug)]
 struct Grown {
+    /// The first sample of the first block. Nothing in the sentence is older.
     since: Mono,
     /// The blocks in which it grew.
     values: Vec<f64>,
@@ -126,6 +129,7 @@ impl Series {
             group: row.group,
             name: row.name.clone(),
             blocks: VecDeque::new(),
+            begun: VecDeque::new(),
             least: f64::INFINITY,
             samples: 0,
             grown: None,
@@ -142,6 +146,9 @@ impl Series {
                 grown.to = commit;
             }
         }
+        if self.samples == 0 {
+            self.begun.push_back(now.clock.now);
+        }
         self.least = self.least.min(commit);
         self.samples += 1;
         if self.samples < Self::BLOCK {
@@ -149,6 +156,7 @@ impl Series {
         }
         if self.blocks.len() == Self::MOST {
             self.blocks.pop_front();
+            self.begun.pop_front();
         }
         self.blocks.push_back(self.least);
         self.least = f64::INFINITY;
@@ -162,15 +170,17 @@ impl Series {
     fn test(&mut self, now: &Now<'_>, installed: f64, commit: f64) {
         let limits = &now.limits.r07;
         let blocks = &*self.blocks.make_contiguous();
+        let begun = &self.begun;
         let lengths = Self::SPANS.iter().rev().map(|most| blocks.len().min(*most));
         let mut spans = lengths
             .filter(|length| *length >= Self::SPANS[0])
             .filter_map(|length| blocks.get(blocks.len() - length..));
         let longest = spans.find_map(|span| {
             let needed = needed(limits, installed, span.len());
-            let first = now.clock.now.0.saturating_sub(minutes(span.len()) * 60_000);
+            // Not counted back from now: the PC can have slept in between.
+            let since = *begun.get(blocks.len() - span.len())?;
             grows(limits, span, needed).then(|| Grown {
-                since: Mono(first),
+                since,
                 values: span.to_vec(),
                 to: commit,
                 needed,

@@ -217,8 +217,15 @@ impl Downsampler {
         self.days.take(&self.apps)
     }
 
+    /// Nothing was recorded until now, because the user did not want it. What the next frames say
+    /// about that time is not kept either, such as how much an app has grown since then.
+    pub fn begin_anew(&mut self) {
+        self.episodes.begin_anew();
+    }
+
     /// The user wants nothing to be recorded until the next frame.
     pub fn pause(&mut self) {
+        self.begin_anew();
         self.stretches.pause();
         self.readings.interrupt();
         self.counters.forget();
@@ -235,6 +242,9 @@ impl Downsampler {
 
     /// Replaces the list of apps that are recorded only in the sum of all others.
     pub fn leave_out(&mut self, keys: BTreeSet<AppKey>) {
+        if self.apps.comes_back(&keys) {
+            self.begin_anew();
+        }
         let is_hidden = |key: &AppKey| keys.contains(key);
         self.episodes.forget(|verdict| {
             let app = verdict.app.as_ref();
@@ -257,10 +267,12 @@ impl Downsampler {
             apps: self.apps.forget_all(),
             ..Self::default()
         };
+        self.begin_anew();
     }
 
     /// Drops everything that touches this time. What cannot be split is dropped whole.
     pub fn forget(&mut self, range: TimeRange) {
+        self.begin_anew();
         self.done.retain(|part| !part.touches(range));
         for (tier, open) in TIERS.iter().zip(&mut self.open) {
             open.retain(|t, _| !Part::new(tier.step_s, *t).touches(range));

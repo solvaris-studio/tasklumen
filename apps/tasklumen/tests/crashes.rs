@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 use tasklumen_ipc::instance::{AppReply, AppRequest};
+use tasklumen_ipc::names::exit;
 use tasklumen_ipc::win::instance::{Found, find_at};
 use tasklumen_update::report::{Arch, Module, Place, Report, Version};
 
@@ -18,6 +19,7 @@ const SERVER: &str = "https://127.0.0.1:9/v1/crashes";
 /// test gets no icon.
 struct App {
     name: String,
+    end: String,
     files: tempfile::TempDir,
     child: Child,
 }
@@ -51,18 +53,50 @@ impl App {
             command.env("TASKLUMEN_REPORTS", server);
         }
         let child = command.spawn().unwrap();
-        Self { name, files, child }
+        Self {
+            name,
+            end: end.to_owned(),
+            files,
+            child,
+        }
     }
 
     fn ends(&mut self) -> ExitStatus {
         let start = Instant::now();
         loop {
             if let Some(status) = self.child.try_wait().unwrap() {
+                if status.code() == Some(exit::CRASH_HELD as i32) {
+                    // The app did what it has to do, but something had held it.
+                    println!("{:?}: ended by the limit", self.end);
+                }
                 return status;
             }
-            assert!(start.elapsed() < Duration::from_secs(60), "it goes on");
+            if start.elapsed() > Duration::from_secs(60) {
+                panic!("it goes on: {}", self.state());
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// What there is to know of an app that does not end: how far it came, and for what each of its
+    /// threads waits.
+    fn state(&self) -> String {
+        let threads = format!(
+            "(Get-Process -Id {}).Threads | Format-Table Id, ThreadState, WaitReason, \
+             TotalProcessorTime | Out-String -Width 120",
+            self.child.id()
+        );
+        let threads = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &threads])
+            .output();
+        let threads = threads.map(|all| String::from_utf8_lossy(&all.stdout).into_owned());
+        format!(
+            "end {:?}, entry {:?}, record {:?}, threads {}",
+            self.end,
+            find_at(&self.name),
+            self.record(),
+            threads.unwrap_or_else(|error| error.to_string())
+        )
     }
 
     /// Closes it as Windows does at a sign-out, once it answers.
@@ -139,6 +173,20 @@ fn a_crash_leaves_its_distance_from_the_start_of_the_program() {
         assert_eq!(module, Module::Tasklumen, "{end}");
         assert!(offset > 0);
     }
+}
+
+/// A window that hangs is worse than one that has gone.
+#[test]
+fn a_crash_that_something_holds_ends_the_app_anyway() {
+    let mut apps = [Some(SERVER), None].map(|server| {
+        let name = format!("Hangs.{}", server.is_some());
+        App::start(&name, server, "always", "hangs")
+    });
+    let [with_a_server, without] = &mut apps;
+    assert_eq!(with_a_server.ends().code(), Some(exit::CRASH_HELD as i32));
+    read(&with_a_server.record().expect("a record"));
+    assert_eq!(without.ends().code(), Some(exit::CRASH_HELD as i32));
+    assert_eq!(without.record(), None);
 }
 
 #[test]

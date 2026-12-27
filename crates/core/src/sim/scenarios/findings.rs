@@ -172,6 +172,22 @@ pub(super) fn disks() -> Vec<Scenario> {
         .from(5, app("Harbor Sync").writes('E', 14.0))
         .from(5, disk('E').is_busy(0.99, 200.0))
         .and_also(V::DiskBusyOther),
+        Scenario::on(
+            slow().with_usb_stick('E'),
+            "a hard disk is read, and four times as much is unpacked to a fast stick",
+        )
+        .from(5, explorer.reads('C', 50.0))
+        .from(5, explorer.writes('E', 200.0))
+        .from(5, disk('C').is_busy(1.0, 60.0))
+        .ends_with(V::DiskBusyLikely),
+        Scenario::on(
+            slow().with_usb_stick('E'),
+            "one app reads a hard disk, and another one fills a fast stick",
+        )
+        .from(5, backup.reads('C', 50.0))
+        .from(5, explorer.writes('E', 120.0))
+        .from(5, disk('C').is_busy(1.0, 60.0))
+        .ends_with(V::DiskBusy),
         Scenario::on(slow(), "a disk that gets nothing done")
             .from(5, disk('C').is_stuck())
             .ends_with(V::DiskSilent),

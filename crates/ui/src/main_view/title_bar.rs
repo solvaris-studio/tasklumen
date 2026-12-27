@@ -3,21 +3,22 @@
 //! move the window and which are its buttons. A part that moves the window is never the parent
 //! of something that can be clicked: Windows would take the click.
 
-use super::{IN_BROWSER, MainView, stops::Stop as _};
+use super::{IN_BROWSER, MainView, shapes::Shapes as _, stops::Stop as _};
 use crate::direction::Sides as _;
 use crate::{
-    now,
+    details, now, processes, spoken,
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    Context, Focusable as _, Font, InteractiveElement as _, IntoElement, ParentElement as _,
-    Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window,
+    Context, Focusable as _, Font, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, TextRun, Window,
     WindowControlArea,
     component::{Icon, IconName, Sizable as _, input::Input},
     div, font,
     prelude::FluentBuilder as _,
     px,
 };
+use std::time::Duration;
 use tasklumen_core::model::{Page, Snapshot};
 
 /// The height of the bar.
@@ -27,7 +28,47 @@ const BUTTON: f32 = 46.;
 /// The glyphs of the caption buttons, as Windows draws them.
 pub(super) const GLYPHS: &str = "Segoe MDL2 Assets";
 
+/// The typing rests when no key came for this long.
+const RESTS: Duration = Duration::from_secs(1);
+
 impl MainView {
+    /// Has the search field say how many it found, "Search processes, 4 of 312", for a screen
+    /// reader. The field of the component library takes no description, and Windows gets its
+    /// placeholder only while it is empty, so its name says it. It waits until the typing rests, so
+    /// that not every key brings a new number.
+    pub(super) fn tell_hits(&mut self, cx: &mut Context<Self>) {
+        if self.table.filter.trim().is_empty() {
+            self.search_rests = None;
+            self.search_hits = None;
+            return;
+        }
+        self.search_rests = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RESTS).await;
+            let _ = this.update(cx, |this, cx| {
+                this.count_hits();
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Counts what the search finds now, for the name of the field.
+    pub(super) fn count_hits(&mut self) {
+        let snapshot = self.latest();
+        self.search_hits = self.hits(snapshot.as_deref());
+    }
+
+    /// "4 of 312", what the search finds in this snapshot. On Details the field searches that page,
+    /// and everywhere else Processes (`system.md` 10.7).
+    pub(super) fn hits(&self, snapshot: Option<&Snapshot>) -> Option<String> {
+        if self.table.filter.trim().is_empty() {
+            None
+        } else if self.page == Page::Details {
+            details::hits(snapshot, &self.table.filter, &self.texts)
+        } else {
+            processes::table(snapshot, &self.table, &self.texts).map(|table| table.count)
+        }
+    }
+
     pub(super) fn title_bar(
         &self,
         snapshot: Option<&Snapshot>,
@@ -55,7 +96,7 @@ impl MainView {
             .ps(px(14.))
             .gap(px(12.))
             .window_control_area(WindowControlArea::Drag)
-            .child(logo(20.))
+            .child(logo(now::finds(snapshot), palette))
             .child(
                 div()
                     .font_family(body.family)
@@ -101,6 +142,8 @@ impl MainView {
             .map(|words| {
                 div()
                     .id("finding")
+                    .role(Role::Link)
+                    .aria_label(words.clone())
                     .flex()
                     .reading()
                     .items_center()
@@ -112,7 +155,7 @@ impl MainView {
                     .font_family(body.family)
                     .text_size(body.size)
                     .text_color(palette.ink_2)
-                    .hover(|style| style.bg(palette.well))
+                    .pointed_face(Some(palette.well), palette)
                     .child(words)
                     .stop(palette)
                     // After the page, with the search field.
@@ -146,6 +189,8 @@ impl MainView {
                     .gap(px(4.))
                     .children(hits.map(|hits| {
                         div()
+                            // For the tests. A release build leaves it out.
+                            .debug_selector(|| format!("search-hits-{hits}"))
                             .font_family(small.family)
                             .text_size(small.size)
                             .text_color(palette.ink_2)
@@ -156,6 +201,8 @@ impl MainView {
                             .id("search-clear")
                             // For the tests. A release build leaves it out.
                             .debug_selector(|| "search-clear".into())
+                            .role(Role::Button)
+                            .aria_label(label("search-clear"))
                             .flex()
                             .reading()
                             .items_center()
@@ -164,7 +211,7 @@ impl MainView {
                             .rounded(px(4.))
                             .cursor_pointer()
                             .text_color(palette.ink_2)
-                            .hover(|style| style.bg(palette.well))
+                            .pointed_face(Some(palette.well), palette)
                             .child(Icon::new(IconName::Close).small())
                             .stop(palette)
                             .tab_index(1)
@@ -189,13 +236,9 @@ impl MainView {
             .pe(px(6.))
             .gap(px(8.))
             .rounded(px(4.))
-            .bg(palette.layer)
-            .border_1()
-            .border_color(if focused {
-                palette.accent
-            } else {
-                palette.control_edge
-            })
+            .id("search-field")
+            .debug_selector(|| "search-field".into())
+            .field(focused, palette)
             .text_color(palette.ink_2)
             .child(Icon::new(IconName::Search).small())
             .child(
@@ -204,7 +247,11 @@ impl MainView {
                         .appearance(false)
                         // The Tab key comes here after the page.
                         .tab_index(1)
-                        .aria_label(label("search")),
+                        .role(Role::SearchInput)
+                        .aria_label(match &self.search_hits {
+                            Some(hits) => spoken::both(&self.texts, &label("search"), hits),
+                            None => label("search"),
+                        }),
                 ),
             )
             .children(after);
@@ -299,7 +346,7 @@ fn caption(
     } else {
         (palette.well, palette.ink)
     };
-    div()
+    let button = div()
         .id(id)
         // For the tests. A release build leaves it out.
         .debug_selector(move || id.to_owned())
@@ -314,36 +361,80 @@ fn caption(
         .text_size(px(10.))
         .text_color(if active { palette.ink } else { palette.ink_3 })
         .window_control_area(area)
-        .hover(move |style| style.bg(hover).text_color(hover_glyph))
-        .child(glyph)
+        .child(glyph);
+    match palette.contrast {
+        Some(_) => button.pointed_face(None, palette),
+        None => button.hover(move |style| style.bg(hover).text_color(hover_glyph)),
+    }
 }
 
-/// The logo at this size: the tile, three columns and the light that turns a corner
-/// (`assets/logo/app.svg`, drawn on a grid of 256).
-pub(super) fn logo(size: f32) -> impl IntoElement {
-    let unit = size / 256.;
-    let at = |x: f32, y: f32, w: f32, h: f32, colour: u32| {
+/// The logo, 20 by 20: the tile, three columns and the light that turns a corner. The light is on only
+/// while the sentence names something that slows the PC down (`system.md` 17).
+fn logo(is_lit: bool, palette: &Palette) -> impl IntoElement + use<> {
+    const SIZE: f32 = 20.;
+    let at = |x: f32, y: f32, w: f32, h: f32, colour: Hsla| {
         div()
             .absolute()
-            .left(px(x * unit))
-            .top(px(y * unit))
-            .w(px(w * unit))
-            .h(px(h * unit))
-            .bg(gpui_kit::rgb(colour))
+            .left(px(x))
+            .top(px(y))
+            .w(px(w))
+            .h(px(h))
+            .bg(colour)
     };
-    let corner: Pixels = px(40. * unit);
-    div()
+    // Drawn on a grid of 256 (`assets/logo/app.svg`).
+    let unit = SIZE / 256.;
+    let tile = div()
         .relative()
         .flex_none()
-        .size(px(size))
-        .rounded(corner)
-        .overflow_hidden()
+        .size(px(SIZE))
+        .rounded(px(40. * unit));
+    if palette.contrast.is_some() {
+        // One drawing in the colour of the text, on whole pixels. Without a finding the light is an
+        // outline.
+        let light: &[_] = if is_lit {
+            &[(6., 2., 12., 2.), (10., 4., 4., 15.)]
+        } else {
+            &[
+                (6., 2., 12., 1.),
+                (6., 3., 1., 1.),
+                (17., 3., 1., 1.),
+                (6., 4., 5., 1.),
+                (13., 4., 5., 1.),
+                (10., 5., 1., 14.),
+                (13., 5., 1., 14.),
+            ]
+        };
+        let columns = [(3., 14., 1., 5.), (7., 8., 1., 11.), (16., 11., 1., 8.)];
+        let ink = palette.ink;
+        return tile
+            .children(
+                columns
+                    .iter()
+                    .chain(light)
+                    .map(|(x, y, w, h)| at(*x, *y, *w, *h, ink)),
+            )
+            .child(
+                // Last, so that its line lies over the feet of the columns.
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(40. * unit))
+                    .border_1()
+                    .border_color(ink),
+            );
+    }
+    let on_grid = |x: f32, y: f32, w: f32, h: f32, colour: u32| {
+        let colour = gpui_kit::rgb(colour).into();
+        at(x * unit, y * unit, w * unit, h * unit, colour)
+    };
+    let light = if is_lit { 0xFFC247 } else { 0xBCC6C0 };
+    tile.overflow_hidden()
         .bg(gpui_kit::rgb(0x1E2420))
         .border(px((8. * unit).max(0.5)))
         .border_color(gpui_kit::rgb(0x66726B))
-        .child(at(32., 176., 32., 80., 0x7D8982))
-        .child(at(80., 112., 32., 144., 0x7D8982))
-        .child(at(192., 144., 32., 112., 0x7D8982))
-        .child(at(80., 32., 144., 24., 0xFFC247))
-        .child(at(128., 56., 48., 200., 0xFFC247))
+        .child(on_grid(32., 176., 32., 80., 0x7D8982))
+        .child(on_grid(80., 112., 32., 144., 0x7D8982))
+        .child(on_grid(192., 144., 32., 112., 0x7D8982))
+        .child(on_grid(80., 32., 144., 24., light))
+        .child(on_grid(128., 56., 48., 200., light))
 }

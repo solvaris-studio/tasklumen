@@ -91,7 +91,7 @@ struct Handle {
 
 /// What the thread and everybody else use.
 struct Shared {
-    pc: PcFacts,
+    pc: Mutex<PcFacts>,
     memory: MemStore,
     gate: Mutex<Gate>,
     schedule: Mutex<Schedule>,
@@ -151,9 +151,15 @@ impl SqliteStore {
         Self::with_limits(pc, Limits::default())
     }
 
+    /// For a store that had to be there before the facts were known. Call it before anything is
+    /// recorded.
+    pub fn measured_on(&self, pc: PcFacts) {
+        *self.0.shared.pc.lock() = pc;
+    }
+
     fn with_limits(pc: PcFacts, limits: Limits) -> Self {
         let shared = Shared {
-            pc,
+            pc: Mutex::new(pc),
             memory: MemStore::default(),
             gate: Mutex::default(),
             schedule: Mutex::default(),
@@ -217,6 +223,12 @@ impl SqliteStore {
 
     pub fn set_window_open(&self, is_open: bool) {
         self.0.shared.schedule.lock().is_window_open = is_open;
+    }
+
+    /// The user did not want a history until now, so nothing that comes in may say anything about
+    /// the time before the next frame. Not at a start with a history that was on.
+    pub fn begin_anew(&self) {
+        self.0.shared.memory.begin_anew();
     }
 
     /// Until [`Self::resume`], nothing that comes in is recorded.

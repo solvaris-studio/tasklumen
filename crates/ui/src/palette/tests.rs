@@ -168,7 +168,6 @@ fn an_app_that_ended_stays_off_and_says_so() {
     let gone = GroupId(u32::MAX);
     let open = Open {
         query: "harbor".into(),
-        chosen: 0,
         apps: vec![
             Entry {
                 does: Does::Show(gone),
@@ -189,6 +188,7 @@ fn an_app_that_ended_stays_off_and_says_so() {
                 on: true,
             },
         ],
+        ..Open::default()
     };
     let list = entries(&open, snapshot.as_deref(), &[], KEPT, &texts);
     assert_eq!(words(&list)[..2], ["Harbor Sync", "End Harbor Sync…"]);

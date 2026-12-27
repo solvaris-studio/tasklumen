@@ -461,11 +461,29 @@ fn leader(now: &Now<'_>, sweep: &Sweep, disk: &Disk) -> Option<Leader> {
     let all: Option<f64> = now.disks.iter().map(|disk| disk.between.bytes).sum();
     let here = disk.between.bytes.zip(all);
     let is_here = here.is_some_and(|(here, all)| here >= names.one_disk * all);
+    if !is_here && fits(names, disk, &sweep.of(group)?.amounts) == Some(false) {
+        return None;
+    }
     Some(Leader {
         group,
         level: if is_here { Level::Named } else { Level::Likely },
         amount,
     })
+}
+
+/// Whether the app can be the one that this disk works for. What the disk mostly does decides: an
+/// app that unpacks from here to another disk reads what is read here, and how much it writes there
+/// says nothing. Much more than this disk does was elsewhere, and much less leaves the most of it to
+/// others. `None`: nobody knows.
+fn fits(names: &thresholds::Names, disk: &Disk, app: &Amounts) -> Option<bool> {
+    let (read, written) = disk.between.read.zip(disk.between.written)?;
+    let (here, amount) = if read >= written {
+        (read, app.disk_read?)
+    } else {
+        (written, app.disk_written?)
+    };
+    // It can use both disks in the same way, so twice as much is still possible.
+    Some(names.fit_low * here <= amount && amount <= 2. * names.fit_high * here)
 }
 
 /// The app that asks Windows for most, if that is about as much as the disk moved.

@@ -183,9 +183,11 @@ menu-details = 显示详细信息
 menu-file = 打开文件所在的位置
 menu-copy = 复制名称和 PID
 end-title = 结束 { $app }？
+end-title-one = 结束 { $app }（PID { $pid }）？
 end-title-many = 结束 { $count } 个任务？
 end-text = 它将无法提示你保存。未保存的工作会丢失。
 end-text-many = 它们将无法提示你保存。未保存的工作会丢失。
+end-text-started = 它启动的所有内容也会结束，共 { $count } 个进程。它们将无法提示你保存。其中未保存的工作会丢失。
 end-text-windows = 这是 Windows 的一部分。Windows 可能会停止工作或重启。
 end-cancel = 取消
 end-failed = 无法结束 { $app }。Windows 不允许。
@@ -376,6 +378,8 @@ startup-failed = 无法读取随 Windows 启动的应用。
 startup-nothing = 没有应用随 Windows 启动。
 startup-on = 随 Windows 启动
 startup-off = 不启动
+startup-starts-with = { $app } 随 Windows 启动
+startup-asks = Windows 会请求批准
 startup-name = 名称
 startup-impact = 拖慢启动
 startup-publisher = 发布者
@@ -439,6 +443,11 @@ value-per-second = 每秒 { $count }
 value-active = 忙碌 { $pct }
 value-uptime = { $days } 天 { $hours } 小时
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = 无法读取设置文件，因此不会录制任何内容，也无法在此处更改设置。Tasklumen 会继续重试几秒钟，并在下次启动时再次重试。
+settings-damaged = 设置文件已损坏，因此 Tasklumen 恢复使用默认设置。不录制的应用列表也已清空。
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = 历史记录
@@ -495,7 +504,7 @@ ask-delete-all = 删除全部历史记录？
 ask-delete-all-text = 最近 { $days } 天的历史记录将从这台电脑上移除，无法恢复。你的设置会保留。
 ask-delete-hour = 删除最近一小时的历史记录？
 ask-delete-day = 删除最近 24 小时的历史记录？
-ask-delete-part-text = 它无法恢复。你的设置会保留。
+ask-delete-part-text = “应用历史记录”按整天累计，因此这段时间涉及的每一天在那里都会被完全删除。删除的历史记录无法恢复。你的设置会保留。
 ask-delete-button = 删除
 ask-turn-off = 关闭历史记录？
 ask-turn-off-text = 最近 { $days } 天的历史记录将从这台电脑上移除，从现在起不再保存任何内容。它无法恢复。
@@ -603,6 +612,7 @@ settings-updates-newer = 版本 { $version } 已发布。版本页面上它的�
 settings-updates-scoop = 版本 { $version } 已发布。Scoop 会更新这个副本：scoop update tasklumen
 settings-updates-unverified = 无法验证更新信息，所以没有保存任何内容。
 settings-updates-unconfirmed = 无法确认这是最新版本。
+settings-updates-unpublished = GitHub 上目前没有更新信息。Tasklumen 稍后会再次询问。
 settings-updates-unreachable = 无法连接到 GitHub。Tasklumen 稍后会再次询问。
 settings-updates-now = 立即检查
 settings-updates-here = 版本 { $version } 已发布，这个副本可以安装它。
@@ -723,6 +733,17 @@ look-when = { $from } 至 { $to }，{ $length }。
 look-show-app = 在“进程”中显示 { $app }
 look-app-gone = { $app } 现在没有运行。
 look-open = 回顾
+look-range-off = 历史记录没有保留这么久。
+look-list = 拖慢电脑的原因
+look-row = { $time }，{ $title }，{ $length }
+look-row-day = { $day }，{ $time }，{ $title }，{ $length }
+look-picture = { $range }。{ $times }。{ $count ->
+    [0] 没有任何内容高于这条线。
+   *[other] { $count } 次高于这条线。
+}
+look-picture-gap = { $times }，{ $words }。
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }。{ $times }。
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -746,6 +767,18 @@ theme-refused = 这个文件不是 Tasklumen 主题。
 
 ## For the screen reader only
 
+a11y-head = { $head }。{ $text }
+a11y-percent = 百分之 { $value }
+a11y-kilobytes = { $value } 千字节
+a11y-megabytes = { $value } 兆字节
+a11y-gigabytes = { $value } 吉字节
+a11y-kilobits = { $value } 千比特
+a11y-megabits = { $value } 兆比特
+a11y-gigabits = { $value } 吉比特
+a11y-per-second = 每秒 { $value }
+a11y-hours = { $count } 小时
+a11y-minutes = { $count } 分钟
+a11y-seconds = { $count } 秒
 a11y-column = { $app }，{ $value }
 a11y-column-lit = { $app }，{ $value }，句中提到
 a11y-row-lit = { $name }，句中提到
@@ -773,11 +806,13 @@ a11y-range = 显示的时间段
 a11y-core = 内核 { $core }，现在 { $now }，最高 { $high }
 a11y-core-two = 内核 { $core }，第一个线程现在 { $now }，最高 { $high }，第二个线程现在 { $other }，最高 { $other-high }
 a11y-thread = 线程 { $core }，现在 { $now }，最高 { $high }
+a11y-sorted-a = 按{ $column }排序，从 A 到 Z
 a11y-sorted = 按{ $column }排序，从大到小
 a11y-sorted-up = 按{ $column }排序，从小到大
 
 ## The names of groups that are parts of Windows
 title-shared-host = 服务主机（{ $count } 个服务）
+title-nothing-to-see = （没有可见字符的名称）
 title-virtual-machines = 虚拟机
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -875,6 +910,7 @@ find-folder-itself = 文件夹本身
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } 及另外 { $count } 个
 find-more = 及另外 { $count } 个
+find-rows-more = 还有 { $count } 个连接未显示。
 find-so-far = 目前 { $count } 个
 find-entries = { $count } 个条目
 find-state-waiting = 等待连接

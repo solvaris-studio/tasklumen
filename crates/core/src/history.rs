@@ -8,8 +8,8 @@ mod downsample;
 mod mem_store;
 
 pub use control::{
-    AppHistory, Deletion, Erasing, HistoryControl, HistoryState, KEEP_DAYS, LookBack, NoFile,
-    NotRecorded, not_recorded,
+    AppHistory, Choices, Deletion, Erasing, HistoryControl, HistoryState, KEEP_DAYS, LookBack,
+    NoFile, NotRecorded, not_recorded,
 };
 pub use downsample::{Downsampler, Gap, GapKind};
 pub use mem_store::MemStore;

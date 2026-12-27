@@ -172,6 +172,34 @@ fn the_next_start_finishes_what_was_not_possible() {
     assert!(bench.files_with(SECRET).is_empty());
 }
 
+/// The user looks for a moment every day, and the hourly job never runs.
+#[test]
+fn short_visits_also_delete_what_is_too_old() {
+    let mut bench = Bench::new();
+    bench.pc.apps = vec![Load::new("old.exe", 0.2)];
+    bench.verdict = pc::headline("old.exe");
+    bench.record(90);
+    let first = bench.last(HOUR);
+    bench.verdict = Verdict::checking();
+    let visits = |bench: &mut Bench, count| {
+        for _ in 0..count {
+            bench.restart(|pc| pc.off(20 * HOUR));
+            bench.pc.apps = vec![Load::new("new.exe", 0.2)];
+            bench.record(10);
+        }
+    };
+    visits(&mut bench, 30);
+    assert!(!bench.files_with("old.exe").is_empty(), "after 25 days");
+    visits(&mut bench, 10);
+    assert_eq!(bench.files_with("old.exe"), [""; 0], "after 33 days");
+    assert!(!bench.files_with("new.exe").is_empty());
+    let reader = bench.reader();
+    assert!(reader.minutes(first).is_empty());
+    assert_eq!(reader.verdicts(first), []);
+    assert_eq!(reader.app_totals(bench.last(40 * DAY)).len(), 1);
+    assert!(bench.is_in_use());
+}
+
 #[test]
 fn off_leaves_no_file_behind() {
     for is_reading in [false, true] {
@@ -209,6 +237,44 @@ fn off_leaves_no_file_behind() {
         bench.save();
         assert!(bench.is_in_use());
         assert_eq!(bench.reader().minutes(bench.last(10 * MINUTE)).len(), 10);
+    }
+}
+
+/// What an app did while the history was off, or before everything was deleted, is not in the file
+/// later either: no finding that reaches back, and no processor time.
+#[test]
+fn the_file_says_nothing_about_the_time_before_it() {
+    for is_off in [true, false] {
+        let mut bench = Bench::new();
+        bench.pc.apps = vec![Load::new("a.exe", 0.25)];
+        bench.verdict = pc::grown("a.exe", Mono(bench.pc.mono_ms));
+        bench.record(10 * MINUTE);
+        assert_eq!(bench.store.verdicts(bench.last(DAY)).len(), 1);
+
+        assert!(bench.store.delete_all(LONG));
+        if is_off {
+            assert!(bench.store.turn_off(&bench.file(), LONG));
+            bench.pc.wait(5 * 3_600_000);
+            bench.store.begin_anew();
+            bench.attach().unwrap();
+        }
+        bench.record(5 * MINUTE);
+        bench.save();
+        let always = bench.last(DAY);
+        assert_eq!(bench.store.verdicts(always), [], "{is_off}");
+        assert_eq!(bench.reader().verdicts(always), [], "{is_off}");
+        let totals = bench.reader().app_totals(always);
+        assert_eq!(totals.len(), 1, "{totals:?}");
+        // It takes one of the four processors.
+        assert!(
+            (290_000..=300_000).contains(&totals[0].cpu_ms),
+            "{totals:?}"
+        );
+
+        bench.verdict = pc::grown("a.exe", Mono(bench.pc.mono_ms));
+        bench.record(MINUTE);
+        bench.save();
+        assert_eq!(bench.reader().verdicts(bench.last(DAY)).len(), 1);
     }
 }
 

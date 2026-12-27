@@ -12,6 +12,7 @@ use tasklumen_i18n::{Sentence, Texts, Units, Value};
 
 use crate::now::{self, MISSING, app_of};
 use crate::processes::Measure;
+use crate::spoken;
 
 /// Columns in the chart of one minute.
 pub(crate) const SECONDS: usize = 60;
@@ -182,40 +183,9 @@ pub(crate) fn why(texts: &Texts, why: Why) -> String {
 /// What the screen reader says of one value (`system.md` 15): "Processor, 62%", or "Temperature
 /// cannot be read, not available on this PC" where the page draws a dash.
 fn heard(texts: &Texts, name: &str, value: Result<&str, Why>) -> String {
-    let name = Value::Text(name.to_owned());
-    let words = match value {
-        Ok(value) => {
-            let value = Value::Text(value.to_owned());
-            texts.text("a11y-reading", &[("resource", name), ("value", value)])
-        }
-        Err(reason) => {
-            let why = Value::Text(within(&self::why(texts, reason)));
-            match reason {
-                Why::NotSupported | Why::NeedsService | Why::AccessDenied => {
-                    texts.text("a11y-missing", &[("reading", name), ("why", why)])
-                }
-                // These say by themselves that there is no value: "Temperature, measuring".
-                Why::NotSampledYet | Why::SourceFailed | Why::Paused => {
-                    texts.text("a11y-reading", &[("resource", name), ("value", why)])
-                }
-            }
-        }
-    };
-    words.unwrap_or_default()
-}
-
-/// Words that begin a line, as they stand within one. Names keep their capital.
-fn within(words: &str) -> String {
-    let mut letters = words.chars();
-    match letters.next() {
-        Some(first)
-            if !["Windows", "Tasklumen"]
-                .iter()
-                .any(|name| words.starts_with(name)) =>
-        {
-            first.to_lowercase().chain(letters).collect()
-        }
-        _ => words.to_owned(),
+    match value {
+        Ok(value) => spoken::both(texts, name, value),
+        Err(why) => spoken::unread(texts, name, why),
     }
 }
 
@@ -272,7 +242,7 @@ fn drive(snapshot: &Snapshot, id: DiskId) -> String {
 fn nic_name(statics: &Statics, texts: &Texts, id: NicId) -> String {
     statics.nics.iter().find(|nic| nic.id == id).map_or_else(
         || text(texts, "resource-network"),
-        |nic| nic.name.to_string(),
+        |nic| texts.name(&nic.name).into_owned(),
     )
 }
 
@@ -281,7 +251,7 @@ fn gpu_name(statics: &Statics, texts: &Texts, id: GpuId) -> String {
         .gpus
         .iter()
         .find(|gpu| gpu.id == id)
-        .and_then(|gpu| gpu.name.value().map(ToString::to_string))
+        .and_then(|gpu| gpu.name.value().map(|name| texts.name(name).into_owned()))
         .unwrap_or_else(|| text(texts, "resource-graphics"))
 }
 
@@ -1017,11 +987,12 @@ pub(crate) fn facts(
                 Some(Media::Hdd) => Some("HDD"),
                 _ => None,
             };
-            let bus = info.and_then(|info| info.bus.value().cloned());
+            let bus =
+                info.and_then(|info| info.bus.value().map(|bus| texts.name(bus).into_owned()));
             let kind = match (kind, bus) {
                 (Some(kind), Some(bus)) => Sig::Value(format!("{kind} ({bus})")),
                 (Some(kind), None) => Sig::Value(kind.to_owned()),
-                (None, Some(bus)) => Sig::Value(bus.to_string()),
+                (None, Some(bus)) => Sig::Value(bus),
                 (None, None) => missing(Why::NotSupported),
             };
             add("fact-type", kind);
@@ -1043,7 +1014,7 @@ pub(crate) fn facts(
             add("fact-link-speed", link);
             let info = statics.nics.iter().find(|info| info.id == id);
             let adapter = info.map_or(missing(Why::NotSupported), |info| {
-                Sig::Value(info.description.to_string())
+                Sig::Value(texts.name(&info.description).into_owned())
             });
             add("fact-adapter", adapter);
             let address = |v4: bool| {

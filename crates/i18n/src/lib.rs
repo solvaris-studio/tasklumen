@@ -11,6 +11,7 @@
 //! [`unmarked`]; the command line and its JSON use English, which has none.
 
 mod evidence;
+mod heard;
 mod past;
 mod sentence;
 mod sure;
@@ -22,8 +23,11 @@ pub use sentence::{Sentence, Span};
 pub use units::Units;
 
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
-use tasklumen_core::model::Title;
-use tasklumen_core::rules::{Arg, Args, VariantId};
+use std::{borrow::Cow, sync::Arc};
+use tasklumen_core::language;
+use tasklumen_core::model::{SignalId, Title};
+use tasklumen_core::rules::{Arg, Args, ReasonId, VariantId, Verdict};
+use tasklumen_core::shown;
 use unic_langid::LanguageIdentifier;
 
 const EN_VERDICTS: &str = include_str!("../texts/en-verdicts.ftl");
@@ -117,14 +121,6 @@ const LANGUAGES: [Language; 9] = [
     ENGLISH, HEBREW, GERMAN, SPANISH, FRENCH, PORTUGUESE, RUSSIAN, CHINESE, JAPANESE,
 ];
 
-/// Chinese in its traditional letters, as in Taiwan, Hong Kong and Macau. Tasklumen has only the
-/// simplified ones, which these readers do not take for their own: the next language of the list
-/// is better.
-fn is_traditional_chinese(tag: &str) -> bool {
-    let mut parts = tag.split(['-', '_']);
-    parts.next() == Some("zh") && parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo"))
-}
-
 /// Around a value while a text is made, until the marks for the screen take their place.
 const VALUE_BEGIN: char = '\u{E003}';
 const VALUE_END: char = '\u{E004}';
@@ -150,10 +146,12 @@ fn has_rtl_letters(text: &str) -> bool {
 
 /// Every text of one language.
 pub struct Texts {
-    bundle: FluentBundle<FluentResource>,
+    bundle: Arc<FluentBundle<FluentResource>>,
     units: Units,
     /// The language reads from right to left, so values and paragraphs get their marks.
     rtl: bool,
+    /// See [`Texts::with_whole_names`].
+    whole_names: bool,
 }
 
 impl Texts {
@@ -179,22 +177,9 @@ impl Texts {
     /// The first language of the list that Tasklumen has, else English. Windows gives the list, the
     /// language the user prefers first: "he-IL", "en-US".
     pub fn for_languages<S: AsRef<str>>(preferred: &[S]) -> Self {
-        for tag in preferred {
-            let tag = tag.as_ref().to_ascii_lowercase();
-            if is_traditional_chinese(&tag) {
-                continue;
-            }
-            let code = match tag.split(['-', '_']).next() {
-                // "iw" is the old name of Hebrew, still found in some lists.
-                Some("iw") => "he",
-                Some(code) => code,
-                None => continue,
-            };
-            if let Some(language) = LANGUAGES.iter().find(|language| language.code == code) {
-                return Self::of(*language);
-            }
-        }
-        Self::english()
+        let code = language::Language::first_of(preferred).code();
+        let found = LANGUAGES.iter().find(|language| language.code == code);
+        Self::of(*found.unwrap_or(&ENGLISH))
     }
 
     /// English first, then the texts of the language over it.
@@ -215,9 +200,21 @@ impl Texts {
             bundle.add_resource_overriding(resource(text));
         }
         Self {
-            bundle,
+            bundle: Arc::new(bundle),
             units: language.units,
             rtl,
+            whole_names: false,
+        }
+    }
+
+    /// The same texts for what a program reads, such as JSON or a saved copy: of a long name nothing
+    /// is left out there. It still stands on one line, without what nobody sees.
+    pub fn with_whole_names(&self) -> Self {
+        Self {
+            bundle: self.bundle.clone(),
+            units: self.units,
+            rtl: self.rtl,
+            whole_names: true,
         }
     }
 
@@ -288,7 +285,11 @@ impl Texts {
     pub fn marked_with(&self, id: &str, args: &Args, more: &[(&str, Value)]) -> Sentence {
         let mut values = FluentArgs::new();
         for (name, value) in more {
-            values.set(*name, self.fluent(value));
+            let value = match value {
+                Value::Text(text) => Value::Text(sentence::value(text)),
+                number => number.clone(),
+            };
+            values.set(*name, self.fluent(&value));
         }
         for (name, arg) in args.iter() {
             let value = match arg {
@@ -306,10 +307,53 @@ impl Texts {
         sentence
     }
 
+    /// The line below the sentence. If readings are missing, it names them. `None`: there is no
+    /// reason, or nobody can name a reading that is missing.
+    pub fn reason(&self, verdict: &Verdict) -> Option<Sentence> {
+        let proof = verdict.proof.as_ref()?;
+        let id = proof.reason.name();
+        if proof.reason != ReasonId::UnsureMissing {
+            return Some(self.marked(id, &proof.args));
+        }
+        let central = Verdict::CENTRAL.iter();
+        let missing = central.filter(|signal| verdict.missing.contains(signal));
+        let names = missing.filter_map(|signal| {
+            let name = match signal {
+                SignalId::CpuTotal => "reading-processor",
+                SignalId::MemAvailable => "reading-memory",
+                SignalId::DiskActive => "reading-disk",
+                _ => return None,
+            };
+            self.format(name, &FluentArgs::new())
+        });
+        let names = names.reduce(|first, second| {
+            let mut both = FluentArgs::new();
+            both.set("first", first);
+            both.set("second", second);
+            self.format("list-join", &both).unwrap_or_default()
+        })?;
+        Some(self.marked_with(id, &proof.args, &[("names", Value::Text(names))]))
+    }
+
+    /// A name that somebody else chose, fit to show: see [`shown`]. If there is nothing to see in it,
+    /// it says that.
+    pub fn name<'a>(&self, raw: &'a str) -> Cow<'a, str> {
+        let name = if self.whole_names {
+            shown::line(raw)
+        } else {
+            shown::name(raw)
+        };
+        if name.is_empty() {
+            let words = self.text("title-nothing-to-see", &[]);
+            return Cow::Owned(words.unwrap_or_else(|| "?".to_owned()));
+        }
+        name
+    }
+
     /// The name of a group, as people see it.
     pub fn title(&self, title: &Title) -> String {
         match title {
-            Title::Name(name) | Title::ServiceHost(name) => name.to_string(),
+            Title::Name(name) | Title::ServiceHost(name) => self.name(name).into_owned(),
             Title::SharedHost(count) => self
                 .text(
                     "title-shared-host",
@@ -325,7 +369,7 @@ impl Texts {
     /// One value as it is written in the language of the user: "4.1 GB", "Northwind Browser".
     pub fn arg(&self, arg: &Arg) -> String {
         match self.value(arg) {
-            Value::Text(text) => text,
+            Value::Text(text) | Value::Written(text) => text,
             Value::Number(number) => number.to_string(),
         }
     }
@@ -361,6 +405,9 @@ impl Texts {
 pub enum Value {
     Text(String),
     Number(f64),
+    /// A number as it is written, "5,0". Its decimals count for the plural form, also when they
+    /// are 0: "1 gigabyte", but "1.0 gigabytes".
+    Written(String),
 }
 
 impl Value {
@@ -368,6 +415,9 @@ impl Value {
         match self {
             Self::Text(text) => FluentValue::from(text.clone()),
             Self::Number(number) => FluentValue::from(*number),
+            Self::Written(number) => {
+                FluentValue::try_number(&number.replace(',', ".")).into_owned()
+            }
         }
     }
 }

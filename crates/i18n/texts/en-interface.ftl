@@ -191,9 +191,11 @@ menu-details = Show details
 menu-file = Open file location
 menu-copy = Copy name and PID
 end-title = End { $app }?
+end-title-one = End { $app } (PID { $pid })?
 end-title-many = End { $count } tasks?
 end-text = It cannot ask you to save. Unsaved work is lost.
 end-text-many = They cannot ask you to save. Unsaved work is lost.
+end-text-started = This also ends everything it started, { $count } processes in all. They cannot ask you to save. Unsaved work in them is lost.
 end-text-windows = This is part of Windows. Windows may stop working or restart.
 end-cancel = Cancel
 end-failed = { $app } could not be ended. Windows does not allow this.
@@ -413,6 +415,8 @@ startup-failed = The apps that start with Windows cannot be read.
 startup-nothing = No app starts with Windows.
 startup-on = Start with Windows
 startup-off = Do not start
+startup-starts-with = { $app } starts with Windows
+startup-asks = Windows will ask you to approve
 startup-name = Name
 startup-impact = Slows the start
 startup-publisher = Publisher
@@ -485,6 +489,11 @@ value-per-second = { $count } per second
 value-active = { $pct } busy
 value-uptime = { $days } days { $hours } h
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = The settings file cannot be read, so nothing is recorded and nothing can be changed here. Tasklumen goes on trying for a few seconds, and again at its next start.
+settings-damaged = The settings file was damaged, so Tasklumen uses the defaults again. The list of apps that are not recorded is empty too.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = History
@@ -547,7 +556,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Delete the history of the last hour?
 ask-delete-day = Delete the history of the last 24 hours?
-ask-delete-part-text = It cannot be brought back. Your settings stay.
+ask-delete-part-text = App history adds up whole days, so every day that this time touches is deleted there completely. Deleted history cannot be brought back. Your settings stay.
 ask-delete-button = Delete
 ask-turn-off = Turn off the history?
 ask-turn-off-text = { $days ->
@@ -661,6 +670,7 @@ settings-updates-newer = Version { $version } is out. Its setup on the releases 
 settings-updates-scoop = Version { $version } is out. Scoop updates this copy: scoop update tasklumen
 settings-updates-unverified = The update information could not be verified, so nothing was kept of it.
 settings-updates-unconfirmed = Could not confirm that this is the latest version.
+settings-updates-unpublished = There is no update information on GitHub right now. Tasklumen asks again later.
 settings-updates-unreachable = GitHub could not be reached. Tasklumen asks again later.
 settings-updates-now = Check now
 settings-updates-here = Version { $version } is out, and this copy can install it.
@@ -815,6 +825,19 @@ look-when = From { $from } to { $to }, { $length }.
 look-show-app = Show { $app } in Processes
 look-app-gone = { $app } is not running now.
 look-open = Look back
+look-range-off = The history is not kept that long.
+# For the screen reader: the list, a row of it, and the picture, { $times } being "14:05 yesterday to now".
+look-list = What slowed the PC down
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nothing was above the line.
+    [one] Once above the line.
+   *[other] { $count } times above the line.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -844,6 +867,45 @@ theme-refused = This file is not a Tasklumen theme.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
+a11y-percent = { $value } percent
+a11y-kilobytes = { $count ->
+    [one] { $value } kilobyte
+   *[other] { $value } kilobytes
+}
+a11y-megabytes = { $count ->
+    [one] { $value } megabyte
+   *[other] { $value } megabytes
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } gigabyte
+   *[other] { $value } gigabytes
+}
+a11y-kilobits = { $count ->
+    [one] { $value } kilobit
+   *[other] { $value } kilobits
+}
+a11y-megabits = { $count ->
+    [one] { $value } megabit
+   *[other] { $value } megabits
+}
+a11y-gigabits = { $count ->
+    [one] { $value } gigabit
+   *[other] { $value } gigabits
+}
+a11y-per-second = { $value } per second
+a11y-hours = { $count ->
+    [one] { $count } hour
+   *[other] { $count } hours
+}
+a11y-minutes = { $count ->
+    [one] { $count } minute
+   *[other] { $count } minutes
+}
+a11y-seconds = { $count ->
+    [one] { $count } second
+   *[other] { $count } seconds
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, named in the sentence
 a11y-row-lit = { $name }, named in the sentence
@@ -873,11 +935,13 @@ a11y-range = Time shown
 a11y-core = Core { $core }, now { $now }, highest { $high }
 a11y-core-two = Core { $core }, first thread now { $now }, highest { $high }, second thread now { $other }, highest { $other-high }
 a11y-thread = Thread { $core }, now { $now }, highest { $high }
+a11y-sorted-a = Sorted by { $column }, from A to Z
 a11y-sorted = Sorted by { $column }, largest first
 a11y-sorted-up = Sorted by { $column }, smallest first
 
 ## The names of groups that are parts of Windows
 title-shared-host = Service host ({ $count } services)
+title-nothing-to-see = (name without visible characters)
 title-virtual-machines = Virtual machines
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -984,6 +1048,10 @@ find-folder-itself = The folder itself
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } and { $count } more
 find-more = and { $count } more
+find-rows-more = { $count ->
+    [one] { $count } more connection is not shown.
+   *[other] { $count } more connections are not shown.
+}
 find-so-far = { $count } so far
 find-entries = { $count ->
     [one] { $count } entry

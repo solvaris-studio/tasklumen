@@ -19,7 +19,7 @@ use std::{
     collections::HashMap,
     fs, mem,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Once},
     time::Duration,
 };
 use tasklumen_core::model::{
@@ -251,11 +251,28 @@ fn open(number: u32) -> Result<Device, Why> {
 
 /// The numbers can have gaps.
 fn numbers() -> Result<Vec<u32>, Why> {
-    let names = device_names()?;
-    let number = |name: &String| name.strip_prefix("PhysicalDrive")?.parse().ok();
+    Ok(numbers_in(&device_names()?))
+}
+
+/// Every program can add names for the user who runs it. So each number counts once, and only if it
+/// is written as Windows does it.
+fn numbers_in(names: &[String]) -> Vec<u32> {
+    /// No PC has so many disks.
+    const MOST: usize = 256;
+    let number = |name: &String| {
+        let digits = name.strip_prefix("PhysicalDrive")?;
+        let number: u32 = digits.parse().ok()?;
+        (number.to_string() == digits).then_some(number)
+    };
     let mut numbers: Vec<u32> = names.iter().filter_map(number).collect();
     numbers.sort_unstable();
-    Ok(numbers)
+    numbers.dedup();
+    if numbers.len() > MOST {
+        static SAID: Once = Once::new();
+        SAID.call_once(|| log::warn!("only {MOST} of {} disks are read", numbers.len()));
+        numbers.truncate(MOST);
+    }
+    numbers
 }
 
 /// `None`: it sleeps.

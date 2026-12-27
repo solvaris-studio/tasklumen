@@ -3,7 +3,7 @@
 import init from "./demo.js";
 
 /** Two presses of Esc within this time leave the demo. One belongs to its window. */
-const TWICE_MS = 600;
+const TWICE_MS = 1000;
 /** How long a note stays. */
 const NOTE_MS = 6000;
 

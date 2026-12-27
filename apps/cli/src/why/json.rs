@@ -208,10 +208,11 @@ impl Said {
                 (Some(Basis::Reported) | None, _) => None,
             },
             sentence: Message::new(variant.name(), &args, texts),
-            reason: verdict
-                .proof
-                .as_ref()
-                .map(|proof| Message::new(proof.reason.name(), &proof.args, texts)),
+            reason: verdict.proof.as_ref().and_then(|proof| {
+                let text = clean(&texts.reason(verdict)?.plain());
+                let message = Message::new(proof.reason.name(), &proof.args, texts);
+                Some(Message { text, ..message })
+            }),
             how_sure: text::sure(answer, texts),
             headline: verdict
                 .headline
@@ -303,7 +304,7 @@ impl Row {
                 value: Amount::new(value, texts),
             },
             Evidence::Process { id, name } => Self::Process {
-                name: clean(name),
+                name: texts.name(name).into_owned(),
                 pid: id.pid,
             },
         }

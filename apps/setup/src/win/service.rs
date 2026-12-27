@@ -17,6 +17,7 @@ use tasklumen_ipc::win::install::Install;
 use tasklumen_ipc::win::process::Process;
 use tasklumen_ipc::win::registry::{Hive, Registry};
 use tasklumen_ipc::win::sd::{LocalSd, SERVICE_SDDL};
+use tasklumen_ipc::win::shell::open_also_of_others;
 use tasklumen_ipc::win::wide::{Wide, from_pwstr};
 use windows::Win32::Foundation::{
     ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DATA, ERROR_INVALID_PARAMETER,
@@ -449,7 +450,8 @@ fn process_of(service: &ScHandle) -> Result<Option<Process>> {
         if pid == 0 {
             return Ok(None);
         }
-        match Process::open(pid, PROCESS_TERMINATE) {
+        // It runs as Windows itself, and an administrator alone may not end such a process.
+        match open_also_of_others(|| Process::open(pid, PROCESS_TERMINATE)) {
             Err(error) if error.is(ERROR_INVALID_PARAMETER) => {}
             Err(error) => return Err(error),
             // As long as Windows calls it the one of the service, the number has no new owner.

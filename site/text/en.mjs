@@ -1,14 +1,16 @@
-// The words of the site in English. `he.mjs` has the same names; the build stops if one is missing.
+// The words of the site in English. The other languages have the same names; the build stops if one is missing.
 // Values may use the Markdown of `lib/markdown.mjs`. A link that begins with / leads to the page in
 // the language of the text.
 
 export default {
+  code: 'en',
   lang: 'en',
   dir: 'ltr',
   locale: 'en_US',
   path: '/',
   name: 'English',
 
+  language: 'Language',
   skip: 'Skip to the content',
   menu: 'Pages',
   nav: { download: 'Download', news: 'What is new', help: 'Help', privacy: 'Privacy' },
@@ -19,7 +21,7 @@ export default {
       'Tasklumen opens with one plain sentence about what is slowing your PC down, shows the evidence and says what you can do. Free and open source, for Windows 10 and 11.',
     heading: 'A task manager for Windows that tells you why your PC is slow.',
     lead: 'It opens with a conclusion: one plain sentence about what is slowing the PC down, the evidence for it, and what you can do. The numbers are one click away. It suggests and you decide.',
-    get: 'Download the beta',
+    get: 'Download Tasklumen',
     getNote: 'Free and open source, for Windows 10 22H2 and Windows 11.',
 
     stories: 'What is slowing this PC down?',
@@ -78,7 +80,7 @@ export default {
     ],
 
     download: 'Download',
-    version: 'Version {version}, released on {date}. It is a public beta: it is not finished.',
+    version: 'Version {version}, released on {date}.',
     firstStart: 'Before the first start',
     firstStartText: 'The files are not signed yet. Windows does not know them, so it may warn you.',
     firstStartList: [
@@ -102,15 +104,15 @@ export default {
 
     measured: 'What we measured',
     measuredText:
-      'Measured on one PC with Windows 11 x64: version {version} as people download it, as a portable copy, while other programs used {othersLow} to {othersHigh} of the processor. Your PC will give other numbers.',
+      'Measured on one PC with Windows 11 x64: a release build of version {version}, as a portable copy, while other programs used {othersLow} to {othersHigh} of the processor. Your PC will give other numbers.',
     measuredHead: ['What', 'Result', 'How it was measured'],
     measuredRows: [
       ['From the start to real data on the screen', '{start}', 'Median of {startRuns} warm starts'],
       ['Change to another page', '{page}', 'Median of {pageRuns} changes, at most {pageMost}'],
       ['Processor use with the window open', '{window}', '{windowMinutes} minutes, while it kept its history'],
-      ['Processor use as an icon in the tray', '{trayLow} to {trayHigh}', '2 minutes, and three turns of 30 seconds'],
+      ['Processor use as an icon in the tray', '{tray}', '2 minutes'],
     ],
-    measuredOpen: 'Not measured yet: memory over 8 hours. That run comes before version 1.0.',
+    measuredOpen: 'Memory was {memoryFirst} after the first minute and {memoryLast} after {memoryMinutes} minutes, {memoryMost} at most. What happens over days is not measured yet.',
 
     open: 'Open source',
     openText:

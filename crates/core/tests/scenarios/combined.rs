@@ -115,6 +115,9 @@ fn an_app_that_grows_explains_little_memory() {
         "Your PC is low on memory. Saltmarsh Backup has grown from 900 MB to 3.8 GB."
     );
     assert_eq!(story.also(), "");
+    // It was 900 MB in the first minute.
+    let since = story.last().headline.as_ref().unwrap().since;
+    assert!(since.0 - Pc::BEGINS.0 <= 90_000, "{since:?}");
 }
 
 #[test]

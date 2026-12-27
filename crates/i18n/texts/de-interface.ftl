@@ -189,9 +189,11 @@ menu-details = Details zeigen
 menu-file = Dateispeicherort öffnen
 menu-copy = Name und PID kopieren
 end-title = { $app } beenden?
+end-title-one = { $app } (PID { $pid }) beenden?
 end-title-many = { $count } Tasks beenden?
 end-text = Es kann nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
 end-text-many = Sie können nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit geht verloren.
+end-text-started = Damit endet auch alles, was es gestartet hat, zusammen { $count } Prozesse. Sie können nicht nachfragen, ob gespeichert werden soll. Nicht gespeicherte Arbeit darin geht verloren.
 end-text-windows = Das ist ein Teil von Windows. Windows funktioniert dann vielleicht nicht mehr oder startet neu.
 end-cancel = Abbrechen
 end-failed = { $app } konnte nicht beendet werden. Windows lässt das nicht zu.
@@ -410,6 +412,8 @@ startup-failed = Die Apps, die mit Windows starten, können nicht gelesen werden
 startup-nothing = Keine App startet mit Windows.
 startup-on = Mit Windows starten
 startup-off = Nicht starten
+startup-starts-with = { $app } startet mit Windows
+startup-asks = Windows fragt vorher um Erlaubnis
 startup-name = Name
 startup-impact = Bremst den Start
 startup-publisher = Herausgeber
@@ -482,6 +486,11 @@ value-per-second = { $count } pro Sekunde
 value-active = zu { $pct } ausgelastet
 value-uptime = { $days } Tage { $hours } Std.
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Die Datei der Einstellungen kann nicht gelesen werden. Deshalb wird nichts aufgezeichnet, und hier lässt sich nichts ändern. Tasklumen versucht es noch einige Sekunden und dann wieder beim nächsten Start.
+settings-damaged = Die Datei der Einstellungen war beschädigt, deshalb gelten wieder die Standardwerte. Auch die Liste der Apps, die nicht aufgezeichnet werden, ist leer.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Verlauf
@@ -544,7 +553,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Den Verlauf der letzten Stunde löschen?
 ask-delete-day = Den Verlauf der letzten 24 Stunden löschen?
-ask-delete-part-text = Er kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
+ask-delete-part-text = „App-Verlauf“ zählt ganze Tage zusammen. Deshalb wird dort jeder Tag, den dieser Zeitraum berührt, vollständig gelöscht. Ein gelöschter Verlauf kann nicht wiederhergestellt werden. Ihre Einstellungen bleiben.
 ask-delete-button = Löschen
 ask-turn-off = Den Verlauf ausschalten?
 ask-turn-off-text = { $days ->
@@ -658,6 +667,7 @@ settings-updates-newer = Version { $version } ist erschienen. Ihr Setup auf der 
 settings-updates-scoop = Version { $version } ist erschienen. Scoop aktualisiert diese Kopie: scoop update tasklumen
 settings-updates-unverified = Die Angaben zum Update konnten nicht geprüft werden, daher wurde nichts davon behalten.
 settings-updates-unconfirmed = Es ließ sich nicht bestätigen, dass dies die neueste Version ist.
+settings-updates-unpublished = Auf GitHub gibt es gerade keine Angaben zu Updates. Tasklumen fragt später erneut.
 settings-updates-unreachable = GitHub war nicht erreichbar. Tasklumen fragt später erneut.
 settings-updates-now = Jetzt suchen
 settings-updates-here = Version { $version } ist erschienen, und diese Kopie kann sie installieren.
@@ -812,6 +822,18 @@ look-when = Von { $from } bis { $to }, { $length }.
 look-show-app = { $app } in Prozesse zeigen
 look-app-gone = { $app } läuft gerade nicht.
 look-open = Rückblick
+look-range-off = So lange wird der Verlauf nicht aufbewahrt.
+look-list = Was den PC gebremst hat
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nichts lag über der Linie.
+    [one] Einmal über der Linie.
+   *[other] { $count }-mal über der Linie.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -841,6 +863,27 @@ theme-refused = Diese Datei ist kein Tasklumen-Design.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
+a11y-percent = { $value } Prozent
+a11y-kilobytes = { $value } Kilobyte
+a11y-megabytes = { $value } Megabyte
+a11y-gigabytes = { $value } Gigabyte
+a11y-kilobits = { $value } Kilobit
+a11y-megabits = { $value } Megabit
+a11y-gigabits = { $value } Gigabit
+a11y-per-second = { $value } pro Sekunde
+a11y-hours = { $count ->
+    [one] { $count } Stunde
+   *[other] { $count } Stunden
+}
+a11y-minutes = { $count ->
+    [one] { $count } Minute
+   *[other] { $count } Minuten
+}
+a11y-seconds = { $count ->
+    [one] { $count } Sekunde
+   *[other] { $count } Sekunden
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, im Satz genannt
 a11y-row-lit = { $name }, im Satz genannt
@@ -869,11 +912,13 @@ a11y-range = Gezeigter Zeitraum
 a11y-core = Kern { $core }, jetzt { $now }, höchster Wert { $high }
 a11y-core-two = Kern { $core }, erster Thread jetzt { $now }, höchster Wert { $high }, zweiter Thread jetzt { $other }, höchster Wert { $other-high }
 a11y-thread = Thread { $core }, jetzt { $now }, höchster Wert { $high }
+a11y-sorted-a = Sortiert nach { $column }, von A bis Z
 a11y-sorted = Sortiert nach { $column }, größte zuerst
 a11y-sorted-up = Sortiert nach { $column }, kleinste zuerst
 
 ## The names of groups that are parts of Windows
 title-shared-host = Diensthost ({ $count } Dienste)
+title-nothing-to-see = (Name ohne sichtbare Zeichen)
 title-virtual-machines = Virtuelle Computer
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -980,6 +1025,10 @@ find-folder-itself = Der Ordner selbst
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } und { $count } weitere
 find-more = und { $count } weitere
+find-rows-more = { $count ->
+    [one] { $count } weitere Verbindung wird nicht angezeigt.
+   *[other] { $count } weitere Verbindungen werden nicht angezeigt.
+}
 find-so-far = { $count } bisher
 find-entries = { $count ->
     [one] { $count } Eintrag

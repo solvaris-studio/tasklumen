@@ -11,7 +11,9 @@ use tasklumen_core::{
 };
 
 /// The page of a simulated PC, with its list.
-fn startup(cx: &mut TestAppContext) -> (Arc<SimProbe>, Entity<MainView>, &mut VisualTestContext) {
+pub(super) fn startup(
+    cx: &mut TestAppContext,
+) -> (Arc<SimProbe>, Entity<MainView>, &mut VisualTestContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::init);
     let source = sim(Story::Calm);
@@ -22,7 +24,12 @@ fn startup(cx: &mut TestAppContext) -> (Arc<SimProbe>, Entity<MainView>, &mut Vi
     (source, view, cx)
 }
 
-fn show(page: Page, source: &SimProbe, view: &Entity<MainView>, cx: &mut VisualTestContext) {
+pub(super) fn show(
+    page: Page,
+    source: &SimProbe,
+    view: &Entity<MainView>,
+    cx: &mut VisualTestContext,
+) {
     cx.update(|window, cx| view.update(cx, |view, cx| view.open_page(page, window, cx)));
     run_until(source, 6);
     cx.update(|_, cx| view.update(cx, |view, _| view.take_answers()));

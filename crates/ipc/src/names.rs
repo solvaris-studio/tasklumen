@@ -217,8 +217,12 @@ pub mod exit {
     /// because the user wants it, its app has not ended, or programs use its files. A copy that is
     /// gone ends with [`OK`], also if settings and history stay.
     pub const NOT_REMOVED: u32 = 14;
+    /// The app: it has crashed, and Windows had not ended it after some time.
+    pub const CRASH_HELD: u32 = 15;
 
-    /// Setup: it failed, and everything is as it was before.
+    /// Setup: it failed, and almost always everything is as it was before. If the way back failed
+    /// too, or the new version is in place and something around it is not done, the next setup
+    /// goes on there.
     pub const FAILED_AND_UNDONE: u32 = 1;
     /// Setup: another copy of Tasklumen is in use.
     pub const IN_USE: u32 = 2;
@@ -242,6 +246,9 @@ pub mod arg {
     /// App: a [`crate::ids::Nonce`] follows. Set the event [`super::object::ready`] when the
     /// window is there.
     pub const READY: &str = "--ready";
+    /// App: a nonce follows. An app with administrator rights has started this one in its place and
+    /// waits. Set the event [`super::object::ready`] once this one goes on without help.
+    pub const TAKES_OVER: &str = "--takes-over";
     /// App: measure the start.
     pub const STARTUP_BENCH: &str = "--startup-bench";
     /// App: a nonce follows. Start Windows Task Manager once and see who answers.

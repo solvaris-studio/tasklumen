@@ -106,6 +106,14 @@ fn started(
 static SAVED: std::sync::Mutex<Vec<(std::path::PathBuf, String)>> =
     std::sync::Mutex::new(Vec::new());
 
+/// What was written to one file, in order. The tests run beside each other and share the list, so
+/// each looks only at files of its own.
+fn saved(file: &std::path::Path) -> Vec<String> {
+    let saved = SAVED.lock().unwrap();
+    let to_it = saved.iter().filter(|(path, _)| path == file);
+    to_it.map(|(_, text)| text.clone()).collect()
+}
+
 fn save_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     let text = String::from_utf8_lossy(bytes).into_owned();
     SAVED.lock().unwrap().push((path.to_owned(), text));
@@ -256,6 +264,50 @@ fn a_task_is_ended_only_after_its_question_and_then_leaves_the_table(cx: &mut Te
         apps.iter()
             .all(|group| texts.title(&group.title) != "Lanternfish Video")
     );
+}
+
+#[gpui_kit::test]
+fn the_line_says_when_who_was_asked_to_close_has_closed(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::CpuHog);
+    let (view, cx, _) = open(source.clone(), cx);
+    run_until(&source, 40);
+    draw(cx);
+    let texts = Texts::english();
+    let target = |name: &str| {
+        let snapshot = source.latest();
+        let apps = snapshot.as_ref()?.apps.data.value()?;
+        let app = apps.iter().find(|app| texts.title(&app.title) == name)?;
+        crate::processes::target(snapshot.as_deref(), RowRef::App(app.id), &texts)
+    };
+    let note = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.note.clone());
+
+    let hog = target("Lanternfish Video").unwrap();
+    view.update(cx, |view, cx| {
+        view.page = crate::Page::Processes;
+        view.ask_to_close(&hog);
+        cx.notify();
+    });
+    // It still runs, and may ask whether to save something.
+    draw(cx);
+    let asked = "Asked. Lanternfish Video may be waiting for your answer.";
+    assert_eq!(note(cx).as_deref(), Some(asked));
+    run_until(&source, 42);
+    draw(cx);
+    assert_eq!(target("Lanternfish Video"), None);
+    let closed = "Lanternfish Video has closed.";
+    assert_eq!(note(cx).as_deref(), Some(closed));
+
+    // Another line that has come in its place stays.
+    let browser = target("Northwind Browser").unwrap();
+    view.update(cx, |view, _| {
+        view.ask_to_close(&browser);
+        view.note = Some("Something else.".to_owned());
+    });
+    run_until(&source, 44);
+    draw(cx);
+    assert_eq!(target("Northwind Browser"), None);
+    assert_eq!(note(cx).as_deref(), Some("Something else."));
 }
 
 #[gpui_kit::test]
@@ -788,7 +840,8 @@ fn app_history_shows_the_days_of_the_range_and_nothing_once_cleared(cx: &mut Tes
     let shown = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
             let view = view.read(cx);
-            crate::app_history::page(&view.app_history, view.history.state().keep, 0, &view.texts)
+            let state = view.history.state();
+            crate::app_history::page_with(&view.app_history, &state, 0, &view.texts)
         })
     };
     let week = shown(cx);
@@ -909,39 +962,36 @@ fn a_copy_goes_only_where_the_user_saves_it(cx: &mut TestAppContext) {
         cx.update(|_, cx| view.update(cx, |view, cx| view.save_copy(cx)));
         draw(cx);
     };
-    let written = || SAVED.lock().unwrap().len();
+    let file = std::path::PathBuf::from("C:/copies/history.json");
+    let table = std::path::PathBuf::from("C:/copies/history.csv");
 
     // "Cancel" in the dialog of Windows writes nothing.
-    let before = written();
     save(cx);
     assert_eq!(copying(cx), Copying::Choosing);
     assert!(cx.did_prompt_for_new_path());
     cx.simulate_new_path_selection(|_| None);
     draw(cx);
     assert_eq!(copying(cx), Copying::Idle);
-    assert_eq!(written(), before);
+    assert_eq!((saved(&file).len(), saved(&table).len()), (0, 0));
 
     // A name that ends in .json gets everything, for a program.
     save(cx);
-    let file = std::path::PathBuf::from("C:/copies/history.json");
     cx.simulate_new_path_selection(|_| Some(file.clone()));
     draw(cx);
     assert_eq!(copying(cx), Copying::Saved("history.json".into(), false));
-    let saved = SAVED.lock().unwrap().clone();
-    let (path, text) = saved.iter().rfind(|(path, _)| *path == file).unwrap();
-    assert_eq!(*path, file);
-    let all: serde_json::Value = serde_json::from_str(text).unwrap();
+    let written = saved(&file);
+    assert_eq!(written.len(), 1);
+    let all: serde_json::Value = serde_json::from_str(&written[0]).unwrap();
     assert_eq!(all["format"], "tasklumen-history");
 
     // Any other name gets a table.
     save(cx);
-    let table = std::path::PathBuf::from("C:/copies/history.csv");
     cx.simulate_new_path_selection(|_| Some(table.clone()));
     draw(cx);
     assert_eq!(copying(cx), Copying::Saved("history.csv".into(), true));
-    let saved = SAVED.lock().unwrap().clone();
-    let (_, text) = saved.iter().rfind(|(path, _)| *path == table).unwrap();
-    assert!(text.starts_with("time,"), "{}", &text[..40]);
+    let written = saved(&table);
+    assert_eq!(written.len(), 1);
+    assert!(written[0].starts_with("time,"), "{}", &written[0][..40]);
 }
 
 #[gpui_kit::test]
@@ -1243,17 +1293,30 @@ fn on_now_the_button_the_picture_and_the_readings_stand_in_every_window(cx: &mut
 }
 
 mod assistants;
+mod contrast;
+mod contrast_states;
 mod crash_reports;
 mod direction;
 mod find;
 mod first_run;
+mod foreign_names;
 mod keyboard;
+mod marked;
 mod minute;
 mod now;
 mod quick_view;
 mod reader;
+mod reader_find;
+mod reader_look_back;
+mod reader_menu;
+mod reader_palette;
 mod reader_performance;
+mod reader_press;
+mod reader_settings;
+mod reader_small;
+mod reader_tables;
 mod replacement;
+mod right_target;
 mod services;
 mod startup;
 mod updates;

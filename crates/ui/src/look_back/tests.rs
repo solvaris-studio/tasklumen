@@ -135,6 +135,48 @@ fn a_column_is_its_highest_minute_and_a_hole_says_why() {
     assert!(shown.said.is_none() && shown.chosen_column.is_none());
 }
 
+/// Two hours are a column of the picture of a week.
+#[test]
+fn a_reader_hears_how_often_it_was_above_the_line_and_the_day_of_each_gap() {
+    let texts = Texts::english();
+    let snapshot = snapshot();
+    let time = RANGES[2].time(snapshot.unix_s, 0);
+    let buckets = (0..81).filter(|column| !(20..22).contains(column));
+    let buckets = buckets.map(|column| {
+        let cpu = if matches!(column, 5 | 6 | 9) {
+            0.95
+        } else {
+            0.2
+        };
+        minute(time.start + column * 2 * HOUR, cpu, 7200)
+    });
+    // It began before the picture does, so it is no finding of it, but its first columns are above.
+    let old = verdict(
+        time.start - HOUR,
+        4 * 60,
+        VariantId::DiskBusyNamed,
+        RuleId::R03,
+        "Harbor Sync",
+    );
+    let answer = LookBack {
+        step_s: 7200,
+        buckets: buckets.collect(),
+        verdicts: vec![old],
+        gaps: Vec::new(),
+        until: Some(time.end),
+    };
+    let shown = page(&asked(2, time, answer), true, 30, 0, &snapshot, &texts);
+    assert!(shown.findings.is_empty());
+    assert_eq!(shown.times_above(), 3);
+    let heard: Vec<_> = shown.holes.iter().map(|hole| hole.heard.clone()).collect();
+    let why = "Nothing was measured here".to_owned();
+    let expected = [
+        ("12 December 12:00 to 16:00".to_owned(), why.clone()),
+        ("Today 14:00 to 19:33".to_owned(), why),
+    ];
+    assert_eq!(heard, expected.map(Some));
+}
+
 #[test]
 fn the_list_is_the_newest_first_by_day_and_says_what_was_said() {
     let texts = Texts::english();
@@ -298,4 +340,16 @@ fn another_finding_can_be_chosen_and_the_history_can_be_off() {
     let off = page(&question, false, 30, 0, &snapshot, &texts);
     assert!(off.off && off.columns.is_empty() && off.rows.is_empty());
     assert_eq!(off.title.plain(), "Look back needs the history.");
+    assert!(off.opens_settings);
+
+    // While the settings cannot be read, nobody knows whether it is off, and Settings cannot help.
+    let state = HistoryState {
+        choices: Choices::Unknown,
+        keep: false,
+        ..HistoryState::default()
+    };
+    let unknown = page_with(&question, &state, 0, &snapshot, &texts);
+    let said = texts.text("settings-unreadable", &[]);
+    assert_eq!(Some(unknown.title.plain()), said);
+    assert!(unknown.off && !unknown.opens_settings && unknown.columns.is_empty());
 }

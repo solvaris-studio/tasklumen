@@ -161,12 +161,15 @@ fn newest(manifest: &str) -> Option<OsContext> {
         ("4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38", OsContext::Eight),
         ("35138b9a-5d96-4fbd-8e2d-a2440225f93a", OsContext::Seven),
     ];
-    let mut text = manifest.to_ascii_lowercase();
     // The usual example has all versions in comments, to be switched on one by one.
-    while let Some((before, rest)) = text.split_once("<!--") {
-        let after = rest.split_once("-->").map_or("", |(_, after)| after);
-        text = format!("{before}{after}");
+    let mut text = String::with_capacity(manifest.len());
+    let mut rest = manifest;
+    while let Some((before, comment)) = rest.split_once("<!--") {
+        text.push_str(before);
+        rest = comment.split_once("-->").map_or("", |(_, after)| after);
     }
+    text.push_str(rest);
+    text.make_ascii_lowercase();
     let found = KNOWN.iter().find(|(number, _)| text.contains(number));
     found.map(|(_, version)| *version)
 }
@@ -201,6 +204,14 @@ mod tests {
             Some(OsContext::Seven)
         );
         assert_eq!(newest(&format!("<!-- a --><!--{ten}")), None);
+        // What is left around a comment does not begin a new one.
+        assert_eq!(
+            newest(&format!("<!<!-- a -->--{ten}-->")),
+            Some(OsContext::Ten)
+        );
+        // As long as a manifest can be, and nothing but comments before the end.
+        let many = "<!---->".repeat((256 << 10) / 7);
+        assert_eq!(newest(&format!("{many}{seven}")), Some(OsContext::Seven));
     }
 
     /// Nothing in a file can be trusted.

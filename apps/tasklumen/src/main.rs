@@ -29,6 +29,8 @@ mod marks;
 #[cfg(windows)]
 mod replacement;
 #[cfg(windows)]
+mod rights;
+#[cfg(windows)]
 mod settings;
 #[cfg(windows)]
 mod startup;

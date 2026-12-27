@@ -3,8 +3,9 @@
 
 use super::{
     MainView,
+    grid::Reads as _,
     pages::button,
-    settings::{row, segment, segments, words},
+    settings::{group, row_as, segment, segments, words},
 };
 use crate::{
     crash_reports,
@@ -12,7 +13,7 @@ use crate::{
     theme::{Palette, Tokens},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
     StatefulInteractiveElement as _, Styled as _, Window, component::v_flex, px,
 };
 
@@ -22,14 +23,19 @@ impl MainView {
         &self,
         palette: &Palette,
         cx: &mut Context<Self>,
-    ) -> [AnyElement; 2] {
-        let body = Tokens::get().role("body");
-        let group = crash_reports::group(&self.crash_reports.now(), &self.texts);
-        let usable = group.usable;
-        let faces = group.choices.into_iter().enumerate();
-        let choices = segments(palette).children(faces.map(|(at, (choice, name, chosen))| {
-            let face = segment(("settings-crashes", at), name, chosen, usable, palette)
-                .debug_selector(move || format!("settings-crashes-{at}"));
+    ) -> AnyElement {
+        let shown = crash_reports::group(&self.crash_reports.now(), &self.texts);
+        let usable = shown.usable;
+        // "Always" sends without a question, so each is pressed and the arrows do not choose here.
+        let choices = segments(palette)
+            .id("settings-crashes")
+            .role(Role::RadioGroup)
+            .aria_label(shown.row.name.clone())
+            .aria_description(shown.row.text.clone())
+            .aria_size_of_set(shown.choices.len());
+        let faces = shown.choices.into_iter().enumerate();
+        let choices = choices.children(faces.map(|(at, (choice, name, chosen))| {
+            let face = segment(("settings-crashes", at), name, chosen, usable, palette);
             if usable && !chosen {
                 face.on_click(cx.listener(move |this, _, _, cx| {
                     this.crash_reports.choose(choice);
@@ -39,15 +45,10 @@ impl MainView {
                 face
             }
         }));
-        [
-            words(body)
-                .font_weight(body.strong)
-                .mt(px(32.))
-                .mb(px(2.))
-                .child(group.title)
-                .into_any_element(),
-            row(&group.row, true, choices.into_any_element(), palette).into_any_element(),
-        ]
+        let choices = choices.into_any_element();
+        let row = row_as("settings-crashes-row", &shown.row, true, choices, palette);
+        let rows = [row.into_any_element()];
+        group("settings-crash-reports", shown.title, false, rows)
     }
 
     /// Opens the question once real data is on the screen and nothing else is open, and closes it
@@ -101,7 +102,7 @@ impl MainView {
             .border_1()
             .border_color(palette.rule)
             .bg(palette.well)
-            .aria_label(question.report.clone())
+            .a11y_words(question.report.clone())
             .child(question.report);
         let delete = button("crash-delete", question.delete, true, true, palette)
             .h(px(36.))

@@ -100,11 +100,11 @@ jobs:
         shell: pwsh
         run: .github/scripts/start-app.ps1 -Exe target/quick/tasklumen.exe -Runs 10
       - name: Starts that go wrong, with the real Windows Task Manager
-        run: cargo test --profile quick -p tasklumen --features fault-switches --locked -- --include-ignored
+        run: cargo test --profile quick -p tasklumen --features fault-switches --locked -- --include-ignored --skip machine_
 
-  # The tests that change the PC: the service as SYSTEM, its approval, and the replacement of Windows
-  # Task Manager. They refuse to run without the variable, and it is set only here, never on a PC of
-  # ours.
+  # The tests that change the PC: the service as SYSTEM, its approval, the replacement of Windows
+  # Task Manager, and the app started as administrator. They refuse to run without the variable, and it
+  # is set only here, never on a PC of ours.
   machine:
     name: Tests that change the PC (${{ matrix.arch }})
     strategy:
@@ -157,11 +157,19 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Make setup and the portable ZIP
+        shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
         # The cache of main can hold the result of an earlier run, and the packer never writes over one.
+        # A quick package has no number of a release unless these two say one, and its setup then refuses
+        # to go over a release that has one.
         run: |
           Remove-Item -Recurse -Force -ErrorAction Ignore "target/package/$env:ARCH"
+          $order = Get-Content tools/release/order.toml -Raw
+          foreach ($name in 'epoch', 'seq') {
+            if ($order -notmatch "(?m)^$name = (\d+)\r?$") { throw "order.toml: no $name" }
+            Set-Item "env:TASKLUMEN_$($name.ToUpper())" $Matches[1]
+          }
           cargo xtask package --quick --arch "$env:ARCH"
       - name: Download the setup of an earlier beta
         shell: pwsh
@@ -177,7 +185,7 @@ jobs:
         shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
-        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe" -Earlier "$env:RUNNER_TEMP/tasklumen-setup-$env:ARCH.exe"
+        run: .github/scripts/lifecycle.ps1 -Setup "target/package/$env:ARCH/tasklumen-setup-$env:ARCH.exe" -Earlier "$env:RUNNER_TEMP/tasklumen-setup-$env:ARCH.exe" -OrderFile tools/release/order.toml
 
   # The demo for browsers, the only WebAssembly with a window. A quick build is large, but shows that
   # everything fits together.
@@ -208,7 +216,10 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/wasm-bindgen.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 "$name/wasm-bindgen"
       - run: cargo clippy -p tasklumen-web-demo --target wasm32-unknown-unknown --locked -- -D warnings
-      - run: cargo xtask web-demo --quick --out "$RUNNER_TEMP/web-demo" --wasm-bindgen "$RUNNER_TEMP/wasm-bindgen"
+      - run: cargo xtask web-demo --quick --wasm-bindgen "$RUNNER_TEMP/wasm-bindgen"
+      # The website with the demo inside. The job "Website" checks the one without it.
+      - run: node site/build.mjs
+      - run: node site/check.mjs
 
   vendor:
     name: Patched crates match their patches
@@ -324,6 +335,20 @@ jobs:
         with:
           advanced-security: false
 
+  # What makes and signs a release, against a pretended GitHub: it runs for real only with a tag.
+  release-scripts:
+    name: Scripts for a release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/release-steps.test.sh
+      - run: pwsh tools/release/sign-release.test.ps1
+
   # The website needs no packages. The build takes the newest version from the releases on GitHub.
   website:
     name: Website
@@ -331,6 +356,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    env:
+      TASKLUMEN_SITE_DEMO: 'off'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -342,7 +369,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [format, portable, check, app, machine, lifecycle, web-demo, vendor, worker, dependencies, secrets, workflows, website]
+    needs: [format, portable, check, app, machine, lifecycle, web-demo, vendor, worker, dependencies, secrets, workflows, release-scripts, website]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

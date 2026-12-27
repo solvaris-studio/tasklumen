@@ -11,8 +11,10 @@
 pub mod derive;
 pub mod group;
 pub mod history;
+pub mod language;
 pub mod model;
 pub mod naming;
 pub mod replay;
 pub mod rules;
+pub mod shown;
 pub mod sim;

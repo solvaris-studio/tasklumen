@@ -89,7 +89,8 @@ fn every_text_can_be_read_on_its_grounds() {
             check(palette.ink_2, 4.5, "ink-2");
             check(palette.ink_3, 4.5, "ink-3");
             check(palette.control_edge, 3., "control-edge");
-            check(palette.column, 3., "column");
+            // The colour of the outline in a contrast theme, of the ground in ours.
+            check(palette.cap(), 3., "column");
         }
         let ratio = contrast(palette.lit_edge, palette.layer);
         assert!(ratio >= 3., "{id}: lit-edge on layer is {ratio:.2}");
@@ -126,6 +127,11 @@ fn a_contrast_theme_of_windows_gives_every_colour() {
     }
     assert_eq!(night.ink_off, colors.gray_text);
     assert_eq!(night.accent, colors.hot_light);
+    // A quiet column is an outline: it has the colour of the window, and its line that of the text.
+    assert_eq!(night.column, colors.window);
+    assert_eq!(night.cap(), colors.window_text);
+    assert_eq!(night.accent_face, colors.highlight);
+    assert_eq!(night.on_accent, colors.highlight_text);
     assert_eq!(tokens.system(true).contrast, None);
     // Without a contrast theme a window has the light or the dark one; with one, its colours.
     assert_eq!(
@@ -135,6 +141,41 @@ fn a_contrast_theme_of_windows_gives_every_colour() {
     let chosen = Tokens::chosen(tokens.system(false), Some(colors));
     assert_eq!(chosen.contrast, Some(colors));
     assert_eq!(chosen.layer, colors.window);
+}
+
+/// On what is chosen, every ground is highlight and everything on it the text of highlight. Our own
+/// themes keep their colours there.
+#[test]
+fn what_is_chosen_takes_highlight_and_its_text() {
+    let tokens = Tokens::get();
+    for palette in &tokens.contrasts {
+        let colors = palette.contrast.expect("the colours of Windows");
+        let chosen = palette.chosen(true);
+        for ground in [chosen.layer, chosen.well, chosen.raise, chosen.column] {
+            assert_eq!(ground, colors.highlight);
+        }
+        for ink in [
+            chosen.ink,
+            chosen.ink_2,
+            chosen.ink_3,
+            chosen.ink_off,
+            chosen.accent,
+            chosen.rule,
+            chosen.lit,
+            chosen.critical,
+            chosen.cap(),
+        ] {
+            assert_eq!(ink, colors.highlight_text);
+        }
+        assert_eq!(*palette.chosen(false), *palette);
+        let readable = contrast(colors.highlight_text, colors.highlight);
+        assert!(readable >= 4.5, "{}: {readable:.2}", palette.id);
+    }
+    for palette in &tokens.palettes {
+        assert_eq!(*palette.chosen(true), *palette);
+        let readable = contrast(palette.on_accent, palette.accent_face);
+        assert!(readable >= 4.5, "{}: {readable:.2}", palette.id);
+    }
 }
 
 #[test]

@@ -20,8 +20,7 @@ pub(super) fn of(answer: &Answer, texts: &Texts, width: usize, details: bool) ->
         add(&part, 0);
     }
 
-    let reason = verdict.proof.as_ref();
-    let reason = reason.map(|proof| texts.marked(proof.reason.name(), &proof.args).plain());
+    let reason = texts.reason(verdict).map(|reason| reason.plain());
     let below: Vec<String> = reason.into_iter().chain(sure(answer, texts)).collect();
     if !below.is_empty() {
         add("", 0);

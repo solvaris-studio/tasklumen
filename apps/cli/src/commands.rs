@@ -12,6 +12,13 @@ use std::{path::PathBuf, process::ExitCode, time::Duration};
 use tasklumen_core::history::Metric;
 
 pub(crate) fn run() -> ExitCode {
+    // Who starts it like this wants to know what it is, and that is not an error.
+    if std::env::args_os().len() < 2 {
+        return match all().print_help() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     let found = all().get_matches();
     let result = match found.subcommand() {
         Some(("why", found)) => why::run(&why::Options {
@@ -55,7 +62,7 @@ pub(crate) fn run() -> ExitCode {
             json: found.get_flag("json"),
         }),
         Some(("mcp", _)) => mcp::run(),
-        // Without a command, the help has been shown and the program has ended.
+        // Clap has refused a line without a command.
         _ => return ExitCode::FAILURE,
     };
     result.unwrap_or_else(|error| {
@@ -73,7 +80,6 @@ fn all() -> Command {
         .about("The command line of Tasklumen, a task manager for Windows")
         .version(env!("CARGO_PKG_VERSION"))
         .subcommand_required(true)
-        .arg_required_else_help(true)
         .disable_help_subcommand(true)
         .subcommand(
             Command::new("why")

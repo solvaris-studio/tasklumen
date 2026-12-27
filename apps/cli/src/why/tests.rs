@@ -2,10 +2,10 @@ use super::*;
 use std::collections::BTreeSet;
 use std::thread;
 use std::time::Duration;
-use tasklumen_core::model::{Mono, ProbeSource, Recording};
+use tasklumen_core::model::{Mono, ProbeSource, Recording, SignalId};
 use tasklumen_core::replay::Recorder;
 use tasklumen_core::rules::{Basis, Evidence};
-use tasklumen_core::sim::{Scenario, SimProbe, Story, scenarios};
+use tasklumen_core::sim::{Pc, Scenario, SimProbe, Story, pc, scenarios};
 use tasklumen_ipc::instance::{AppReply, AppRequest, Packed};
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::instance::claim_at;
@@ -112,6 +112,20 @@ fn a_finding_looks_like_this() {
     let shown = shown.replace(env!("CARGO_PKG_VERSION"), "1.2.3");
     let expected = include_str!("memory.json");
     assert_eq!(shown, expected.replace("\r\n", "\n"), "\n{shown}");
+}
+
+#[test]
+fn a_reading_that_is_missing_is_named() {
+    let scenario = Scenario::on(Pc::laptop(), "the memory cannot be read")
+        .always(pc().hides(SignalId::MemAvailable));
+    let answer = by_app(verdict(&SimProbe::play(scenario, 7, 1_766_000_000), 40));
+    let texts = Texts::english();
+    let text = text::of(&answer, &texts, 80, false);
+    assert!(text.contains("\nMissing: memory.\n"), "{text}");
+    let json: serde_json::Value =
+        serde_json::from_str(&json::of(&answer, &texts).unwrap()).unwrap();
+    assert_eq!(json["reason"]["name"], "why-unsure-missing");
+    assert_eq!(json["reason"]["text"], "Missing: memory.");
 }
 
 #[test]

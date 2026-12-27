@@ -17,6 +17,8 @@ mod crash_reports;
 mod details;
 mod direction;
 mod find;
+#[cfg(test)]
+mod foreign_names;
 mod look_back;
 mod main_view;
 mod minute;
@@ -28,6 +30,7 @@ mod replacement;
 mod services;
 mod settings;
 mod speed;
+mod spoken;
 mod startup_apps;
 pub mod theme;
 mod tray;
@@ -96,13 +99,18 @@ gpui_kit::actions!(
         NextStop,
         /// Shift+Tab: the one before.
         PreviousStop,
+        /// The arrows, Home and End in one of several choices.
+        LeftChoice,
+        RightChoice,
+        FirstChoice,
+        LastChoice,
     ]
 );
 
 /// The keys of the window (`system.md` 14). Call it once, after the library is set up.
 pub fn init(cx: &mut gpui_kit::App) {
     use gpui_kit::KeyBinding;
-    use main_view::{COLUMNS, KEYS, MENU, PAGES, QUESTION, QUICK, TABLE};
+    use main_view::{CHOICES, COLUMNS, KEYS, MENU, PAGES, QUESTION, QUICK, TABLE};
     cx.bind_keys([
         KeyBinding::new("ctrl-f", Search, Some(KEYS)),
         KeyBinding::new("ctrl-tab", NextPage, Some(KEYS)),
@@ -138,12 +146,20 @@ pub fn init(cx: &mut gpui_kit::App) {
         KeyBinding::new("enter", Confirm, Some(QUESTION)),
         KeyBinding::new("shift-f10", ShowMenu, Some(TABLE)),
         KeyBinding::new("space", Switch, Some("Switches")),
+        KeyBinding::new("left", LeftChoice, Some(CHOICES)),
+        KeyBinding::new("right", RightChoice, Some(CHOICES)),
+        KeyBinding::new("up", Up, Some(CHOICES)),
+        KeyBinding::new("down", Down, Some(CHOICES)),
+        KeyBinding::new("home", FirstChoice, Some(CHOICES)),
+        KeyBinding::new("end", LastChoice, Some(CHOICES)),
         KeyBinding::new("up", Up, Some(MENU)),
         KeyBinding::new("down", Down, Some(MENU)),
         KeyBinding::new("home", First, Some(MENU)),
         KeyBinding::new("end", Last, Some(MENU)),
         KeyBinding::new("enter", Confirm, Some(MENU)),
         KeyBinding::new("space", Confirm, Some(MENU)),
+        KeyBinding::new("tab", NextStop, Some(QUICK)),
+        KeyBinding::new("shift-tab", PreviousStop, Some(QUICK)),
         KeyBinding::new("escape", Cancel, Some(QUICK)),
         KeyBinding::new("enter", Confirm, Some(QUICK)),
         KeyBinding::new("space", Confirm, Some(QUICK)),

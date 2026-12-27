@@ -179,8 +179,12 @@ pub(crate) fn check_if_due(
             return Ok(true);
         }
         let answer: String = db.query_row("PRAGMA quick_check(1)", (), |row| row.get(0))?;
+        // First the answer: a damaged file is one also if it has no room for this note.
+        if answer != "ok" {
+            return Ok(false);
+        }
         set_note(db, "last_check", second)?;
-        Ok(answer == "ok")
+        Ok(true)
     };
     match check() {
         Ok(true) => Ok(()),
@@ -315,6 +319,25 @@ mod tests {
         drop(db);
         assert_eq!(open_to_read(&file, STEPS).err(), Some(StoreError::Damaged));
         assert!(!is_foreign());
+    }
+
+    /// Or it would stay in use, as a file whose drive is full.
+    #[test]
+    fn a_damaged_file_is_one_also_without_room_for_the_date_of_the_check() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("history.db");
+        drop(open_to_write(&file, false, STEPS).unwrap());
+        let mut bytes = fs::read(&file).unwrap();
+        // The number of the free pages, of which there are none. SQLite can still read everything.
+        bytes[36..40].copy_from_slice(&9_u32.to_be_bytes());
+        fs::write(&file, bytes).unwrap();
+        let db = open_to_write(&file, false, STEPS).unwrap();
+        db.execute_batch(
+            "CREATE TEMP TRIGGER full BEFORE INSERT ON main.meta WHEN new.k = 'last_check'
+             BEGIN SELECT RAISE(ABORT, 'no room'); END;",
+        )
+        .unwrap();
+        assert_eq!(check_if_due(&db, true, 0), Err(StoreError::Damaged));
     }
 
     #[test]

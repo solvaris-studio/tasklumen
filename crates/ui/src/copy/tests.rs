@@ -127,3 +127,60 @@ fn the_program_gets_everything_with_what_was_said() {
     assert_eq!(days.last().unwrap()["day"], "2025-12-17");
     assert!(days[0]["apps"][0]["name"].is_string());
 }
+
+#[test]
+fn a_formula_begins_in_no_cell_whatever_the_spreadsheet_splits_at() {
+    // Where the comma is the decimal mark, a spreadsheet splits at semicolons, and some at tabs. It
+    // drops spaces and quotes at the start of a cell.
+    for (name, safe) in [
+        ("a;=1+1", "a;'=1+1"),
+        ("a; =1+1", "a; '=1+1"),
+        ("a;+1;-1;@A1", "a;'+1;'-1;'@A1"),
+        ("a\t=1", "a\t'=1"),
+        (" =1", " '=1"),
+        ("\u{FF1D}1", "'\u{FF1D}1"),
+        ("a;b=1", "a;b=1"),
+        ("7-Zip; C++", "7-Zip; C++"),
+    ] {
+        assert_eq!(field(name), safe, "{name:?}");
+    }
+    assert_eq!(field("a;\"=1\""), "\"a;\"\"'=1\"\"\"");
+    assert_eq!(field("a\r\n=1"), "\"a\r\n'=1\"");
+}
+
+#[test]
+fn no_part_of_a_row_is_a_formula_for_a_spreadsheet_that_splits_at_semicolons() {
+    let verdict = |at: i64, name: &str| StoredVerdict {
+        t_start: at,
+        t_end: Some(at + 60),
+        rule: None,
+        variant: tasklumen_core::rules::VariantId::CpuNamed,
+        app: Some((
+            tasklumen_core::model::AppKey::of_program(None, name),
+            name.into(),
+        )),
+        args: tasklumen_core::rules::Args::default(),
+        score: 1.,
+        user: None,
+    };
+    let kept = Kept {
+        parts: vec![LookBack {
+            step_s: 60,
+            buckets: vec![tasklumen_core::history::Bucket {
+                t: 0,
+                cov_s: 60,
+                values: Vec::new(),
+            }],
+            verdicts: vec![verdict(1, "a;=1+1"), verdict(2, "=2+2;\"=3+3")],
+            ..LookBack::default()
+        }],
+        days: Vec::new(),
+    };
+    let table = table(&kept, 0, &Texts::english());
+    let row = table.lines().nth(1).expect("a row");
+    assert!(row.contains("1+1") && row.contains("2+2"), "{row}");
+    for cell in row.split([';', ',', '\t']) {
+        let cell = cell.trim_start_matches([' ', '"']);
+        assert!(!cell.starts_with(['=', '+', '-', '@']), "{cell:?} in {row}");
+    }
+}

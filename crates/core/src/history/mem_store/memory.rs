@@ -158,6 +158,10 @@ impl Memory {
         self.take();
     }
 
+    pub(super) fn begin_anew(&mut self) {
+        self.recent.begin_anew();
+    }
+
     pub(super) fn resume(&mut self) {
         self.paused = false;
     }

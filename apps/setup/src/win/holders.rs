@@ -1,6 +1,7 @@
 //! Which programs have a file open, so that the user can close them.
 
 use std::path::Path;
+use tasklumen_core::shown;
 use tasklumen_ipc::win::error::{Context, Result};
 use tasklumen_ipc::win::handle::Com;
 use tasklumen_ipc::win::wide::{Wide, from_units};
@@ -17,7 +18,13 @@ const MOST: usize = 5;
 /// Their names as the user knows them, each one once. Empty if nobody knows: this is only for a
 /// message.
 pub fn of(path: &Path) -> Vec<String> {
-    let mut names = find(path).unwrap_or_default();
+    fit_to_show(&find(path).unwrap_or_default())
+}
+
+/// Any program can have a file open, and it chooses its name itself.
+fn fit_to_show(names: &[String]) -> Vec<String> {
+    let names = names.iter().map(|name| shown::name(name).into_owned());
+    let mut names: Vec<_> = names.filter(|name| !name.is_empty()).collect();
     names.sort();
     names.dedup();
     names.truncate(MOST);
@@ -74,7 +81,6 @@ fn find(path: &Path) -> Result<Vec<String>> {
         let names = list.iter().map(|one| from_units(&one.strAppName));
         return Ok(names
             .map(|name| name.to_string_lossy().into_owned())
-            .filter(|name| !name.is_empty())
             .collect());
     }
     Ok(Vec::new())
@@ -84,6 +90,23 @@ fn find(path: &Path) -> Result<Vec<String>> {
 mod tests {
     use super::*;
     use std::fs::File;
+
+    #[test]
+    fn a_name_cannot_hide_or_turn_anything() {
+        let long = "x".repeat(5000);
+        let names = [
+            "Reader",
+            "Rea\u{200b}der",
+            "\u{202e}exe.\r\nsetup\u{e0041}",
+            "\u{200b}\u{3164}",
+            "",
+            &long,
+        ];
+        let names = fit_to_show(&names.map(str::to_owned));
+        assert_eq!(names[..2], ["Reader", "exe. setup"]);
+        assert_eq!(names.len(), 3, "{names:?}");
+        assert_eq!(names[2].chars().count(), shown::LONGEST);
+    }
 
     #[test]
     fn whoever_has_a_file_open_is_found() {

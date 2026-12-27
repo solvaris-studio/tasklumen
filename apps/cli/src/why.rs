@@ -38,7 +38,7 @@ enum By {
 }
 
 pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
-    let texts = Texts::english();
+    let texts = output::texts(options.json);
     if let Some(file) = &options.from {
         let played = play::read(file)?;
         let words = if options.json {
@@ -66,7 +66,7 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<ExitCode> {
     })
 }
 
-/// The answer as `--json` prints it.
+/// The answer for an assistant: the fields of `--json`, with long names cut.
 pub(crate) fn answer() -> anyhow::Result<String> {
     Ok(json::of(&ask()?, &Texts::english())?)
 }

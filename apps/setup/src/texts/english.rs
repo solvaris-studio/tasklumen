@@ -1,8 +1,7 @@
-use super::Texts;
+use super::{Language, Texts};
 
-pub(super) const TEXTS: Texts = Texts {
-    language: 0x09,
-    from_right: false,
+pub(super) static TEXTS: Texts = Texts {
+    language: Language::English,
     title: "Tasklumen setup",
 
     install: "Install Tasklumen {version}",

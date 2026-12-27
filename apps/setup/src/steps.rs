@@ -171,8 +171,8 @@ pub fn fail<S: System>(
     problem: Problem,
 ) -> Failed {
     if change.old.is_some() {
-        // A first install has no app that could show it, and must leave nothing. If this does not
-        // work, the way back is still more important.
+        // A first install must leave nothing. If this does not work, the way back is still more
+        // important.
         let failure = Failure {
             step,
             reason: problem.to_string(),
@@ -201,7 +201,7 @@ pub fn go_back<S: System>(
     Ok(Journal::clear(system.machine())?)
 }
 
-/// For the app. It shows this after its next start.
+/// For a report. What the user has to know, the window of setup says.
 pub fn write_result(
     system: &impl System,
     version: &AppVersion,

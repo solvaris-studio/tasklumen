@@ -108,7 +108,6 @@ impl Counters {
 
     /// The value for each thing that the counter counts, without any calculation.
     pub(crate) fn instances(&mut self, counter: usize) -> Result<Vec<Instance>, Why> {
-        const WORD: usize = size_of::<u64>();
         let counter = self.counter(counter)?;
         let list = LIST.get()?;
         for _ in 0..4 {
@@ -125,9 +124,7 @@ impl Counters {
             // bytes, and the room begins at an address that 8 divides.
             let status = unsafe { list(counter, &mut size, &mut count, first) };
             if status == PDH_MORE_DATA {
-                // Some more room, because the next list can be longer.
-                let words = (size as usize).div_ceil(WORD);
-                self.room = vec![0; words.saturating_add(words.div_euclid(4))];
+                self.room = vec![0; words_for(size)?];
                 continue;
             }
             check(status)?;
@@ -157,6 +154,20 @@ impl Counters {
     fn counter(&self, number: usize) -> Result<PDH_HCOUNTER, Why> {
         self.counters.get(number).copied().ok_or(Why::SourceFailed)
     }
+}
+
+const WORD: usize = size_of::<u64>();
+
+/// The room for a list with so many bytes. It is some more, because the next list can be longer.
+fn words_for(bytes: u32) -> Result<usize, Why> {
+    /// The list grows with every program that draws. No real one is ever that long.
+    const LIMIT: usize = 64 << 20;
+    let bytes = bytes as usize;
+    if bytes > LIMIT {
+        return Err(Why::SourceFailed);
+    }
+    let words = bytes.div_ceil(WORD);
+    Ok(words.saturating_add(words.div_euclid(4)))
 }
 
 fn is_valid(status: u32) -> bool {
@@ -214,6 +225,15 @@ mod tests {
             counters.room = vec![0; words];
             assert_eq!(counters.instances(2).unwrap(), processes);
         }
+    }
+
+    #[test]
+    fn a_list_that_is_too_long_is_not_read() {
+        assert_eq!(words_for(0), Ok(0));
+        assert_eq!(words_for(33), Ok(6));
+        assert_eq!(words_for(64 << 20), Ok(10 << 20));
+        assert_eq!(words_for((64 << 20) + 1), Err(Why::SourceFailed));
+        assert_eq!(words_for(u32::MAX), Err(Why::SourceFailed));
     }
 
     #[test]

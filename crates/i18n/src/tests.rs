@@ -271,6 +271,34 @@ fn the_language_of_windows_chooses_the_texts() {
     assert!(!Texts::english().is_rtl());
 }
 
+/// The programs around the window choose from the same list, and have texts of their own.
+#[test]
+fn the_window_has_every_language_of_the_programs_around_it() {
+    use tasklumen_core::language::Language;
+    let of_programs = Language::ALL.map(Language::code);
+    assert_eq!(super::LANGUAGES.map(|language| language.code), of_programs);
+    for language in Language::ALL {
+        let texts = Texts::for_languages(&[language.code()]);
+        assert_eq!(texts.is_rtl(), language.is_from_right());
+    }
+}
+
+/// The message boxes break a long line anywhere, and a path from the left would lose its order in a
+/// text from the right.
+#[test]
+fn a_folder_has_a_line_of_its_own_where_the_text_is_read_from_the_right() {
+    let is_rtl = |language: &&Language| Texts::for_languages(&[language.code]).is_rtl();
+    for language in translations().filter(is_rtl) {
+        for (name, (forms, _)) in messages(files(language)) {
+            for (text, _) in forms {
+                if name.starts_with("uninstall-") && text.contains("{$folder}") {
+                    assert!(text.lines().any(|line| line == "{$folder}"), "{name}");
+                }
+            }
+        }
+    }
+}
+
 /// A value of the right kind for every name.
 fn arg(name: ArgName) -> Arg {
     match name {
@@ -554,6 +582,54 @@ fn every_reason_note_and_button_of_the_rules_has_a_text() {
     }
 }
 
+/// The engine gives the values, but not the names of missing readings.
+#[test]
+fn no_reason_shows_the_name_of_a_value_in_any_language() {
+    use tasklumen_core::rules::{Picture, Proof, ReasonId};
+    let reason = |texts: &Texts, reason: ReasonId, missing: &[SignalId]| {
+        let mut verdict = Verdict::checking();
+        verdict.missing = missing.to_vec();
+        verdict.proof = Some(Proof {
+            reason,
+            args: reason.args().iter().map(|it| (*it, arg(*it))).collect(),
+            second: None,
+            picture: Picture::None,
+        });
+        texts.reason(&verdict).map(|reason| reason.plain())
+    };
+    let [processor, memory, disk] = Verdict::CENTRAL;
+    let missing: [&[SignalId]; 4] = [
+        &[processor],
+        &[disk, memory],
+        &[SignalId::NetOnline, disk],
+        &[disk, memory, processor],
+    ];
+    for language in LANGUAGES {
+        let texts = Texts::of(language);
+        for id in ReasonId::ALL {
+            for missing in missing {
+                let text = reason(&texts, *id, missing).unwrap();
+                let is_whole = !text.is_empty() && !text.contains(['{', '}', '$']);
+                assert!(is_whole, "{}: {id}: {text}", language.code);
+            }
+        }
+        assert_eq!(reason(&texts, ReasonId::UnsureMissing, &[]), None);
+    }
+    let said = missing.map(|missing| {
+        let english = Texts::english();
+        reason(&english, ReasonId::UnsureMissing, missing).unwrap()
+    });
+    assert_eq!(
+        said,
+        [
+            "Missing: processor.",
+            "Missing: memory, disk.",
+            "Missing: disk.",
+            "Missing: processor, memory, disk.",
+        ]
+    );
+}
+
 #[test]
 fn the_texts_say_their_language() {
     assert_eq!(super::Texts::english().language(), "en-US");
@@ -603,5 +679,90 @@ fn the_table_of_what_was_measured_is_for_people() {
             held_s: 0,
         });
         assert!(!name.name.is_empty() && name.held.is_empty(), "{signal}");
+    }
+}
+
+/// A name of a foreign program, wherever a text takes one in: nothing hides in it, nothing turns
+/// the sentence around, and it begins no line.
+#[test]
+fn a_foreign_name_cannot_change_the_sentence_around_it() {
+    use tasklumen_core::history::StoredVerdict;
+    use tasklumen_core::model::ProcId;
+    use tasklumen_core::rules::Evidence;
+
+    let trick = "Sync\u{202E}gpj.\u{200B}exe\r\nWindows\u{2028}\u{E0041}\u{2066}\u{7}";
+    let shown = "Syncgpj.exe Windows";
+    let title = Title::Name(trick.into());
+    let app = Arg::App {
+        group: GroupId(1),
+        key: AppKey::of_program(None, "sync.exe"),
+        title: title.clone(),
+    };
+    let args = Args::from([(ArgName::App, app.clone())]);
+    let stored = StoredVerdict {
+        t_start: 0,
+        t_end: None,
+        rule: None,
+        variant: VariantId::CpuNamed,
+        app: Some((AppKey::of_program(None, "sync.exe"), trick.into())),
+        args: Args::default(),
+        score: 1.,
+        user: None,
+    };
+    for language in &LANGUAGES {
+        let texts = Texts::of(*language);
+        assert_eq!(texts.title(&title), shown);
+        assert_eq!(texts.title(&Title::ServiceHost(trick.into())), shown);
+        assert_eq!(texts.arg(&app), shown);
+        let sentence = texts.sentence(VariantId::CpuNamed, &args);
+        let spans = sentence.paragraphs.iter().flatten();
+        let names: Vec<&str> = spans
+            .filter(|span| span.app)
+            .map(|span| span.text.trim_matches(LTR_MARK))
+            .collect();
+        assert_eq!(names, [shown], "{}", language.tag);
+        assert!(unmarked(&texts.short_title(&stored)).contains(shown));
+        let row = texts.evidence(&Evidence::Process {
+            id: ProcId { pid: 7, start: 1 },
+            name: trick.into(),
+        });
+        assert_eq!(row.name, format!("{shown} (PID 7)"));
+
+        // Of this name nothing is left, and the sentence still has a subject.
+        let nothing = texts.title(&Title::Name("\u{200B}\u{202E}\n".into()));
+        assert!(nothing.chars().any(char::is_alphabetic), "{nothing:?}");
+    }
+}
+
+/// The name of an adapter or of another computer, which the page adds to a sentence.
+#[test]
+fn a_value_of_a_page_opens_no_mark() {
+    let name = "A<br/>B</res><b>C<lit>";
+    let more = [("name", Value::Text(name.to_owned()))];
+    for language in &LANGUAGES {
+        let texts = Texts::of(*language);
+        let said = texts.marked_with("head-missing", &Args::default(), &more);
+        assert_eq!(said.paragraphs.len(), 1, "{}", language.tag);
+        let mut spans = said.paragraphs.iter().flatten();
+        assert!(spans.all(|span| !span.strong && !span.lit), "{said:?}");
+        let mut spans = said.paragraphs.iter().flatten();
+        let res = spans.find(|span| span.res).expect("the name");
+        assert_eq!(res.text.trim_matches(LTR_MARK), name, "{}", language.tag);
+    }
+}
+
+#[test]
+fn a_program_that_reads_the_texts_gets_whole_names() {
+    let raw = format!("Harbor\u{200B} Sync\r\n{} 2", "x".repeat(200));
+    let whole = format!("Harbor Sync {} 2", "x".repeat(200));
+    for language in &LANGUAGES {
+        let texts = Texts::of(*language);
+        let title = Title::Name(raw.as_str().into());
+        assert_eq!(texts.title(&title).chars().count(), shown::LONGEST);
+        let texts = texts.with_whole_names();
+        assert_eq!(texts.title(&title), whole);
+        assert_eq!(texts.language(), language.tag);
+        // Also here, a name with nothing to see says so.
+        assert!(texts.name("\u{200B}").chars().any(char::is_alphabetic));
     }
 }

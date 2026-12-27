@@ -159,7 +159,16 @@ pub struct Finding {
     /// The best place that it may take.
     pub slot: Slot,
     pub action: Option<ActionId>,
+    /// Since when it has been true. If the sentence compares then with now, this is the moment of
+    /// the older reading, see [`Finding::compares`].
     pub since: Mono,
+}
+
+impl Finding {
+    /// Whether the sentence says how much something was at [`Self::since`].
+    pub(crate) fn compares(&self) -> bool {
+        self.args.get(ArgName::From).is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

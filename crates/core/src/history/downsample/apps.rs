@@ -53,6 +53,11 @@ impl Apps {
         self.left_out.contains(key)
     }
 
+    /// Whether an app that is on the list now is not on this one.
+    pub(super) fn comes_back(&self, keys: &BTreeSet<AppKey>) -> bool {
+        !self.left_out.is_subset(keys)
+    }
+
     /// Replaces the list of apps that are recorded only in the sum of all others. Gives the numbers
     /// of those on it.
     pub(super) fn leave_out(&mut self, keys: BTreeSet<AppKey>) -> Vec<u32> {

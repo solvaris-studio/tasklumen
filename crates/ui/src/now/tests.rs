@@ -1,12 +1,16 @@
-use super::{Chart, NAMED, block, chart, readings, sentence};
-use tasklumen_core::model::{Mono, ProbeSource};
-use tasklumen_core::rules::VerdictState;
-use tasklumen_core::sim::{SimProbe, Story};
+use super::{Chart, NAMED, aloud, block, chart, readings, sentence};
+use std::sync::Arc;
+use tasklumen_core::model::{GpuKind, Mono, ProbeSource, Ratio, Sec, Sig, SignalId, Why};
+use tasklumen_core::rules::{Arg, Picture, Unsure, VerdictState};
+use tasklumen_core::sim::{Pc, Scenario, SimProbe, Story, app, pc};
 use tasklumen_i18n::Texts;
 
 /// The simulated PC after this many seconds.
 fn after(story: Story, seconds: u64) -> SimProbe {
-    let source = SimProbe::new(story, 7, 1_766_000_000);
+    run(SimProbe::new(story, 7, 1_766_000_000), seconds)
+}
+
+fn run(source: SimProbe, seconds: u64) -> SimProbe {
     let begins = source.begins().0;
     for second in 0..=seconds {
         source.pump(Mono(begins + second * 1000));
@@ -109,4 +113,112 @@ fn apps_without_a_column_join_the_bundle() {
         [all[0].clone(), all[NAMED].clone(), all[NAMED + 1].clone()]
     );
     assert_eq!(one[0], "Northwind Browser");
+}
+
+#[test]
+fn the_line_of_a_reading_over_time_has_the_words_of_its_signal() {
+    use SignalId::*;
+    let texts = Texts::english();
+    let mut snapshot = (*after(Story::CpuHog, 60).latest().unwrap()).clone();
+    let mut line = |signal: SignalId, value: Arg| {
+        let verdict = Arc::make_mut(snapshot.verdict.as_mut().unwrap());
+        verdict.proof.as_mut().unwrap().picture = Picture::Series {
+            signal,
+            step_s: 1,
+            values: vec![Some(0.01); 60],
+            now: value.clone(),
+            limit: Some(value),
+        };
+        match chart(Some(&snapshot), &texts, NAMED) {
+            Some(Chart::Series { limit, .. }) => limit.map(|(_, words)| words),
+            other => panic!("{signal:?}: {other:?}"),
+        }
+    };
+    let share = |part: f32| Arg::Share(Ratio::try_from(part).unwrap());
+    // What the rules show over time with a line.
+    let shown = [
+        (CpuInterrupts, share(0.15), "Too many from here: 15%"),
+        (CpuLimit, share(1.), "Normal speed"),
+        (ThermalLimit, share(1.), "Normal speed"),
+        (DiskActive, share(0.9), "Very busy from here"),
+        (GpuLoad, share(0.95), "Very busy from here"),
+        (DiskLatency, Arg::Latency(0.025), "Slow from here: "),
+        (NicRx, Arg::Bits(8e8), "Counts as full from here: "),
+        (NicTx, Arg::Bits(8e8), "Counts as full from here: "),
+        (TcpResent, share(0.02), "Unreliable from here: 2%"),
+    ];
+    for signal in SignalId::ALL {
+        match shown.iter().find(|(of, ..)| of == signal) {
+            Some((_, limit, expected)) => {
+                let words = line(*signal, limit.clone()).unwrap();
+                assert!(words.starts_with(expected), "{signal:?}: {words}");
+                assert_eq!(words.len() > expected.len(), expected.ends_with(' '));
+            }
+            None => assert_eq!(line(*signal, share(0.5)), None, "{signal:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_reading_that_is_missing_is_named_in_every_language() {
+    for (signal, name) in [
+        (SignalId::CpuTotal, "reading-processor"),
+        (SignalId::MemAvailable, "reading-memory"),
+        (SignalId::DiskActive, "reading-disk"),
+    ] {
+        let scenario = Scenario::on(Pc::laptop(), "a reading fails").always(pc().hides(signal));
+        let source = run(SimProbe::play(scenario, 7, 1_766_000_000), 40);
+        let snapshot = source.latest();
+        let state = super::verdict(snapshot.as_deref()).state;
+        assert_eq!(state, VerdictState::NotSure(Unsure::Blind), "{signal}");
+        for tag in ["en", "he", "de", "es", "fr", "pt", "ru", "zh", "ja"] {
+            let texts = Texts::for_languages(&[tag]);
+            assert!(texts.language().starts_with(tag));
+            let reason = block(snapshot.as_deref(), &texts).reason.unwrap().plain();
+            let name = tasklumen_i18n::unmarked(&texts.text(name, &[]).unwrap());
+            assert!(reason.contains(&name), "{tag}: {reason}");
+            let aloud = aloud(snapshot.as_deref(), &texts);
+            assert!(!aloud.contains(['{', '$']), "{tag}: {aloud}");
+        }
+    }
+}
+
+#[test]
+fn without_a_graphics_card_there_is_a_dash_and_not_zero() {
+    let texts = Texts::english();
+    let scenario = Scenario::on(Pc::laptop(), "only the AI processor works")
+        .always(app("Orchardline Photos").takes_ai_processor(1.0));
+    let source = run(SimProbe::play(scenario, 7, 1_766_000_000), 10);
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    let mut gpus = snapshot.gpus.data.value().unwrap().to_vec();
+    gpus.retain(|gpu| gpu.kind == GpuKind::Npu);
+    assert!(gpus.len() == 1 && gpus[0].load.value().unwrap().get() > 0.9);
+    snapshot.gpus = Sec::new(snapshot.gpus.at, gpus);
+    let [.., graphics] = readings(Some(&snapshot), &texts);
+    assert_eq!(graphics.value, super::MISSING);
+    assert_eq!(graphics.fill, None);
+}
+
+#[test]
+fn a_processor_for_ai_is_not_the_graphics() {
+    let texts = Texts::english();
+    let scenario = Scenario::on(Pc::laptop(), "the AI processor works")
+        .always(app("Orchardline Photos").takes_ai_processor(1.0));
+    let source = run(SimProbe::play(scenario, 7, 1_766_000_000), 10);
+    let mut snapshot = (*source.latest().unwrap()).clone();
+    let mut gpus = snapshot.gpus.data.value().unwrap().to_vec();
+    let load = |kind| {
+        let one = gpus.iter().find(|gpu| gpu.kind == kind).unwrap();
+        one.load.value().unwrap().get()
+    };
+    let (card, other) = (load(GpuKind::Gpu), load(GpuKind::Npu));
+    assert!(card < 0.5 && other > 0.9, "{card} and {other}");
+    let shown = texts.units().share(card);
+    assert_eq!(readings(Some(&snapshot), &texts)[4].value, shown);
+
+    for gpu in gpus.iter_mut().filter(|gpu| gpu.kind == GpuKind::Npu) {
+        gpu.load = Sig::Unavailable(Why::SourceFailed);
+    }
+    snapshot.gpus = Sec::new(snapshot.gpus.at, gpus);
+    assert_eq!(readings(Some(&snapshot), &texts)[4].value, shown);
 }

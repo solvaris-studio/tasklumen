@@ -14,7 +14,8 @@ use tasklumen_ipc::names::arg;
 /// page says so to the half that has administrator rights.
 pub const UPDATE_CHECK: &str = "--update-check";
 
-/// He does not. Scripts and winget can say this too. Without either word the app asks.
+/// He does not. Scripts and winget can say this too. Without either word there is no answer, and then
+/// the app does not look.
 pub const NO_UPDATE_CHECK: &str = "--no-update-check";
 
 /// Another start of this program has asked Windows for an administrator and got this one. With UAC
@@ -59,6 +60,15 @@ pub enum Command {
 pub struct Choice {
     pub scope: Option<Scope>,
     pub update_check: Option<bool>,
+}
+
+/// What the check box about new versions holds when the page opens. `None`: there is no box.
+///
+/// Only a first install asks. A copy that is there keeps its answer, and without one it does not look
+/// until the user turns it on in Settings. The box begins empty: PRIVACY.md promises that Tasklumen
+/// looks only after a yes, and a tick that nobody has set is none.
+pub fn update_check_at_first(is_installed: bool) -> Option<bool> {
+    (!is_installed).then_some(false)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,6 +232,35 @@ mod tests {
         };
         assert!(silent.is_silent && silent.command == Command::Install(choice));
         assert_eq!(command(""), Command::Install(Choice::default()));
+    }
+
+    /// Nobody saw the question, so nobody has said yes. Without an answer the app asks no server.
+    #[test]
+    fn a_silent_install_does_not_answer_about_updates() {
+        for (word, scope) in [("--user", Scope::User), ("--machine", Scope::Machine)] {
+            let choice = Choice {
+                scope: Some(scope),
+                update_check: None,
+            };
+            let line = format!("--silent {word}");
+            assert_eq!(command(&line), Command::Install(choice), "{line}");
+        }
+    }
+
+    /// Who installs without touching the box has not said yes, and that reaches the other half too.
+    #[test]
+    fn the_box_about_updates_is_empty_until_the_user_ticks_it() {
+        let choice = Choice {
+            scope: Some(Scope::Machine),
+            update_check: update_check_at_first(false),
+        };
+        assert_eq!(choice.update_check, Some(false));
+        assert!(choice.words().contains(&NO_UPDATE_CHECK));
+        assert_eq!(
+            update_check_at_first(true),
+            None,
+            "only a first install asks"
+        );
     }
 
     #[test]

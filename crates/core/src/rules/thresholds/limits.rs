@@ -156,6 +156,8 @@ limits! {
         severity_more: f64 = 40.,
         /// The apps that are counted make this part of the load.
         many_share: f64 = 0.80,
+        /// Below this part they are not said to share it any more.
+        many_share_exit: f64 = 0.70,
         interrupts: f64 = 0.15,
         interrupts_exit: f64 = 0.08,
         /// Of one logical processor. Windows often gives the interrupts of a device to a single one.

@@ -461,7 +461,7 @@ fn the_answer_about_new_versions_is_written_once() {
         let package = Package::new(text);
         install::run(pc, &version(text), &package.files(), order(text), answer).unwrap();
     };
-    // Nobody was asked, so the app asks.
+    // Nobody was asked, so nobody has said yes or no.
     let pc = FakePc::new();
     run(&pc, OLD, None);
     assert_eq!(read(&pc), None);

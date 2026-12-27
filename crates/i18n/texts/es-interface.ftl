@@ -189,9 +189,11 @@ menu-details = Mostrar detalles
 menu-file = Abrir ubicación del archivo
 menu-copy = Copiar nombre y PID
 end-title = ¿Finalizar { $app }?
+end-title-one = ¿Finalizar { $app } (PID { $pid })?
 end-title-many = ¿Finalizar { $count } tareas?
 end-text = No podrá pedirte que guardes. El trabajo sin guardar se pierde.
 end-text-many = No podrán pedirte que guardes. El trabajo sin guardar se pierde.
+end-text-started = También finaliza todo lo que inició: { $count } procesos en total. No podrán pedirte que guardes. El trabajo sin guardar en ellos se pierde.
 end-text-windows = Forma parte de Windows. Puede que Windows deje de funcionar o se reinicie.
 end-cancel = Cancelar
 end-failed = No se pudo finalizar { $app }. Windows no lo permite.
@@ -410,6 +412,8 @@ startup-failed = No se pueden leer las aplicaciones que se inician con Windows.
 startup-nothing = Ninguna aplicación se inicia con Windows.
 startup-on = Iniciar con Windows
 startup-off = No iniciar
+startup-starts-with = { $app } se inicia con Windows
+startup-asks = Windows pedirá permiso antes
 startup-name = Nombre
 startup-impact = Ralentiza el inicio
 startup-publisher = Editor
@@ -482,6 +486,11 @@ value-per-second = { $count } por segundo
 value-active = { $pct } ocupado
 value-uptime = { $days } días { $hours } h
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = No se puede leer el archivo de configuración, así que no se graba nada y aquí no se puede cambiar nada. Tasklumen lo sigue intentando durante unos segundos, y de nuevo la próxima vez que se inicie.
+settings-damaged = El archivo de configuración estaba dañado, así que Tasklumen vuelve a usar los valores predeterminados. La lista de aplicaciones que no se graban también está vacía.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Historial
@@ -544,7 +553,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = ¿Eliminar el historial de la última hora?
 ask-delete-day = ¿Eliminar el historial de las últimas 24 horas?
-ask-delete-part-text = No se puede recuperar. Tu configuración se conserva.
+ask-delete-part-text = «Historial de aplicaciones» suma días enteros, así que allí se elimina por completo cada día que toca este periodo. El historial eliminado no se puede recuperar. Tu configuración se conserva.
 ask-delete-button = Eliminar
 ask-turn-off = ¿Desactivar el historial?
 ask-turn-off-text = { $days ->
@@ -658,6 +667,7 @@ settings-updates-newer = Ha salido la versión { $version }. Su programa de inst
 settings-updates-scoop = Ha salido la versión { $version }. Scoop actualiza esta copia: scoop update tasklumen
 settings-updates-unverified = No se pudo verificar la información de la actualización, así que no se guardó nada.
 settings-updates-unconfirmed = No se pudo confirmar que esta sea la versión más reciente.
+settings-updates-unpublished = Ahora mismo no hay información de actualizaciones en GitHub. Tasklumen volverá a preguntar más tarde.
 settings-updates-unreachable = No se pudo conectar con GitHub. Tasklumen volverá a preguntar más tarde.
 settings-updates-now = Buscar ahora
 settings-updates-here = Ha salido la versión { $version }, y esta copia puede instalarla.
@@ -812,6 +822,18 @@ look-when = De { $from } a { $to }, { $length }.
 look-show-app = Mostrar { $app } en Procesos
 look-app-gone = { $app } no está en ejecución ahora.
 look-open = Mirar atrás
+look-range-off = El historial no se guarda tanto tiempo.
+look-list = Lo que ralentizó el PC
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Nada estuvo por encima de la línea.
+    [one] Una vez por encima de la línea.
+   *[other] { $count } veces por encima de la línea.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -841,6 +863,45 @@ theme-refused = Este archivo no es un tema de Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
+a11y-percent = { $value } por ciento
+a11y-kilobytes = { $count ->
+    [one] { $value } kilobyte
+   *[other] { $value } kilobytes
+}
+a11y-megabytes = { $count ->
+    [one] { $value } megabyte
+   *[other] { $value } megabytes
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } gigabyte
+   *[other] { $value } gigabytes
+}
+a11y-kilobits = { $count ->
+    [one] { $value } kilobit
+   *[other] { $value } kilobits
+}
+a11y-megabits = { $count ->
+    [one] { $value } megabit
+   *[other] { $value } megabits
+}
+a11y-gigabits = { $count ->
+    [one] { $value } gigabit
+   *[other] { $value } gigabits
+}
+a11y-per-second = { $value } por segundo
+a11y-hours = { $count ->
+    [one] { $count } hora
+   *[other] { $count } horas
+}
+a11y-minutes = { $count ->
+    [one] { $count } minuto
+   *[other] { $count } minutos
+}
+a11y-seconds = { $count ->
+    [one] { $count } segundo
+   *[other] { $count } segundos
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, nombrada en la frase
 a11y-row-lit = { $name }, nombrada en la frase
@@ -869,11 +930,13 @@ a11y-range = Periodo mostrado
 a11y-core = Núcleo { $core }, ahora { $now }, máximo { $high }
 a11y-core-two = Núcleo { $core }, primer subproceso ahora { $now }, máximo { $high }, segundo subproceso ahora { $other }, máximo { $other-high }
 a11y-thread = Subproceso { $core }, ahora { $now }, máximo { $high }
+a11y-sorted-a = Ordenado por { $column }, de la A a la Z
 a11y-sorted = Ordenado por { $column }, de mayor a menor
 a11y-sorted-up = Ordenado por { $column }, de menor a mayor
 
 ## The names of groups that are parts of Windows
 title-shared-host = Host de servicio ({ $count } servicios)
+title-nothing-to-see = (nombre sin caracteres visibles)
 title-virtual-machines = Máquinas virtuales
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -980,6 +1043,10 @@ find-folder-itself = La carpeta en sí
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } y { $count } más
 find-more = y { $count } más
+find-rows-more = { $count ->
+    [one] No se muestra { $count } conexión más.
+   *[other] No se muestran { $count } conexiones más.
+}
 find-so-far = { $count } hasta ahora
 find-entries = { $count ->
     [one] { $count } entrada

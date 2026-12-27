@@ -4,12 +4,12 @@
 //! The store keeps its days in UTC, so a day here runs from midnight UTC.
 
 use tasklumen_core::{
-    history::{AppHistory, Erasing, TimeRange},
+    history::{AppHistory, Choices, Erasing, HistoryState, TimeRange},
     model::AppKind,
 };
 use tasklumen_i18n::{Texts, Value, date};
 
-use crate::details::Cell;
+use crate::{details::Cell, settings};
 
 /// The ranges of the page, in days: Today, 7 days, 30 days.
 pub(crate) const RANGES: [u32; 3] = [1, 7, 30];
@@ -120,6 +120,21 @@ impl Sum {
     }
 }
 
+/// The page as it is with these settings. While they cannot be read, nobody knows whether the history
+/// is off, so it does not say that.
+pub(crate) fn page_with(
+    asked: &Asked,
+    state: &HistoryState,
+    utc_offset_s: i64,
+    texts: &Texts,
+) -> Shown {
+    let mut shown = page(asked, state.keep, utc_offset_s, texts);
+    if state.choices == Choices::Unknown {
+        shown.note = settings::about_the_file(state, texts);
+    }
+    shown
+}
+
 pub(crate) fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) -> Shown {
     let units = texts.units();
     let ranges = RANGES
@@ -195,7 +210,9 @@ pub(crate) fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) 
     for total in apps.iter().take(SHOWN) {
         let mut sum = Sum::default();
         sum.add(total);
-        shown.rows.push(row(total.name.to_string(), &sum, false));
+        shown
+            .rows
+            .push(row(texts.name(&total.name).into_owned(), &sum, false));
     }
     // So that the column adds up, the rest comes in one row, with what no app has on its own.
     let more = apps.len().saturating_sub(SHOWN);

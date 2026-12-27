@@ -141,8 +141,11 @@ pub(crate) struct Entry {
 pub(crate) struct Open {
     /// What was typed.
     pub(crate) query: String,
-    /// The entry that Enter carries out, as a place in the list.
+    /// Where the chosen entry was when it was chosen, as a place in the list.
     pub(crate) chosen: usize,
+    /// What Enter carries out. The list changes by itself, for example when an app ends, and then
+    /// something else stands in that place.
+    pub(crate) does: Option<Does>,
     /// The apps listed for what was typed, with their commands, so that an app that ends stays in
     /// its place, with "Ended".
     pub(crate) apps: Vec<Entry>,
@@ -169,11 +172,40 @@ const APPS: usize = 5;
 const SERVICES: usize = 6;
 
 impl Open {
-    /// What was typed changed: the apps are found again, and the first entry is chosen.
+    /// The place of the chosen entry now. `None`: it has gone or cannot be carried out any more, and
+    /// Enter does nothing until another one is chosen.
+    pub(crate) fn place(&self, list: &[Entry]) -> Option<usize> {
+        let does = self.does.as_ref()?;
+        list.iter()
+            .position(|entry| entry.on && entry.does == *does)
+    }
+
+    /// Chooses the first entry that can be carried out.
+    pub(crate) fn choose_first(&mut self, list: &[Entry]) {
+        self.choose(list, step(list, 0, 0));
+    }
+
+    /// Moves on from the chosen entry. If it has gone, down leads to the one in its place.
+    pub(crate) fn choose_next(&mut self, list: &[Entry], by: isize) {
+        let next = match self.place(list) {
+            Some(at) => step(list, at, by),
+            None => step(list, self.chosen, by.min(0)),
+        };
+        self.choose(list, next);
+    }
+
+    fn choose(&mut self, list: &[Entry], at: usize) {
+        self.chosen = at;
+        let entry = list.get(at).filter(|entry| entry.on);
+        self.does = entry.map(|entry| entry.does.clone());
+    }
+
+    /// What was typed changed: the apps are found again. Then the first entry is to be chosen.
     pub(crate) fn typed(&mut self, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) {
         self.query = query.to_owned();
         self.apps = apps(query, snapshot, texts);
         self.chosen = 0;
+        self.does = None;
     }
 }
 
@@ -215,7 +247,7 @@ fn find(query: &str, texts: &Texts) -> Option<Entry> {
     let (key, port, fact) = match meaning(query) {
         Meaning::Port(port) => ("palette-find-port", port.to_string(), None),
         Meaning::Path(path) => {
-            let fact = last_part(&path).to_owned();
+            let fact = texts.name(last_part(&path)).into_owned();
             ("palette-find-path", String::new(), Some(fact))
         }
         Meaning::Nothing | Meaning::Neither => return None,
@@ -250,12 +282,11 @@ fn apps(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
     let mut found: Vec<(bool, u8, String, u32)> = groups
         .iter()
         .filter_map(|group| {
-            let name = texts.title(&group.title);
-            let at = processes::find(&name, query)?;
+            let at = processes::find_in_title(&group.title, query, texts)?;
             Some((
-                at.start != 0,
+                at.is_none_or(|at| at.start != 0),
                 rank(group.section),
-                name.to_lowercase(),
+                texts.title(&group.title).to_lowercase(),
                 group.id.0,
             ))
         })
@@ -294,7 +325,8 @@ fn show(id: GroupId, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) ->
 
 /// What can be done to an app, as the menu of its row offers it.
 fn commands_of(id: GroupId, query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entry> {
-    let Some(offer) = processes::offer(snapshot, RowRef::App(id), texts) else {
+    // Nothing here ends what an app started, so it does not matter which process is Tasklumen.
+    let Some(offer) = processes::offer(snapshot, RowRef::App(id), None, texts) else {
         return Vec::new();
     };
     let app = [("app", Value::Text(offer.target.name.clone()))];
@@ -432,17 +464,19 @@ fn services(query: &str, snapshot: Option<&Snapshot>, texts: &Texts) -> Vec<Entr
         return Vec::new();
     };
     rows.iter()
-        .filter(|row| {
-            processes::find(&row.display_name, query).is_some()
-                || processes::find(&row.name, query).is_some()
+        .filter_map(|row| {
+            let typed = processes::find_in_name(&row.display_name, query, texts);
+            let found = typed.is_some() || processes::find(&row.name, query).is_some();
+            let words = || texts.name(&row.display_name).into_owned();
+            found.then(|| (row, words(), typed.flatten()))
         })
         .take(SERVICES)
-        .map(|row| Entry {
+        .map(|(row, words, typed)| Entry {
             does: Does::Service(row.name.clone()),
             kind: Kind::Service,
             heading: Heading::Services,
-            words: row.display_name.to_string(),
-            typed: processes::find(&row.display_name, query),
+            words,
+            typed,
             fact: Some(crate::services::state(texts, row.state)),
             on: true,
         })
@@ -465,7 +499,7 @@ fn again(does: &Does, snapshot: Option<&Snapshot>, now: State, texts: &Texts) ->
                 does: does.clone(),
                 kind: Kind::Service,
                 heading: Heading::Last,
-                words: row.display_name.to_string(),
+                words: texts.name(&row.display_name).into_owned(),
                 typed: None,
                 fact: Some(crate::services::state(texts, row.state)),
                 on: true,

@@ -2,15 +2,20 @@
 //! Restart on Services and the switches of apps of every user on Startup apps. Here are the questions
 //! before, and the shield in the title bar while an administrator has approved.
 
-use super::{MainView, pages::button, stops::Stop as _};
+use super::{
+    MainView,
+    pages::button,
+    shapes::{self, Drawn as _, Shapes as _},
+    stops::Stop as _,
+};
 use crate::direction::{Sides as _, h_flex};
 use crate::{
     admin::{self, Ask, Outcome, Work},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, component::tooltip::Tooltip, div, px,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 /// The shield of the font that draws the caption buttons.
@@ -27,6 +32,7 @@ impl MainView {
             self.admin.ask(ask);
             self.admin_now = self.admin.now();
         } else {
+            self.drop_questions();
             self.admin_explain = Some(ask);
             window.focus(&self.question_focus, cx);
         }
@@ -41,7 +47,7 @@ impl MainView {
             self.admin.ask(ask);
             self.admin_now = self.admin.now();
         }
-        window.focus(&self.table_focus, cx);
+        window.focus(self.after_question(), cx);
         cx.notify();
     }
 
@@ -53,7 +59,7 @@ impl MainView {
             self.admin.cancel();
         }
         self.admin_now = self.admin.now();
-        window.focus(&self.table_focus, cx);
+        window.focus(self.after_question(), cx);
         cx.notify();
     }
 
@@ -80,10 +86,11 @@ impl MainView {
         self.startup.admin = now.missing;
         self.admin_now = now;
         if came && !went {
-            // Enter and Esc answer it.
+            // Enter and Esc answer it, and nothing that waits under it.
+            self.drop_questions();
             window.focus(&self.question_focus, cx);
         } else if went && !came && self.question_focus.is_focused(window) {
-            window.focus(&self.table_focus, cx);
+            window.focus(self.after_question(), cx);
         }
         cx.notify();
     }
@@ -203,6 +210,9 @@ impl MainView {
         let chip = div()
             .id("admin-give-up")
             .debug_selector(|| "admin-give-up".into())
+            .role(Role::Button)
+            .aria_label(give_up.clone())
+            .aria_description(tip.clone())
             .flex()
             .reading()
             .items_center()
@@ -217,23 +227,23 @@ impl MainView {
             .font_family(body.family)
             .text_size(body.size)
             .text_color(palette.ink_2)
-            .hover(|style| style.bg(palette.well))
+            .pointed_face(Some(palette.well), palette)
             .child(
                 div()
                     .w(px(GLYPH))
                     .flex_none()
                     .font_family(super::title_bar::GLYPHS)
-                    .text_color(palette.ink)
+                    .ink_inside(palette.ink, palette)
                     .child(SHIELD),
             )
             .children(shield)
             .child(
                 div()
                     .font_weight(body.strong)
-                    .text_color(palette.ink)
+                    .ink_inside(palette.ink, palette)
                     .child(give_up),
             )
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(move |window, cx| shapes::tip(tip.clone(), window, cx))
             .stop(palette)
             .tab_index(1)
             .on_click(cx.listener(|this, _, _, cx| this.give_up_admin(cx)));

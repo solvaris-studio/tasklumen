@@ -74,6 +74,8 @@ static EXPLORER_STARTED: AtomicU32 = AtomicU32::new(0);
 thread_local! {
     /// While the menu is open, Windows hands out the messages of this thread by itself.
     static MENU_IS_OPEN: Cell<bool> = const { Cell::new(false) };
+    /// A [`TASKBAR_CHANGED`] that Windows handed out meanwhile, past [`Tray::serve`]: its `wParam`.
+    static MISSED: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -411,12 +413,20 @@ impl Tray {
                 0
             }
         };
-        MENU_IS_OPEN.set(false);
-        // What was reported meanwhile went past `serve`.
-        self.handle().look_again();
+        self.menu_closed();
         let chosen = usize::try_from(chosen).ok()?.checked_sub(1)?;
         let (choice, _) = entries.get(chosen)?.as_ref()?;
         Some(*choice)
+    }
+
+    /// What was reported while the menu was open went past [`Self::serve`], so it comes again.
+    fn menu_closed(&self) {
+        MENU_IS_OPEN.set(false);
+        let Some(new) = MISSED.take() else {
+            return self.handle().look_again();
+        };
+        // SAFETY: the message has no pointer in it.
+        let _ = unsafe { PostMessageW(Some(self.window), TASKBAR_CHANGED, WPARAM(new), LPARAM(0)) };
     }
 
     /// The size of an icon in the tray of the main screen, in pixels.
@@ -450,6 +460,12 @@ unsafe extern "system" fn procedure(
             if !MENU_IS_OPEN.get() {
                 queue(ICON_USED, wparam, lparam);
             }
+            return LRESULT(0);
+        }
+        // `serve` takes it from the queue, unless a menu is open.
+        TASKBAR_CHANGED => {
+            // A new taskbar counts more than one that only looks different.
+            MISSED.set(MISSED.get().max(Some(wparam.0)));
             return LRESULT(0);
         }
         WM_SETTINGCHANGE | WM_THEMECHANGED | WM_SYSCOLORCHANGE | WM_DPICHANGED
@@ -555,6 +571,9 @@ fn ground_of(contrast: Option<u32>, light: Option<u32>, accent: Option<u32>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DestroyWindow, PM_REMOVE, PeekMessageW, SendMessageW,
+    };
 
     #[test]
     fn the_icon_fits_the_taskbar() {
@@ -566,6 +585,54 @@ mod tests {
         assert_eq!(ground_of(Some(0), Some(0), None), Ground::Black);
         // Yellow text, as in an old contrast theme.
         assert_eq!(ground_of(Some(0x0000_FFFF), None, None), Ground::White);
+    }
+
+    /// Explorer starts again while the menu is open: the menu hands out the messages of the thread by
+    /// itself, and `serve` must hear afterwards that the new taskbar has no icon yet.
+    #[test]
+    fn a_new_taskbar_is_not_forgotten_while_the_menu_is_open() {
+        let tray = Tray::open(Vec::new(), Vec::new(), Duration::from_secs(60)).unwrap();
+        let next = |message: u32| {
+            let mut found = MSG::default();
+            // SAFETY: the message lives as long as the call.
+            let there = unsafe {
+                PeekMessageW(
+                    &raw mut found,
+                    Some(tray.window),
+                    message,
+                    message,
+                    PM_REMOVE,
+                )
+            };
+            there.as_bool().then_some(found)
+        };
+        let send = |message: u32| {
+            // SAFETY: the window is ours, and the message has no pointer in it.
+            unsafe { SendMessageW(tray.window, message, None, None) };
+        };
+        MENU_IS_OPEN.set(true);
+        // The new taskbar, and then new colours.
+        send(EXPLORER_STARTED.load(Ordering::Relaxed));
+        send(WM_THEMECHANGED);
+        let mut handed_out = 0;
+        while let Some(message) = next(TASKBAR_CHANGED) {
+            // SAFETY: the message is passed on as it came.
+            unsafe { DispatchMessageW(&raw const message) };
+            handed_out += 1;
+        }
+        assert!(handed_out >= 2);
+        tray.menu_closed();
+        let again = next(TASKBAR_CHANGED).expect("`serve` hears of it");
+        assert_eq!(again.wParam, WPARAM(1), "a new taskbar");
+        assert!(next(TASKBAR_CHANGED).is_none(), "once");
+
+        // Otherwise a look is enough.
+        while next(LOOK_AGAIN).is_some() {}
+        MENU_IS_OPEN.set(true);
+        tray.menu_closed();
+        assert!(next(TASKBAR_CHANGED).is_none() && next(LOOK_AGAIN).is_some());
+        // SAFETY: the window is ours, and nobody uses it any more.
+        unsafe { DestroyWindow(tray.window) }.unwrap();
     }
 
     #[test]

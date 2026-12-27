@@ -171,7 +171,10 @@ impl Part {
         for (_, row) in own.drain(top..).chain(rest) {
             others.add(&row);
         }
-        self.apps = own.into_iter().map(|(_, row)| row).collect();
+        // Not `collect`: that would keep the memory of the long list of all apps for these few rows,
+        // and this is kept for a month.
+        self.apps = Vec::with_capacity(top + 1);
+        self.apps.extend(own.into_iter().map(|(_, row)| row));
         self.apps.push(others);
     }
 
@@ -443,6 +446,8 @@ mod tests {
         rows.push(row(None, Some(0.01)));
         part.set_apps(rows);
         assert_eq!(part.apps.len(), 9);
+        // The memory of the rows that are gone is free again.
+        assert!(part.apps.capacity() < 2 * part.apps.len());
         assert!(part.row(&app("app00").key).is_some());
         assert!(part.row(&app("app19").key).is_some());
         assert!(part.row(&app("app05").key).is_none());

@@ -38,6 +38,16 @@ fn it_reads_what_the_app_beside_it_has_written() {
     let since = ["Recorded since: Today ", "Recorded since: Yesterday "];
     assert!(since.iter().any(|words| text.contains(words)), "{text}");
 
+    // A table has the start and the end of a long name, and a script gets all of it.
+    let long = past::long_name();
+    assert!(
+        text.contains("Northwind xxx") && !text.contains(&long),
+        "{text}"
+    );
+    let found = ask(&program, &["history", "--last", "1h", "--json"]);
+    let json: serde_json::Value = serde_json::from_slice(&found.stdout).unwrap();
+    assert_eq!(json["most_memory"][0]["name"], long, "{json:#}");
+
     let found = ask(
         &program,
         &["history", "--metric", "cpu", "--last", "1h", "--json"],

@@ -9,11 +9,12 @@ use gpui_kit::{
 };
 use std::sync::Arc;
 use tasklumen_core::history::{MemStore, NoFile};
-use tasklumen_core::model::{Mono, Page, ProbeSource};
+use tasklumen_core::model::{Mono, Page, PerfView, ProbeSource};
 use tasklumen_core::sim::{SimProbe, Story};
 use tasklumen_i18n::Texts;
 use tasklumen_ui::{
-    MainView, NoAdmin, NoAssistants, NoReplacement, NoSpeed, NoTray, NoUpdates, Started,
+    MainView, NoAdmin, NoAssistants, NoCrashReports, NoReplacement, NoSpeed, NoTray, NoUpdates,
+    Started,
 };
 
 #[test]
@@ -31,6 +32,8 @@ fn pictures() {
     });
     let wide = [("wide", 1120., 700., 2.0_f32), ("phone", 720., 860., 1.5)];
     let page = [("wide", 1120., 640., 2.0_f32)];
+    // For the README of each language, in dark.
+    let readme = [("readme", 1024., 641.6, 1.25_f32)];
     let shots: Vec<(&str, Story, Page, &[(&str, f32, f32, f32)])> = vec![
         ("memory", Story::MemoryPressure, Page::Now, &wide),
         ("processor", Story::CpuHog, Page::Now, &wide),
@@ -38,9 +41,20 @@ fn pictures() {
         ("calm", Story::Calm, Page::Now, &wide),
         ("processes", Story::Calm, Page::Processes, &page),
         ("look-back", Story::Calm, Page::LookBack, &page),
+        ("now", Story::CpuHog, Page::Now, &readme),
+        ("processes", Story::CpuHog, Page::Processes, &readme),
+        (
+            "performance",
+            Story::MemoryPressure,
+            Page::Performance(PerfView::Cpu),
+            &readme,
+        ),
+        ("history", Story::Calm, Page::AppHistory, &readme),
     ];
-    for (language, texts) in [("en", Texts::english()), ("he", Texts::hebrew())] {
-        let texts = Arc::new(texts);
+    // Every language of the site, or those in LANGUAGES, such as "de es".
+    let languages = std::env::var("LANGUAGES").unwrap_or("en de es fr pt ru he zh ja".into());
+    for language in languages.split(' ') {
+        let texts = Arc::new(Texts::for_languages(&[language]));
         for (name, story, page, sizes) in &shots {
             for (kind, width, height, scale) in *sizes {
                 let source = Arc::new(SimProbe::new(*story, 7, 1_766_000_000));
@@ -59,6 +73,7 @@ fn pictures() {
                     admin: Arc::new(NoAdmin),
                     replacement: Arc::new(NoReplacement),
                     updates: Arc::new(NoUpdates),
+                    crash_reports: Arc::new(NoCrashReports::default()),
                 };
                 let (probe, texts) = (source.clone(), texts.clone());
                 let window: WindowHandle<MainView> = cx

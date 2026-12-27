@@ -78,11 +78,13 @@ pub(super) fn past(past: &Past, texts: &Texts, width: usize) -> String {
     let share = |app: &AppUse| (app.mean >= 0.005).then(|| units.share(app.mean));
     let bytes = |app: &AppUse| Some(units.bytes(app.mean.max(0.) as u64));
     text.push_str(&apps(
+        texts,
         &known(texts, "past-processor", &[]),
         &past.processor,
         share,
     ));
     text.push_str(&apps(
+        texts,
         &known(texts, "past-memory", &[]),
         &past.memory,
         bytes,
@@ -181,10 +183,20 @@ fn by_day<const N: usize>(
 }
 
 /// The apps below a title, or nothing if there is none.
-fn apps(title: &str, apps: &[AppUse], amount: impl Fn(&AppUse) -> Option<String>) -> String {
+fn apps(
+    texts: &Texts,
+    title: &str,
+    apps: &[AppUse],
+    amount: impl Fn(&AppUse) -> Option<String>,
+) -> String {
     let rows: Vec<Vec<String>> = apps
         .iter()
-        .filter_map(|app| Some(vec![format!("  {}", amount(app)?), clean(&app.name)]))
+        .filter_map(|app| {
+            Some(vec![
+                format!("  {}", amount(app)?),
+                texts.name(&app.name).into_owned(),
+            ])
+        })
         .collect();
     if rows.is_empty() {
         return String::new();

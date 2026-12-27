@@ -10,10 +10,9 @@ import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DEMO, SITE } from './config.mjs';
+import { LANGUAGES } from './languages.mjs';
 import { newest } from './lib/release.mjs';
 import { site } from './pages.mjs';
-import en from './text/en.mjs';
-import he from './text/he.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -95,7 +94,8 @@ function headers() {
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'self'",
-    ];    lines.push('/demo/*', '  ! Content-Security-Policy', `  Content-Security-Policy: ${own.join('; ')}`);
+    ];
+    lines.push('/demo/*', '  ! Content-Security-Policy', `  Content-Security-Policy: ${own.join('; ')}`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -115,7 +115,8 @@ ${Object.entries(languages)
 </urlset>
 `;
 
-sameNames(en, he);
+const [en, ...translations] = LANGUAGES;
+for (const each of translations) sameNames(en, each, each.code);
 rmSync(DIST, { recursive: true, force: true });
 
 const offline = process.argv.includes('--offline');
@@ -123,31 +124,40 @@ const changelog = read(ROOT, 'CHANGELOG.md');
 const release = await newest(changelog, { offline });
 
 const privacy = read(ROOT, 'PRIVACY.md');
-const translated = read(HERE, 'text/privacy.he.md');
-const docs = (lang) => ({
-  help: read(HERE, `text/help.${lang}.md`),
-  signing: read(HERE, `text/signing.${lang}.md`),
-  privacySite: read(HERE, `text/privacy-site.${lang}.md`),
-  privacy: lang === 'en' ? privacy : translated,
-  outdated: lang !== 'en' && !translated.includes(createHash('sha256').update(privacy).digest('hex')),
-});
-if (docs('he').outdated) console.log('PRIVACY.md is newer than text/privacy.he.md. The Hebrew page says so.');
+const sum = createHash('sha256').update(privacy).digest('hex');
+const docs = Object.fromEntries(
+  LANGUAGES.map(({ code }) => {
+    const own = code === 'en' ? privacy : read(HERE, `text/privacy.${code}.md`);
+    return [
+      code,
+      {
+        help: read(HERE, `text/help.${code}.md`),
+        signing: read(HERE, `text/signing.${code}.md`),
+        privacySite: read(HERE, `text/privacy-site.${code}.md`),
+        privacy: own,
+        outdated: code !== 'en' && !own.includes(sum),
+      },
+    ];
+  }),
+);
+for (const [code, { outdated }] of Object.entries(docs)) {
+  if (outdated) console.log(`PRIVACY.md is newer than text/privacy.${code}.md. That page says so.`);
+}
 
-const pages = [
-  [en, he],
-  [he, en],
-].flatMap(([text, other]) => site({ text, other, release, changelog, docs: docs(text.lang), asset }));
+const pages = LANGUAGES.flatMap((text) =>
+  site({ text, languages: LANGUAGES, release, changelog, docs: docs[text.code], asset }),
+);
 for (const { file, html } of pages) write(file, html);
 
 write('sitemap.xml', sitemap(pages.filter((page) => page.at)));
 write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 write('_headers', headers());
-for (const lang of ['en', 'he']) write(`share.${lang}.png`, readFileSync(join(HERE, `images/share.${lang}.png`)));
+for (const { code } of LANGUAGES) write(`share.${code}.png`, readFileSync(join(HERE, `images/share.${code}.png`)));
 write('favicon.svg', readFileSync(join(ROOT, 'assets/logo/app.svg')));
 write('favicon.ico', readFileSync(join(ROOT, 'assets/logo/app.ico')));
 if (DEMO) {
   const demo = join(ROOT, DEMO);
-  if (!existsSync(join(demo, 'frame.html'))) throw new Error(`There is no finished demo in ${DEMO}`);
+  if (!existsSync(join(demo, 'frame.html'))) throw new Error(`There is no finished demo in ${DEMO}: see site/README.md`);
   cpSync(demo, join(DIST, 'demo'), { recursive: true });
 }
 

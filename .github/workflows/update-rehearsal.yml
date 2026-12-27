@@ -1,0 +1,92 @@
+name: Update rehearsal
+
+# Tries on throwaway machines what a copy goes through once there are keys for updates: from the
+# published beta, which has none, to a version with keys, and from there to the next one with its signed
+# package. Both versions are invented (update-rehearsal.ps1), and their keys exist only for this run.
+# Nothing is published.
+#
+# By hand it also keeps the files, to try the button Install: make a repository for the test, start this
+# with its address, put the files in `stable` into a release with the tag `stable` there, and install the
+# version in `first` on a PC that nobody needs.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/update-rehearsal.yml
+      - .github/scripts/lifecycle.ps1
+      - .github/scripts/update-rehearsal.ps1
+      - apps/setup/**
+      - apps/tasklumen/src/updates.rs
+      - apps/tasklumen/src/updates/**
+      - crates/ipc/**
+      - crates/update/**
+      - tools/release/src/**
+      - xtask/**
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "Where the copies look for updates, such as https://github.com/somebody/update-test"
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: update-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  rehearse:
+    name: Update (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The published beta is the one of the job "Install and uninstall" in ci.yml.
+        include:
+          - { arch: x64, os: windows-2025, earlier-sha256: 25ebd6ac67ea874547e0bc744499ff636529025abd45c7549db531396aedae3c }
+          - { arch: arm64, os: windows-11-arm, earlier-sha256: 37f33289a59d25bde76a4310c06bf8573f142cbd6a559ee16f7f79355f4c470d }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Download the setup of an earlier beta
+        shell: pwsh
+        env:
+          EARLIER: 0.1.0-beta.8
+          SHA256: ${{ matrix.earlier-sha256 }}
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP "tasklumen-setup-$env:ARCH.exe"
+          Invoke-WebRequest "https://github.com/solvaris-studio/tasklumen/releases/download/v$env:EARLIER/tasklumen-setup-$env:ARCH.exe" -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:SHA256) { throw "the earlier setup: wrong SHA-256" }
+      - name: Make two releases with keys of this run
+        shell: pwsh
+        env:
+          REPOSITORY: ${{ inputs.repository }}
+        run: .github/scripts/update-rehearsal.ps1 -Arch $env:ARCH -To "$env:RUNNER_TEMP/rehearsal" -Repository $env:REPOSITORY
+      - name: Update from the beta to the first one, and from there to the second
+        shell: pwsh
+        run: |
+          $made = Join-Path $env:RUNNER_TEMP 'rehearsal'
+          $package = (Get-ChildItem "$made/second/packages" -Filter "*-$env:ARCH-installed-*.pkg").FullName
+          .github/scripts/lifecycle.ps1 -Setup "$made/first/tasklumen-setup-$env:ARCH.exe" -Earlier "$env:RUNNER_TEMP/tasklumen-setup-$env:ARCH.exe" -Later $package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: rehearsal-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/rehearsal/first/tasklumen-setup-${{ matrix.arch }}.exe
+            ${{ runner.temp }}/rehearsal/first/tasklumen-portable-${{ matrix.arch }}.zip
+            ${{ runner.temp }}/rehearsal/stable/*
+          if-no-files-found: error
+          retention-days: 7

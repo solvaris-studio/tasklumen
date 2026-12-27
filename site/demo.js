@@ -22,6 +22,8 @@ button.addEventListener('click', async (event) => {
   memory.checked = true;
   button.hidden = true;
   says.textContent = words.loading;
+  // Whoever came straight to the button does not see the picture above it.
+  document.querySelector('.shots').scrollIntoView({ block: 'nearest' });
   try {
     const { canRun, start } = await import('/demo/tasklumen-demo.js');
     if (!canRun()) return end(words.failed);

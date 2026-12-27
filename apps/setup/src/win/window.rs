@@ -9,13 +9,13 @@ use std::cell::Cell;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use tasklumen_ipc::win::error::Result;
+use tasklumen_ipc::win::language;
 use tasklumen_ipc::win::shell::open_inbox;
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
 
-/// In the language in which this user sees Windows.
+/// In the language of the account with which setup runs, chosen as the app chooses it. If another
+/// account approved the question of Windows for an administrator, that is the language of that one.
 pub fn texts() -> &'static Texts {
-    // SAFETY: the call has no conditions.
-    Texts::of(unsafe { GetUserDefaultUILanguage() })
+    Texts::of(language::of_windows())
 }
 
 /// What the work says to its window.

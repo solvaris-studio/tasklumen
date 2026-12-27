@@ -182,9 +182,11 @@ menu-details = 詳細を表示
 menu-file = ファイルの場所を開く
 menu-copy = 名前と PID をコピー
 end-title = { $app } を終了しますか?
+end-title-one = { $app } (PID { $pid }) を終了しますか?
 end-title-many = { $count } 個のタスクを終了しますか?
 end-text = 保存するかどうかを確認できません。保存していない作業は失われます。
 end-text-many = 保存するかどうかを確認できません。保存していない作業は失われます。
+end-text-started = 起動したものもすべて終了します。プロセスは合計 { $count } 個です。保存するかどうかを確認できません。保存していない作業は失われます。
 end-text-windows = これは Windows の一部です。Windows が動作を停止するか、再起動する可能性があります。
 end-cancel = キャンセル
 end-failed = { $app } を終了できませんでした。Windows が許可していません。
@@ -375,6 +377,8 @@ startup-failed = Windows と一緒に起動するアプリを読み取れませ�
 startup-nothing = Windows と一緒に起動するアプリはありません。
 startup-on = Windows と一緒に起動
 startup-off = 起動しない
+startup-starts-with = { $app } は Windows と一緒に起動
+startup-asks = Windows が許可を求めます
 startup-name = 名前
 startup-impact = 起動への影響
 startup-publisher = 発行元
@@ -438,6 +442,11 @@ value-per-second = 1 秒あたり { $count }
 value-active = 使用中 { $pct }
 value-uptime = { $days } 日 { $hours } 時間
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = 設定ファイルを読み取れないため、何も記録されず、ここでは何も変更できません。Tasklumen は数秒間再試行し、次回の起動時にもう一度試します。
+settings-damaged = 設定ファイルが壊れていたため、Tasklumen は既定の設定に戻りました。記録しないアプリの一覧も空になっています。
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = 履歴
@@ -494,7 +503,7 @@ ask-delete-all = すべての履歴を削除しますか?
 ask-delete-all-text = 直近 { $days } 日間の履歴がこの PC から削除され、元に戻せません。設定はそのまま残ります。
 ask-delete-hour = 直近 1 時間の履歴を削除しますか?
 ask-delete-day = 直近 24 時間の履歴を削除しますか?
-ask-delete-part-text = 元に戻せません。設定はそのまま残ります。
+ask-delete-part-text = 「アプリの履歴」は 1 日単位で集計するため、この時間を含む日の分はすべて削除されます。削除した履歴は元に戻せません。設定はそのまま残ります。
 ask-delete-button = 削除
 ask-turn-off = 履歴をオフにしますか?
 ask-turn-off-text = 直近 { $days } 日間の履歴がこの PC から削除され、今後は何も保存されません。元に戻せません。
@@ -602,6 +611,7 @@ settings-updates-newer = バージョン { $version } が公開されていま�
 settings-updates-scoop = バージョン { $version } が公開されています。Scoop でこのコピーを更新できます: scoop update tasklumen
 settings-updates-unverified = 更新の情報を検証できなかったため、何も保存していません。
 settings-updates-unconfirmed = これが最新バージョンかどうかを確認できませんでした。
+settings-updates-unpublished = 現在、GitHub に更新の情報はありません。Tasklumen は後でもう一度問い合わせます。
 settings-updates-unreachable = GitHub に接続できませんでした。Tasklumen は後でもう一度問い合わせます。
 settings-updates-now = 今すぐ確認
 settings-updates-here = バージョン { $version } が公開されていて、このコピーにインストールできます。
@@ -722,6 +732,17 @@ look-when = { $from } – { $to }、{ $length }。
 look-show-app = { $app } を [プロセス] で表示
 look-app-gone = { $app } は現在実行されていません。
 look-open = 振り返り
+look-range-off = 履歴はそれほど長く保存されません。
+look-list = PC を遅くしたもの
+look-row = { $time }、{ $title }、{ $length }
+look-row-day = { $day }、{ $time }、{ $title }、{ $length }
+look-picture = { $range }。{ $times }。{ $count ->
+    [0] 線より上になったことはありません。
+   *[other] 線より上になったのは { $count } 回です。
+}
+look-picture-gap = { $times }、{ $words }。
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }。{ $times }。
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -745,6 +766,18 @@ theme-refused = このファイルは Tasklumen のテーマではありませ�
 
 ## For the screen reader only
 
+a11y-head = { $head }。{ $text }
+a11y-percent = { $value } パーセント
+a11y-kilobytes = { $value } キロバイト
+a11y-megabytes = { $value } メガバイト
+a11y-gigabytes = { $value } ギガバイト
+a11y-kilobits = { $value } キロビット
+a11y-megabits = { $value } メガビット
+a11y-gigabits = { $value } ギガビット
+a11y-per-second = 毎秒 { $value }
+a11y-hours = { $count } 時間
+a11y-minutes = { $count } 分
+a11y-seconds = { $count } 秒
 a11y-column = { $app }、{ $value }
 a11y-column-lit = { $app }、{ $value }、文中で言及
 a11y-row-lit = { $name }、文中で言及
@@ -772,11 +805,13 @@ a11y-range = 表示する期間
 a11y-core = コア { $core }、現在 { $now }、最大 { $high }
 a11y-core-two = コア { $core }、1 つ目のスレッドは現在 { $now }、最大 { $high }、2 つ目のスレッドは現在 { $other }、最大 { $other-high }
 a11y-thread = スレッド { $core }、現在 { $now }、最大 { $high }
+a11y-sorted-a = { $column }で並べ替え、昇順
 a11y-sorted = { $column }で並べ替え、大きい順
 a11y-sorted-up = { $column }で並べ替え、小さい順
 
 ## The names of groups that are parts of Windows
 title-shared-host = サービス ホスト ({ $count } 個のサービス)
+title-nothing-to-see = （見える文字のない名前）
 title-virtual-machines = 仮想マシン
 
 ## The command palette (system-pages.md 2.7). { $app } is the name of an app.
@@ -874,6 +909,7 @@ find-folder-itself = フォルダー自体
 # { $file } is the first one, { $count } how many more there are.
 find-uses-more = { $file } ほか { $count } 個
 find-more = ほか { $count } 個
+find-rows-more = ほかに表示していない接続が { $count } 件あります。
 find-so-far = これまでに { $count } 個
 find-entries = { $count } 項目
 find-state-waiting = 接続待ち

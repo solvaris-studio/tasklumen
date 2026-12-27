@@ -5,7 +5,13 @@ use super::error::{Context, Result, WinError};
 use super::handle::CoMem;
 use super::wide::{from_pwstr, from_units};
 use crate::names::file;
+use std::fs::OpenOptions;
+use std::io::ErrorKind;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use windows::Win32::Storage::FileSystem::{
+    DELETE, FILE_ADD_FILE, FILE_FLAG_BACKUP_SEMANTICS, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
+};
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{
     FOLDERID_CommonPrograms, FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_Programs,
@@ -55,6 +61,23 @@ pub fn portable(program: &Path) -> Option<PathBuf> {
     is_portable.then(|| folder.to_owned())
 }
 
+/// Whether Windows lets this thread make files in a folder. Nothing is written to find out.
+pub fn takes_files(folder: &Path) -> bool {
+    let mut open = OpenOptions::new();
+    // Without this flag Windows opens only files.
+    open.access_mode(FILE_ADD_FILE.0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0);
+    open.open(folder).is_ok()
+}
+
+/// Whether Windows lets this thread read, change and replace a file. Nothing is written to find
+/// out. A file that is not there, or that somebody uses at the moment, is no obstacle.
+pub fn lets_change(file: &Path) -> bool {
+    let rights = FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE;
+    let opened = OpenOptions::new().access_mode(rights.0).open(file);
+    !opened.is_err_and(|error| error.kind() == ErrorKind::PermissionDenied)
+}
+
 fn known(folder: &GUID) -> Result<PathBuf> {
     // SAFETY: the number of the folder outlives the call.
     let path =
@@ -70,6 +93,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_that_is_protected_cannot_be_changed() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a file");
+        assert!(lets_change(&file));
+        std::fs::write(&file, "text").unwrap();
+        assert!(lets_change(&file));
+        let used = OpenOptions::new().read(true).share_mode(0).open(&file);
+        assert!(lets_change(&file));
+        drop(used.unwrap());
+
+        let protect = |protected| {
+            let mut rights = std::fs::metadata(&file).unwrap().permissions();
+            rights.set_readonly(protected);
+            std::fs::set_permissions(&file, rights).unwrap();
+        };
+        protect(true);
+        assert!(!lets_change(&file));
+        protect(false);
+        assert_eq!(std::fs::read(&file).unwrap(), b"text");
+    }
+
+    #[test]
     fn every_folder_exists() {
         assert!(system32().unwrap().join("ntdll.dll").is_file());
         for folder in [
@@ -81,6 +126,10 @@ mod tests {
             let folder = folder.unwrap();
             assert!(folder.is_absolute() && folder.is_dir(), "{folder:?}");
         }
+        assert!(takes_files(&local_app_data().unwrap()));
+        assert!(!takes_files(
+            &local_app_data().unwrap().join("no such folder")
+        ));
         // Not the one for 32-bit programs.
         assert!(!program_files().unwrap().ends_with("Program Files (x86)"));
     }

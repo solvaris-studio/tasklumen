@@ -216,7 +216,7 @@ impl Prepared {
 fn flags(page: &Page) -> TASKDIALOG_FLAGS {
     let mut flags = TDF_POSITION_RELATIVE_TO_WINDOW;
     for (is_wanted, flag) in [
-        (page.texts.from_right, TDF_RTL_LAYOUT),
+        (page.texts.is_from_right(), TDF_RTL_LAYOUT),
         (page.has_links, TDF_ENABLE_HYPERLINKS),
         (!page.buttons.is_empty(), TDF_USE_COMMAND_LINKS),
         (

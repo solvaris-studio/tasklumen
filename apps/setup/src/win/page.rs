@@ -1,7 +1,7 @@
 //! The first page: what setup will do, and for whom.
 
 use super::dialog::{Handler, Page, Window, show};
-use crate::args::{AS_ADMINISTRATOR, Choice, Scope};
+use crate::args::{AS_ADMINISTRATOR, Choice, Scope, update_check_at_first};
 use crate::journal::number;
 use crate::texts::Texts;
 use std::cell::{Cell, RefCell};
@@ -18,10 +18,6 @@ const PRIVACY_POLICY: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/P
 /// The copy for everybody. A first install also offers the one for the user alone, which removes
 /// itself with `tasklumen.exe --uninstall`.
 const FOR_ALL: usize = 0;
-/// The app does not look for new versions yet, so setup does not ask whether it may and writes no
-/// answer. A first install asks only once: when the check comes, the app asks those who were never
-/// asked.
-const ASKS_ABOUT_UPDATES: bool = false;
 
 pub enum Decision {
     /// The user has closed the window.
@@ -76,6 +72,7 @@ pub fn decide(
     let link = format!("<a href=\"privacy\">{}</a>", texts.privacy);
     text.push(&link);
     let text = text.join("\n\n");
+    let update_check = update_check_at_first(installed.is_some());
     let mut buttons = vec![if is_elevated {
         first.to_owned()
     } else {
@@ -88,15 +85,13 @@ pub fn decide(
         has_links: true,
         buttons: &buttons,
         can_cancel: true,
-        // Nobody is asked twice.
-        check_box: (installed.is_none() && ASKS_ABOUT_UPDATES)
-            .then_some((texts.update_check, true)),
+        check_box: update_check.map(|is_checked| (texts.update_check, is_checked)),
         ..Page::new(texts, &head, &text)
     };
     let first = First {
         program,
         is_elevated,
-        update_check: Cell::new((installed.is_none() && ASKS_ABOUT_UPDATES).then_some(true)),
+        update_check: Cell::new(update_check),
         is_asking: Cell::new(false),
         elsewhere: RefCell::default(),
     };

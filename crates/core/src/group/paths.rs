@@ -17,6 +17,11 @@ pub(crate) fn folder_of(path: &str) -> &str {
         .map_or("", |(folder, _)| folder)
 }
 
+/// The name of a file or a folder without the folder in which it lies.
+pub(crate) fn name_of(path: &str) -> &str {
+    path.rsplit_once(['\\', '/']).map_or(path, |(_, name)| name)
+}
+
 /// Where the file lies below this folder, at any depth. `None` if it does not.
 pub(crate) fn below<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
     let folder = folder.trim_end_matches(['\\', '/']);

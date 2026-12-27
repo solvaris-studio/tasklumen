@@ -19,7 +19,7 @@ const LONGEST: Duration = Duration::from_secs(20);
 /// Between two looks at what the rules say.
 const PAUSE: Duration = Duration::from_millis(250);
 
-/// `None`: no Tasklumen is running, it is another version, or it does not answer.
+/// `None`: no Tasklumen is running or can be reached, it is another version, or it does not answer.
 pub(super) fn ask_the_app(name: &str) -> Option<Answer> {
     let Ok(Found::Running(app)) = find_at(name) else {
         return None;
@@ -52,7 +52,11 @@ pub(super) fn ask_the_app(name: &str) -> Option<Answer> {
 
 /// Measures in this process, with the same rules. It writes nothing.
 pub(super) fn here() -> std::io::Result<Answer> {
-    tell("Tasklumen is not running, so this takes 10 to 20 seconds.");
+    // True for every reason why the app gave no answer.
+    tell(
+        "No Tasklumen of this version answers, so this command measures by itself, for 10 to 20 \
+         seconds.",
+    );
     let probe = start(what_the_rules_need())?;
     let begin = Instant::now();
     loop {

@@ -2,24 +2,27 @@
 
 use super::{
     MainView,
+    grid::{self, Reads as _},
+    shapes::{self, Drawn as _, Shapes as _, tip},
     stops::{FIRST, LAST, NEXT, PREVIOUS, Stop as _, frame},
 };
 use crate::direction::{Sides as _, h_flex};
 use crate::{
-    Down, First, Last, Up,
+    Down, First, Last, Up, now,
     processes::{self, Kind, Measure},
     theme::{Palette, Tokens, TypeRole},
 };
 use gpui_kit::{
     Context, FontWeight, HighlightStyle, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, StyledText,
-    UnderlineStyle, Window, canvas,
-    component::{Icon, Sizable as _, tooltip::Tooltip, v_flex},
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, UnderlineStyle, Window,
+    canvas,
+    component::{Icon, Sizable as _, v_flex},
     div, px, uniform_list,
 };
 use std::{cell::Cell, rc::Rc};
 use tasklumen_core::model::{
-    Column, ColumnSet, Consumer, Demand, Page, PerfView, RowRef, SignalSet, Snapshot, Surface,
+    AppGroup, Column, ColumnSet, Consumer, Demand, Page, PerfView, RowRef, SignalSet, Snapshot,
+    Surface,
 };
 use tasklumen_i18n::Texts;
 
@@ -140,9 +143,11 @@ impl MainView {
             self.told = super::first_run::Told::Before;
         }
         self.evidence = None;
+        self.drop_questions();
         if std::mem::discriminant(&self.page) != std::mem::discriminant(&page) {
             self.page_scroll.set_offset(gpui_kit::Point::default());
         }
+        self.news.stale |= self.page != page;
         self.page = page;
         if let Page::Performance(view) = page {
             self.last_perf = view;
@@ -166,7 +171,9 @@ impl MainView {
         self.ask_look(super::look_back::Look::Back, cx);
         self.ask_look(super::look_back::Look::Hour, cx);
         let _ = self.close_menu(window, cx);
-        window.focus(self.rest(), cx);
+        window.focus(self.after_question(), cx);
+        // The field may search another list now.
+        self.count_hits();
         if page == Page::Ports {
             self.enter_find(window, cx);
         }
@@ -266,8 +273,8 @@ impl MainView {
                 .role(Role::Tab)
                 .aria_label(word.clone())
                 .aria_selected(selected)
-                .aria_position_in_set(at + 1)
-                .aria_size_of_set(count);
+                // Counted from 0.
+                .aria_position_in_set(at);
             // The list keeps the focus, and the reader names the page that is open in it.
             let place = if selected {
                 place.aria_active_descendant()
@@ -280,7 +287,7 @@ impl MainView {
                 place
                     .size(px(40.))
                     .justify_center()
-                    .tooltip(move |window, cx| Tooltip::new(word.clone()).build(window, cx))
+                    .tooltip(move |window, cx| tip(word.clone(), window, cx))
             } else {
                 place.h(px(36.)).px(px(10.)).gap(px(12.))
             };
@@ -291,18 +298,11 @@ impl MainView {
                 .text_size(body.size)
                 .font_weight(if selected { body.strong } else { body.weight })
                 .text_color(if selected { palette.ink } else { palette.ink_2 })
-                .when_selected(selected, palette)
-                .hover(|style| style.bg(palette.well))
-                .children(selected.then(|| {
-                    div()
-                        .absolute()
-                        .inset_s(px(0.))
-                        .top(px(if rail { 12. } else { 10. }))
-                        .w(px(3.))
-                        .h(px(16.))
-                        .rounded(px(2.))
-                        .bg(palette.accent)
-                }))
+                .open_page(selected, palette)
+                .pointed(Some(palette.well), palette)
+                .children(
+                    selected.then(|| shapes::bar(if rail { 12. } else { 10. }, palette.accent)),
+                )
                 .child(
                     Icon::empty()
                         .path(format!("icons/{id}.svg"))
@@ -325,6 +325,8 @@ impl MainView {
             .id("pages")
             .role(Role::TabList)
             .aria_label(name)
+            // Windows takes the size of a set from what contains it.
+            .aria_size_of_set(count)
             .w(px(list_width(window)))
             .flex_none()
             .h_full()
@@ -360,12 +362,15 @@ impl MainView {
             tokens.role("value"),
         );
         let Some(mut table) = table else {
+            let words = self.texts.text("short-checking", &[]).unwrap_or_default();
             return v_flex()
                 .p(px(48.))
                 .child(
                     text(body)
+                        .id("checking")
+                        .a11y_words(words.clone())
                         .text_color(palette.ink_2)
-                        .child(self.texts.text("short-checking", &[]).unwrap_or_default()),
+                        .child(words),
                 )
                 .into_any_element();
         };
@@ -376,10 +381,10 @@ impl MainView {
         self.row_bounds.set(None);
         let row_bounds = self.row_bounds.clone();
         // For the screen reader the heads are the first row of the tree grid (`system.md` 15).
+        let ear = self.ear(window);
         let heads = h_flex()
             .id("heads")
-            .role(Role::Row)
-            .aria_row_index(0)
+            .a11y_heads()
             .w_full()
             .h(px(56.))
             .ps(px(M))
@@ -389,9 +394,15 @@ impl MainView {
             .child(
                 v_flex()
                     .id("head-name")
-                    .role(Role::ColumnHeader)
-                    .aria_label(table.name.clone())
-                    .aria_description(table.count.clone())
+                    .a11y_head(
+                        table.name.clone(),
+                        self.head_words(
+                            &ear,
+                            &table.name,
+                            Some(&table.count),
+                            self.table.sort.is_none().then_some("a11y-sorted-a"),
+                        ),
+                    )
                     .flex_1()
                     .min_w_0()
                     .items_s()
@@ -411,29 +422,22 @@ impl MainView {
             )
             .children(table.heads.iter().map(|head| {
                 let measure = head.measure;
-                let sorted = head.sorted.then(|| {
-                    let column = tasklumen_i18n::Value::Text(head.name.clone());
-                    self.texts.text("a11y-sorted", &[("column", column)])
-                });
+                let sorted = head.sorted.then_some("a11y-sorted");
+                let total = ear.say(|texts| head.total_said(texts));
+                let words = self.head_words(&ear, &head.name, Some(&total), sorted);
                 // The sorted column writes its total where its numbers stand, on its band.
                 let column = v_flex()
                     .id(head.name.clone())
-                    .role(Role::ColumnHeader)
-                    .aria_label(head.name.clone());
-                let column = match sorted.flatten() {
-                    Some(sorted) => column.aria_description(sorted),
-                    None => column,
-                };
-                let column = column
+                    .a11y_head(head.name.clone(), words)
                     .flex_none()
                     .h_full()
                     .w(px(if head.sorted { WIDE } else { NARROW }))
                     .pt(px(8.))
                     .cursor_pointer();
                 let column = if head.sorted {
-                    column.bg(palette.well).items_s()
+                    column.band(palette).items_s()
                 } else {
-                    column.items_end().hover(|style| style.bg(palette.well))
+                    column.items_end().pointed(Some(palette.well), palette)
                 };
                 column
                     .child(
@@ -483,11 +487,23 @@ impl MainView {
                 })
                 .collect(),
         );
+        // The selected row, which the reader follows, says all its values.
+        let chosen = table.rows.iter().find(|row| row.selected);
+        let chosen_words = chosen.and_then(|row| {
+            let values = row.cells.iter().zip(&table.heads).map(|(cell, head)| {
+                let words = ear.say(|texts| cell.said(head, texts));
+                grid::named(&head.name, words, cell.why.is_some())
+            });
+            let parts = row.detail_said(&self.texts).into_iter().chain(values);
+            self.row_words(&ear, format!("{:?}", row.id), parts)
+        });
         let rows = uniform_list("processes", table.rows.len(), move |range, _, _| {
             let palette = &colours;
             range
                 .map(|at| {
                     let row = &rows_table.rows[at];
+                    let colours = palette.chosen(row.selected);
+                    let palette = &*colours;
                     let id = row.id;
                     let (view, menu_view) = (view.clone(), view.clone());
                     let drawn = row.selected.then(|| {
@@ -543,12 +559,11 @@ impl MainView {
                             } else {
                                 palette.ink
                             })
-                            .child(words.clone());
+                            .child(words);
                         // The bar has no text of its own (`system.md` 15).
                         let place = h_flex()
                             .id(("cell", column))
-                            .role(Role::Cell)
-                            .aria_label(words);
+                            .a11y_cell(ear.say(|texts| cell.said(head, texts)));
                         if !head.sorted {
                             return place.flex_none().w(px(NARROW)).child(number);
                         }
@@ -559,9 +574,9 @@ impl MainView {
                                     .border_1()
                                     .border_color(palette.lit_edge)
                             } else if row.kind == Kind::Process {
-                                div().bg(palette.column_2)
+                                div().quiet(palette.column_2, palette)
                             } else {
-                                div().bg(palette.column)
+                                div().quiet(palette.column, palette)
                             };
                             face.h(px(if row.kind == Kind::Process { 6. } else { 12. }))
                                 .w(px(((WIDE - NUMBER - 40.) * share).max(1.)))
@@ -572,46 +587,49 @@ impl MainView {
                             .h_full()
                             .pe(px(12.))
                             .gap(px(14.))
-                            .bg(palette.well)
+                            .band(palette)
                             .child(number)
                             .child(h_flex().flex_1().children(bar))
                     });
-                    let place = places[at];
-                    let line = h_flex()
-                        .id(at)
-                        .role(Role::Row)
-                        .aria_label(heard[at].clone())
-                        .aria_row_index(at + 1)
-                        .aria_level(place.level)
-                        .aria_position_in_set(place.at)
-                        .aria_size_of_set(place.of)
-                        .aria_selected(row.selected);
-                    let line = match row.open {
-                        Some(open) => line.aria_expanded(open),
-                        None => line,
+                    let line = grid::Line {
+                        at,
+                        place: places[at],
+                        selected: Some(row.selected),
+                        open: row.open,
+                        more: chosen_words
+                            .clone()
+                            .filter(|_| row.selected)
+                            .or_else(|| {
+                                Some(ear.say(|texts| row.detail_said(texts).unwrap_or_default()))
+                            })
+                            .filter(|words| !words.is_empty()),
                     };
-                    let line = match &row.detail {
-                        Some(detail) => line.aria_description(detail.clone()),
-                        None => line,
+                    // A section has only its name.
+                    let what = match row.id {
+                        Some(id) => grid::row_id(id),
+                        None => grid::row_id(&row.name),
                     };
-                    line.w_full()
+                    h_flex()
+                        .id(what)
+                        .a11y_line(heard[at].clone(), line)
+                        .w_full()
                         .h(px(ROW))
                         .ps(px(M))
                         .pe(px(R))
-                        .when_row_selected(row.selected, palette)
+                        .chosen_row(row.selected, palette)
                         .when_section(row.kind == Kind::Section, palette)
                         .children(drawn)
                         .child(
                             h_flex()
                                 .id("name")
-                                .role(Role::RowHeader)
-                                .aria_label(heard[at].clone())
+                                .a11y_name(heard[at].clone())
                                 .flex_1()
                                 .min_w_0()
                                 .overflow_hidden()
                                 .child(name),
                         )
                         .children(cells)
+                        .pointed(None, palette)
                         .on_click(move |_, window, cx| {
                             let _ = view.update(cx, |this, cx| {
                                 window.focus(&this.table_focus, cx);
@@ -629,6 +647,9 @@ impl MainView {
                                         this.select(Some(id));
                                     }
                                     this.open_menu(event.position, window, cx);
+                                    // The table would take the keyboard back: the arrows would then
+                                    // change the row, and the menu would act on another app.
+                                    window.prevent_default();
                                 }
                             });
                         })
@@ -648,12 +669,10 @@ impl MainView {
             rows.flex_1()
         };
         // The heads and the rows are one tree grid; its rows say where they stand.
+        let page = self.texts.text("nav-processes", &[]).unwrap_or_default();
         let grid = v_flex()
             .id("table")
-            .role(Role::TreeGrid)
-            .aria_label(self.texts.text("nav-processes", &[]).unwrap_or_default())
-            .aria_row_count(table.rows.len() + 1)
-            .aria_column_count(table.heads.len() + 1)
+            .a11y_tree_grid(page.clone(), table.rows.len(), table.heads.len() + 1)
             .w_full()
             .min_h_0()
             .child(heads)
@@ -684,6 +703,8 @@ impl MainView {
         let commands = self.commands(snapshot, palette, cx);
         let question = self.question(palette, cx);
         v_flex()
+            .id("rows")
+            .a11y_rows(page)
             .relative()
             .size_full()
             .items_s()
@@ -709,6 +730,8 @@ impl MainView {
             )
             .child(
                 text(title)
+                    .id("title")
+                    .a11y_title(table.title.clone())
                     .w_full()
                     .text_start()
                     .ps(px(M))
@@ -785,7 +808,11 @@ impl MainView {
                     .flex_1()
                     .min_w_0()
                     .text_color(palette.ink_2)
-                    .children(self.note.clone()),
+                    .children(
+                        self.note
+                            .clone()
+                            .map(|note| div().id("note").a11y_words(note.clone()).child(note)),
+                    ),
             )
             .child(
                 button("find", word("find-open"), true, false, palette)
@@ -804,16 +831,9 @@ impl MainView {
     ) -> Option<gpui_kit::AnyElement> {
         let target = self.question.clone()?;
         let texts = &self.texts;
-        let app = || tasklumen_i18n::Value::Text(target.name.clone());
         let word = |id: &str| texts.text(id, &[]).unwrap_or_else(|| id.to_owned());
-        let heading = texts
-            .text("end-title", &[("app", app())])
-            .unwrap_or_default();
-        let reason = word(if target.windows {
-            "end-text-windows"
-        } else {
-            "end-text"
-        });
+        let heading = processes::end_title(&target, texts);
+        let reason = processes::end_reason(&target, texts);
         let ask = target.clone();
         let end = target.clone();
         let mut buttons = h_flex().gap(px(8.)).pt(px(24.));
@@ -869,6 +889,14 @@ impl MainView {
             || self.admin_asks()
     }
 
+    /// Takes back the questions that lie on a page: nothing of them happens. The page is left, or
+    /// another question comes over it. One that cannot be seen would answer to the next Enter.
+    pub(super) fn drop_questions(&mut self) {
+        self.question = None;
+        self.history_ask = None;
+        self.replacement_ask = false;
+    }
+
     /// The card of every question, over what it lies on: one sentence, one reason, its buttons.
     pub(super) fn question_card(
         &self,
@@ -891,7 +919,7 @@ impl MainView {
             .reading()
             .items_center()
             .justify_center()
-            .bg(gpui_kit::hsla(0., 0., 0., 0.35))
+            .bg(shapes::scrim(gpui_kit::hsla(0., 0., 0., 0.35), palette))
             .child(
                 v_flex()
                     // The screen reader says the question and its reason when it opens.
@@ -919,11 +947,32 @@ impl MainView {
 
     pub(super) fn ask_to_close(&mut self, target: &processes::Target) {
         let app = tasklumen_i18n::Value::Text(target.name.clone());
-        self.note = match self.actions.ask_to_close(&target.ids) {
+        let note = match self.actions.ask_to_close(&target.ids) {
             Ok(()) => self.texts.text("now-asked", &[("app", app)]),
             Err(_) => self.texts.text("processes-ask-none", &[]),
         };
+        self.set_note(note);
+        let snapshot = self.latest();
+        let apps = snapshot.as_ref().and_then(|now| now.apps.data.value());
+        let is_all = |app: &&AppGroup| app.members.iter().all(|id| target.ids.contains(id));
+        let app = apps.and_then(|apps| apps.iter().find(is_all));
+        self.asked = Some((target.clone(), app.map(|app| app.id)));
         self.show_what_follows();
+    }
+
+    /// Once who was asked has closed, the note says so. Another note that took its place stays.
+    pub(super) fn follow_asked(&mut self) {
+        let Some((target, app)) = &self.asked else {
+            return;
+        };
+        let name = [("app", tasklumen_i18n::Value::Text(target.name.clone()))];
+        if self.note != self.texts.text("now-asked", &name) {
+            self.asked = None;
+        } else if !now::is_open(self.latest().as_deref(), *app, &target.ids) {
+            let note = self.texts.text("now-closed", &name);
+            self.asked = None;
+            self.set_note(note);
+        }
     }
 
     pub(super) fn end(&mut self, target: &processes::Target) {
@@ -938,9 +987,9 @@ impl MainView {
             })
             .count();
         let app = tasklumen_i18n::Value::Text(target.name.clone());
-        self.note = (failed > 0)
-            .then(|| self.texts.text("end-failed", &[("app", app)]))
-            .flatten();
+        let words = || self.texts.text("end-failed", &[("app", app)]);
+        let note = (failed > 0).then(words).flatten();
+        self.set_note(note);
         if failed == 0 {
             self.select(None);
         }
@@ -958,6 +1007,7 @@ impl MainView {
     /// (`system.md` 10.7).
     pub(super) fn filter(&mut self, value: String, cx: &mut Context<Self>) {
         self.table.filter = value;
+        self.tell_hits(cx);
         if self.page == Page::Details {
             self.demand();
             cx.notify();
@@ -1012,7 +1062,7 @@ fn found(
             )
         })
         .collect::<Vec<_>>();
-    StyledText::new(name.to_owned()).with_highlights(marks)
+    super::marked::marked(name, marks)
 }
 
 /// A small button. The main one is filled with the accent colour; a disabled one does nothing.
@@ -1052,22 +1102,18 @@ pub(super) fn button_face(
         .text_size(body.size)
         .font_weight(body.strong);
     if !enabled {
-        face.border_1()
-            .border_color(palette.rule)
-            .text_color(palette.ink_3)
-    } else if main {
-        face.bg(palette.accent)
-            .text_color(super::on(palette.accent))
-            .cursor_pointer()
-            .stop(palette)
-    } else {
-        face.border_1()
-            .border_color(palette.control_edge)
-            .text_color(palette.ink)
-            .cursor_pointer()
-            .hover(|style| style.bg(palette.well))
-            .stop(palette)
+        // Gray in a contrast theme (`system.md` 3.4).
+        let (edge, ink) = match palette.contrast {
+            Some(colors) => (colors.gray_text, colors.gray_text),
+            None => (palette.rule, palette.ink_3),
+        };
+        return face.border_1().border_color(edge).text_color(ink);
     }
+    let ground = (!main).then_some(palette.well);
+    face.face(main, palette)
+        .pointed_button(ground, palette)
+        .cursor_pointer()
+        .stop(palette)
 }
 
 /// Small helpers that keep the drawing above readable.
@@ -1087,31 +1133,10 @@ impl<E: gpui_kit::Styled> Boxed for E {
 }
 
 trait Marks: Sized {
-    fn when_selected(self, selected: bool, palette: &Palette) -> Self;
-    fn when_row_selected(self, selected: bool, palette: &Palette) -> Self;
     fn when_section(self, section: bool, palette: &Palette) -> Self;
 }
 
 impl<E: gpui_kit::Styled> Marks for E {
-    /// In a contrast theme a frame of 2 px in highlight (`system.md` 3.4).
-    fn when_selected(self, selected: bool, palette: &Palette) -> Self {
-        match (selected, palette.contrast) {
-            (false, _) => self,
-            (true, Some(colors)) => self.border_2().border_color(colors.highlight),
-            (true, None) => self.bg(palette.well),
-        }
-    }
-
-    /// In a contrast theme the design fills the row with highlight. Until its words take the text
-    /// of highlight, a frame keeps them readable.
-    fn when_row_selected(self, selected: bool, palette: &Palette) -> Self {
-        match (selected, palette.contrast) {
-            (false, _) => self,
-            (true, Some(colors)) => self.border_2().border_color(colors.highlight),
-            (true, None) => self.bg(palette.raise),
-        }
-    }
-
     fn when_section(self, section: bool, palette: &Palette) -> Self {
         if section {
             self.border_t_1().border_color(palette.rule)

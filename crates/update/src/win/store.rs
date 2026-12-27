@@ -71,6 +71,58 @@ pub fn tidy(folder: &Path, installed: &Installed) -> Result<()> {
     Ok(())
 }
 
+/// Whether something is in the folder that [`remove_all`] deletes.
+pub fn has_files(folder: &Path) -> Result<bool> {
+    ours(folder).map(|files| !files.is_empty())
+}
+
+/// Deletes everything that this copy has put into the folder, and the folder if it is empty then.
+/// For a user who removes the copy with all of their data. It tries every file, also after one that
+/// stays. A file that it does not know belongs to somebody else.
+pub fn remove_all(folder: &Path) -> Result<()> {
+    let mut result = Ok(());
+    for file in ours(folder)? {
+        if let Err(error) = remove(&file) {
+            result = Err(error);
+        }
+    }
+    if is_folder(folder)? {
+        // Only if it is empty.
+        let _ = fs::remove_dir(folder);
+    }
+    result
+}
+
+/// The files that [`keep`] and [`download`](super::download) make, also the unfinished ones.
+fn ours(folder: &Path) -> Result<Vec<PathBuf>> {
+    let what = "look for the files of the update check";
+    let mut found = Vec::new();
+    if !is_folder(folder)? {
+        return Ok(found);
+    }
+    for entry in fs::read_dir(folder).context(what)? {
+        let entry = entry.context(what)?;
+        let name = entry.file_name();
+        let is_ours = name.to_str().is_some_and(|name| {
+            let name = name.strip_suffix(".part").unwrap_or(name);
+            name == SEEN || parse(name).is_some()
+        });
+        // Not a link: what it leads to belongs to somebody else.
+        if is_ours && entry.file_type().context(what)?.is_file() {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
+}
+
+/// Not a link to a folder.
+fn is_folder(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path).context("look for a folder") {
+        Err(error) if error.is(ERROR_FILE_NOT_FOUND) || error.is(ERROR_PATH_NOT_FOUND) => Ok(false),
+        data => Ok(data?.is_dir()),
+    }
+}
+
 /// What the name of a package says: see
 /// [`Release::package_name`](crate::release::Release::package_name).
 fn parse(name: &str) -> Option<(Version, Order)> {
@@ -89,6 +141,7 @@ fn parse(name: &str) -> Option<(Version, Order)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::disk::unfinished;
     use super::*;
     use crate::order::is_fresh;
     use crate::testing::example::{release, release_key, verified};
@@ -122,6 +175,60 @@ mod tests {
         }
         keep(&folder, &newer).unwrap();
         assert_eq!(seen(&folder), Ok(last));
+    }
+
+    /// For a user who removes the program with all of their data.
+    #[test]
+    fn everything_of_ours_goes_and_nothing_else() {
+        let place = tempfile::tempdir().unwrap();
+        let folder = place.path().join("update");
+        assert_eq!(has_files(&folder), Ok(false));
+        remove_all(&folder).unwrap();
+
+        let release = verified(&release("1.6.0", 2, 7), &release_key());
+        let ours = || {
+            keep(&folder, &release).unwrap();
+            let package = package(&folder, &release, Kind::Portable);
+            fs::write(&package, "").unwrap();
+            // What a power cut leaves.
+            fs::write(unfinished(&package), "").unwrap();
+            fs::write(unfinished(&folder.join(SEEN)), "").unwrap();
+        };
+        ours();
+        assert_eq!(has_files(&folder), Ok(true));
+        remove_all(&folder).unwrap();
+        assert!(!folder.exists());
+
+        ours();
+        let others = ["a.pkg.part", "notes.txt", "seen.txt", "tasklumen.pkg"];
+        for name in others {
+            fs::write(folder.join(name), "").unwrap();
+        }
+        // A folder with a name of ours is not of ours.
+        let copies = unfinished(&package(&folder, &release, Kind::Installed));
+        fs::create_dir(&copies).unwrap();
+        remove_all(&folder).unwrap();
+        assert_eq!(has_files(&folder), Ok(false));
+        assert!(others.iter().all(|name| folder.join(name).exists()) && copies.exists());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), others.len() + 1);
+    }
+
+    #[test]
+    fn what_a_link_leads_to_stays() {
+        let place = tempfile::tempdir().unwrap();
+        let (real, link) = (place.path().join("real"), place.path().join("update"));
+        fs::create_dir(&real).unwrap();
+        fs::write(real.join(SEEN), "of somebody else").unwrap();
+        let made = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "mklink", "/J"])
+            .args([&link, &real])
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        assert!(link.join(SEEN).exists());
+        assert_eq!(has_files(&link), Ok(false));
+        remove_all(&link).unwrap();
+        assert!(real.join(SEEN).exists() && link.exists());
     }
 
     #[test]
