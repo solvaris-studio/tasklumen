@@ -2,6 +2,8 @@
 
 Os arquivos ainda não estão assinados com um certificado de assinatura de código, então o Windows pode mostrar um aviso sobre eles. Enquanto uma versão não disser o contrário, nenhum arquivo do Tasklumen tem assinatura de código. Esta página muda no dia em que isso deixar de valer.
 
+Enviamos à [SignPath Foundation](https://signpath.org) um pedido de assinatura de código gratuita para software de código aberto.
+
 O que o Windows pode mostrar, e o que pedimos que você não desative, está em [Antes de abrir pela primeira vez](/#first-start).
 
 ## Verificar o que você baixou {#check-a-download}

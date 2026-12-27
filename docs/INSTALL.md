@@ -33,6 +33,8 @@ The files of Tasklumen have no code signature yet. Windows does not know them, s
 
 The [code signing policy](../CODE_SIGNING.md) says how the files are made and who answers for them.
 
+We have applied to [SignPath Foundation](https://signpath.org) for free code signing for open source.
+
 ## Check a download
 
 Each release has `SHA256SUMS.txt`, with the SHA-256 of every program in it. Compare it with yours:
