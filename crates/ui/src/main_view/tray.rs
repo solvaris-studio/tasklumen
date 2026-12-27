@@ -12,8 +12,7 @@ impl MainView {
     /// The user closes the window and was never asked. The app calls it instead of closing.
     pub fn ask_to_stay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Whatever else was asked is not answered, so nothing of it happens.
-        self.question = None;
-        self.history_ask = None;
+        self.drop_questions();
         self.stay_ask = true;
         window.focus(&self.question_focus, cx);
         cx.notify();

@@ -334,6 +334,7 @@ impl Finder<'_> {
         let item = |task: crate::win::startup::Task| {
             let command = command_of(&expanded(&task.program), &task.arguments);
             let mut item = self.item(&task.name, &command, StartupSource::ScheduledTask);
+            item.entry = task.path.into();
             item.enabled = Sig::Value(task.enabled);
             item
         };
@@ -353,8 +354,8 @@ impl Finder<'_> {
                 continue;
             };
             let app = LazyCell::new(|| Some(app_of(&family, &package_folder(&family)?)));
-            for task in package.keys().into_iter().flatten() {
-                let Ok(task) = package.open(&task) else {
+            for name_of_task in package.keys().into_iter().flatten() {
+                let Ok(task) = package.open(&name_of_task) else {
                     continue;
                 };
                 // Other keys in this place hold other things.
@@ -366,6 +367,8 @@ impl Finder<'_> {
                 };
                 let command = command_of(program, "");
                 let mut item = self.item(name, &command, StartupSource::Package);
+                // One app can have several, all with its name and its program.
+                item.entry = format!(r"{family}\{name_of_task}").into();
                 item.enabled = match state {
                     0 | 1 => Sig::Value(false),
                     2 | 4 => Sig::Value(true),
@@ -562,6 +565,9 @@ mod tests {
             assert!(!item.name.is_empty(), "{item:?}");
             assert_eq!(item.impact, Sig::Unavailable(Why::NotSampledYet));
         }
+        let entries = items.iter().map(|item| (item.source, &item.entry));
+        let different: HashSet<_> = entries.collect();
+        assert_eq!(different.len(), items.len(), "each has an entry of its own");
     }
 
     /// Any real process is a good pattern.

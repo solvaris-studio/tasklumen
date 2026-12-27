@@ -4,8 +4,8 @@
 //!
 //! The answer of the user lies in the settings. Without one there, the answer given to setup
 //! counts: the value [`registry::UPDATE_CHECK`] in the entry of this copy in Settings > Apps.
-//! Without either nothing is asked. A version without keys asks nobody anyway, so the question at
-//! the first run comes with the first version that has keys.
+//! Without either nothing is asked: who has a copy from before setup had this question, or a portable
+//! one, turns the check on in Settings. A build without keys asks nobody at all.
 //!
 //! Only a click on Install downloads the newer version. In the copy that setup installed for all
 //! users, the setup beside this app then checks the package again and puts it in place, after the
@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tasklumen_ipc::names::{arg, exit, file, registry};
+use tasklumen_ipc::win::handle::Com;
 use tasklumen_ipc::win::registry::{Hive, Registry};
 use tasklumen_ipc::win::shell::start::Start;
 use tasklumen_ui::{Found, Install, Installer, NotInstalled, Updates, UpdatesControl};
@@ -34,12 +35,9 @@ use tasklumen_update::release::{Channel, KeyId, Kind};
 use tasklumen_update::verify::{KEYS, Verified, revoked_from_bytes, verify};
 use tasklumen_update::win::{self as update, FetchError, Known, copy, store};
 use windows::{
-    Win32::{
-        System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx},
-        UI::{
-            Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
-            WindowsAndMessaging::SW_SHOWNORMAL,
-        },
+    Win32::UI::{
+        Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+        WindowsAndMessaging::SW_SHOWNORMAL,
     },
     core::{HSTRING, PCWSTR, w},
 };
@@ -53,7 +51,7 @@ const RETRY: i64 = 60 * 60;
 /// The page with every release.
 const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 /// The folder in the data of the user for what this copy has seen, and for its packages.
-const FOLDER: &str = "update";
+pub(crate) const FOLDER: &str = "update";
 
 /// The control that Settings uses.
 #[derive(Debug, Default)]
@@ -163,7 +161,9 @@ impl UpdatesControl for Control {
     }
 
     fn allow(&self, on: bool) {
-        settings::change(|settings| settings.updates.set_check(on));
+        if !settings::change(|settings| settings.updates.set_check(on)) {
+            return;
+        }
         self.shared.change(|now| now.allowed = Some(on));
         self.shared.tell(News {
             answer: true,
@@ -374,8 +374,9 @@ fn answer(in_app: Option<bool>, of_setup: Option<u32>) -> Option<bool> {
     })
 }
 
-/// What Settings says about an answer, and whether it counts as the check of the day: only an
-/// answer that was verified does. After any other the app asks again in an hour.
+/// What Settings says about an answer, and whether it counts as the check of the day. One that was
+/// verified does, and so does "there is no such file": the server was reached, and asking it every
+/// hour would not bring a release sooner. After any other the app asks again in an hour.
 fn found(result: Result<(String, Offer), FetchError>, scoop: bool) -> (Found, bool) {
     let found = match result {
         Ok((version, Offer::Install)) if scoop => Found::Scoop(version),
@@ -384,11 +385,15 @@ fn found(result: Result<(String, Offer), FetchError>, scoop: bool) -> (Found, bo
         Err(FetchError::Release(UpdateError::NoKeys)) => Found::NoKeys,
         Err(FetchError::Release(UpdateError::Expired)) => Found::Unconfirmed,
         Err(FetchError::Release(_)) => Found::Unverified,
+        Err(FetchError::Server(404)) => Found::Unpublished,
         Err(FetchError::Server(_) | FetchError::Windows(_) | FetchError::Cancelled) => {
             Found::Unreachable
         }
     };
-    let answered = matches!(found, Found::Newer(_) | Found::Scoop(_) | Found::Newest);
+    let answered = matches!(
+        found,
+        Found::Newer(_) | Found::Scoop(_) | Found::Newest | Found::Unpublished
+    );
     (found, answered)
 }
 
@@ -525,6 +530,10 @@ impl Pc for ThisPc {
     }
 
     fn answer(&self) -> Option<bool> {
+        if !settings::are_read() {
+            // Perhaps the user said no in the app, so a yes to setup does not count.
+            return None;
+        }
         let in_app = settings::current().updates.check();
         if in_app.is_some() {
             return in_app;
@@ -695,12 +704,11 @@ fn open_page(address: &str) {
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };
-    // SAFETY: this thread belongs to us and uses COM for nothing else. `info` and the texts it
-    // points to live until the call returns.
-    let result = unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        ShellExecuteExW(&mut info)
-    };
+    // Some browsers open only with COM, the others also without it.
+    let _com = Com::new();
+    // SAFETY: `info` says how long it is, and the texts it points to end with a zero and live until
+    // the call returns.
+    let result = unsafe { ShellExecuteExW(&mut info) };
     if let Err(error) = result {
         eprintln!("The page of the releases could not be opened: {error}");
     }

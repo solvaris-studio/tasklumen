@@ -10,7 +10,7 @@ $there = @(Get-ChildItem apps, crates -Recurse -Filter *.rs | ForEach-Object {
 })
 
 # The name leaves out what is only a part of other tests and waits for them.
-$packages = 'tasklumen-ipc', 'tasklumen-service', 'tasklumen-elevate', 'tasklumen-setup'
+$packages = 'tasklumen-ipc', 'tasklumen-service', 'tasklumen-elevate', 'tasklumen-setup', 'tasklumen'
 $words = @($packages | ForEach-Object { '-p', $_ })
 cargo test @words --locked --no-fail-fast -- --ignored machine_ --test-threads=1 --show-output |
     Tee-Object -Variable lines | Out-Host

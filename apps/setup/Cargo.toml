@@ -19,11 +19,11 @@ test = false
 
 [target.'cfg(windows)'.dependencies]
 semver.workspace = true
+tasklumen-core.workspace = true
 tasklumen-ipc.workspace = true
 tasklumen-update.workspace = true
 windows = { workspace = true, features = [
   "Win32_Foundation",
-  "Win32_Globalization",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Security",

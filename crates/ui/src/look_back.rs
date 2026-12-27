@@ -4,7 +4,9 @@
 //! today. Only whether the app of a finding still runs is known from now.
 
 use tasklumen_core::{
-    history::{Bucket, Erasing, GapKind, LookBack, StoredVerdict, TimeRange},
+    history::{
+        Bucket, Choices, Erasing, GapKind, HistoryState, LookBack, StoredVerdict, TimeRange,
+    },
     model::{GroupId, Snapshot},
     rules::{Args, RuleId, Thresholds},
 };
@@ -128,6 +130,9 @@ pub(crate) struct Hole {
     pub(crate) first: usize,
     pub(crate) count: usize,
     pub(crate) words: String,
+    /// For the screen reader, if it is long enough to be told: "Yesterday 23:18 to Today 7:52", and
+    /// why.
+    pub(crate) heard: Option<(String, String)>,
 }
 
 /// A row of the list, the newest first.
@@ -173,8 +178,10 @@ pub(crate) enum AppNow {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Shown {
-    /// Instead of everything else: the history is off.
+    /// Instead of everything else: the history is off, or nobody knows whether it is.
     pub(crate) off: bool,
+    /// Settings can turn it on.
+    pub(crate) opens_settings: bool,
     pub(crate) title: Sentence,
     /// The ranges, with their names and whether each is chosen and can be chosen.
     pub(crate) ranges: Vec<(String, bool, bool)>,
@@ -198,6 +205,14 @@ pub(crate) struct Shown {
     pub(crate) ticks: Vec<(f32, String)>,
     pub(crate) rows: Vec<Row>,
     pub(crate) said: Option<Said>,
+}
+
+impl Shown {
+    /// How often the picture goes above the line: columns side by side are one time.
+    pub(crate) fn times_above(&self) -> usize {
+        let runs = self.columns.chunk_by(|one, next| one.above == next.above);
+        runs.filter(|run| run[0].above).count()
+    }
 }
 
 fn text(texts: &Texts, id: &str, args: &[(&str, Value)]) -> String {
@@ -240,6 +255,24 @@ fn hole_words(time: TimeRange, answer: &LookBack, texts: &Texts) -> String {
     texts.gap(why.map(|(_, why)| why))
 }
 
+/// The page as it is with these settings. While they cannot be read, nobody knows whether the history
+/// is off, so it says that, and Settings could change nothing.
+pub(crate) fn page_with(
+    asked: &Asked,
+    state: &HistoryState,
+    utc_offset_s: i64,
+    snapshot: &Snapshot,
+    texts: &Texts,
+) -> Shown {
+    let (keep, days) = (state.keep, state.keep_days);
+    let mut shown = page(asked, keep, days, utc_offset_s, snapshot, texts);
+    if state.choices == Choices::Unknown {
+        shown.title = texts.marked("settings-unreadable", &Args::default());
+        shown.opens_settings = false;
+    }
+    shown
+}
+
 /// Everything the page shows. The snapshot gives the time, how much memory there is, and which apps
 /// run.
 pub(crate) fn page(
@@ -267,6 +300,7 @@ pub(crate) fn page(
     };
     if !keep {
         shown.off = true;
+        shown.opens_settings = true;
         shown.title = texts.marked("look-off", &Args::default());
         return shown;
     }
@@ -359,10 +393,35 @@ pub(crate) fn page(
         };
         if hole.start < hole.end {
             let words = hole_words(hole, answer, texts);
+            let heard = (hole.end - hole.start >= LISTED_GAP_S).then(|| {
+                let times = if range.span_s <= HOUR {
+                    texts.from_to(hole.start, hole.end, utc_offset_s)
+                } else {
+                    let at = |time: i64| {
+                        let args = [
+                            ("day", Value::Text(texts.day_name(time, now, utc_offset_s))),
+                            ("time", Value::Text(clock(time, utc_offset_s))),
+                        ];
+                        Value::Text(text(texts, "look-picture-at", &args))
+                    };
+                    let to = if day(hole.start) == day(hole.end) {
+                        Value::Text(clock(hole.end, utc_offset_s))
+                    } else {
+                        at(hole.end)
+                    };
+                    text(
+                        texts,
+                        "look-gap-times",
+                        &[("from", at(hole.start)), ("to", to)],
+                    )
+                };
+                (times, words.clone())
+            });
             shown.holes.push(Hole {
                 first,
                 count,
                 words,
+                heard,
             });
         }
         first += count;

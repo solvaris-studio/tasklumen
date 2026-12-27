@@ -68,6 +68,12 @@ pub trait Actions: Send + Sync {
 
     /// What the user did with the sentence on the page Now: the rules and the history take it in.
     fn user_marked(&self, what: UserMark);
+
+    /// The process of this program, which is never ended along with others. `None` if it is not
+    /// among those of the PC that is shown.
+    fn own(&self) -> Option<ProcId> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -3,10 +3,9 @@
 Instructions for coding agents. People start with [README.md](README.md) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-A task manager for Windows 10 22H2 and Windows 11 (x64 and ARM64), written in Rust. It will open with one
-sentence that says what is slowing the PC down. Today it opens a window without data;
-[ROADMAP.md](ROADMAP.md) says what comes next. Public repository, MIT OR Apache-2.0, all documents and code
-in English.
+A task manager for Windows 10 22H2 and Windows 11 (x64 and ARM64), written in Rust. It opens with one
+sentence that says what is slowing the PC down. [ROADMAP.md](ROADMAP.md) says what comes next. Public
+repository, MIT OR Apache-2.0, all documents and code in English.
 
 <!-- BEGIN core-rules v2 (generated from the shared core-rules.md; do not edit by hand) -->
 
@@ -38,6 +37,7 @@ Needs Windows, rustup, the C++ build tools and a Windows SDK (`fxc.exe`).
 | Fuzz targets with their examples | `cargo test --manifest-path fuzz/Cargo.toml --locked` |
 | Patched crates | `bash vendor/check.sh` |
 | Server for crash reports, in `worker/` | `pnpm install --frozen-lockfile --ignore-scripts`, then `pnpm check` and `pnpm test` |
+| Scripts for a release | `pwsh tools/release/sign-release.test.ps1` and `bash .github/scripts/release-steps.test.sh` |
 | Website | `node site/build.mjs`, then `node site/check.mjs`; `node site/serve.mjs` shows it on this PC |
 | Setup and portable ZIP for one kind of PC | `cargo xtask package --arch x64` (`--quick` for tests; result in `target\package\x64`) |
 | Time to the first frame | `target\quick\tasklumen.exe --startup-bench \| Out-Host` prints one line of JSON |
@@ -63,7 +63,7 @@ on a PC.
 | `apps/service`, `apps/elevate` | the optional service, and the program that approves a connection to it |
 | `apps/launcher` | opens the app, or Windows Task Manager if that does not work |
 | `apps/setup` | installs, updates and removes, and turns the replacement of Windows Task Manager on and off |
-| `site` | the website, in English and Hebrew: Node.js scripts without packages, see [site/README.md](site/README.md) |
+| `site` | the website, in nine languages: Node.js scripts without packages, see [site/README.md](site/README.md) |
 | `tools/build`, `tools/release` | build settings of the programs with administrator rights; packs and signs a release |
 | `fuzz` | fuzz targets with their examples, a workspace of its own |
 | `vendor` | two patched crates of the drawing library, see [vendor/README.md](vendor/README.md) |

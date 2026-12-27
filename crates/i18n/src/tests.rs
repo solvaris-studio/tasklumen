@@ -271,6 +271,34 @@ fn the_language_of_windows_chooses_the_texts() {
     assert!(!Texts::english().is_rtl());
 }
 
+/// The programs around the window choose from the same list, and have texts of their own.
+#[test]
+fn the_window_has_every_language_of_the_programs_around_it() {
+    use tasklumen_core::language::Language;
+    let of_programs = Language::ALL.map(Language::code);
+    assert_eq!(super::LANGUAGES.map(|language| language.code), of_programs);
+    for language in Language::ALL {
+        let texts = Texts::for_languages(&[language.code()]);
+        assert_eq!(texts.is_rtl(), language.is_from_right());
+    }
+}
+
+/// The message boxes break a long line anywhere, and a path from the left would lose its order in a
+/// text from the right.
+#[test]
+fn a_folder_has_a_line_of_its_own_where_the_text_is_read_from_the_right() {
+    let is_rtl = |language: &&Language| Texts::for_languages(&[language.code]).is_rtl();
+    for language in translations().filter(is_rtl) {
+        for (name, (forms, _)) in messages(files(language)) {
+            for (text, _) in forms {
+                if name.starts_with("uninstall-") && text.contains("{$folder}") {
+                    assert!(text.lines().any(|line| line == "{$folder}"), "{name}");
+                }
+            }
+        }
+    }
+}
+
 /// A value of the right kind for every name.
 fn arg(name: ArgName) -> Arg {
     match name {
@@ -552,6 +580,54 @@ fn every_reason_note_and_button_of_the_rules_has_a_text() {
     for action in actions {
         assert!(has(action.label()), "{}", action.label());
     }
+}
+
+/// The engine gives the values, but not the names of missing readings.
+#[test]
+fn no_reason_shows_the_name_of_a_value_in_any_language() {
+    use tasklumen_core::rules::{Picture, Proof, ReasonId};
+    let reason = |texts: &Texts, reason: ReasonId, missing: &[SignalId]| {
+        let mut verdict = Verdict::checking();
+        verdict.missing = missing.to_vec();
+        verdict.proof = Some(Proof {
+            reason,
+            args: reason.args().iter().map(|it| (*it, arg(*it))).collect(),
+            second: None,
+            picture: Picture::None,
+        });
+        texts.reason(&verdict).map(|reason| reason.plain())
+    };
+    let [processor, memory, disk] = Verdict::CENTRAL;
+    let missing: [&[SignalId]; 4] = [
+        &[processor],
+        &[disk, memory],
+        &[SignalId::NetOnline, disk],
+        &[disk, memory, processor],
+    ];
+    for language in LANGUAGES {
+        let texts = Texts::of(language);
+        for id in ReasonId::ALL {
+            for missing in missing {
+                let text = reason(&texts, *id, missing).unwrap();
+                let is_whole = !text.is_empty() && !text.contains(['{', '}', '$']);
+                assert!(is_whole, "{}: {id}: {text}", language.code);
+            }
+        }
+        assert_eq!(reason(&texts, ReasonId::UnsureMissing, &[]), None);
+    }
+    let said = missing.map(|missing| {
+        let english = Texts::english();
+        reason(&english, ReasonId::UnsureMissing, missing).unwrap()
+    });
+    assert_eq!(
+        said,
+        [
+            "Missing: processor.",
+            "Missing: memory, disk.",
+            "Missing: disk.",
+            "Missing: processor, memory, disk.",
+        ]
+    );
 }
 
 #[test]

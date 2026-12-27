@@ -1,7 +1,12 @@
 //! "Record one minute" in the window: how it begins and ends, and its words in the title bar, where
 //! every page shows them. What is recorded stands in [`crate::minute`].
 
-use super::{MainView, stops::Stop as _};
+use super::{
+    MainView,
+    grid::Reads as _,
+    shapes::{self, Shapes as _},
+    stops::Stop as _,
+};
 use crate::direction::Sides as _;
 use crate::{
     minute::{self, Stage},
@@ -9,8 +14,8 @@ use crate::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
-    component::{Icon, IconName, Sizable as _, tooltip::Tooltip},
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, Window,
+    component::{Icon, IconName, Sizable as _},
     div, px,
 };
 use std::path::Path;
@@ -109,11 +114,14 @@ impl MainView {
             div()
                 .id("minute-press")
                 .debug_selector(|| "minute-press".into())
+                .role(Role::Button)
+                .aria_label(word.clone())
+                .aria_description(words.clone())
                 .cursor_pointer()
                 .rounded(px(4.))
                 .font_weight(body.strong)
                 .text_color(palette.ink)
-                .hover(|style| style.bg(palette.well))
+                .pointed_face(Some(palette.well), palette)
                 .child(word)
                 .stop(palette)
                 .tab_index(1)
@@ -129,6 +137,8 @@ impl MainView {
             div()
                 .id("minute-close")
                 .debug_selector(|| "minute-close".into())
+                .role(Role::Button)
+                .aria_label(word.clone())
                 .flex()
                 .reading()
                 .items_center()
@@ -136,8 +146,8 @@ impl MainView {
                 .size(px(CLOSE))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|style| style.bg(palette.well))
-                .tooltip(move |window, cx| Tooltip::new(word.clone()).build(window, cx))
+                .pointed_face(Some(palette.well), palette)
+                .tooltip(move |window, cx| shapes::tip(word.clone(), window, cx))
                 .child(Icon::new(IconName::Close).small())
                 .stop(palette)
                 .tab_index(1)
@@ -162,7 +172,12 @@ impl MainView {
             .font_family(body.family)
             .text_size(body.size)
             .text_color(palette.ink_2)
-            .child(words)
+            .child(
+                div()
+                    .id("minute-words")
+                    .a11y_words(words.clone())
+                    .child(words),
+            )
             .children(press)
             .children(close);
         Some((chip.into_any_element(), width))

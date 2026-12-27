@@ -2,7 +2,10 @@
 
 use gpui_kit::{FontWeight, Hsla, Pixels, Rgba, px};
 use serde::Deserialize;
-use std::{cell::Cell, collections::BTreeMap, sync::OnceLock};
+use std::{borrow::Cow, cell::Cell, collections::BTreeMap, sync::OnceLock};
+
+mod library;
+pub(crate) use library::{dress, follow};
 
 const TOKENS: &str = include_str!("../tokens.json");
 
@@ -12,6 +15,9 @@ pub struct Palette {
     pub id: &'static str,
     pub dark: bool,
     pub accent: Hsla,
+    /// What is filled with the accent colour, such as the main button, and the words on it.
+    pub accent_face: Hsla,
+    pub on_accent: Hsla,
     pub mica_flat: Hsla,
     pub layer: Hsla,
     pub well: Hsla,
@@ -60,9 +66,8 @@ pub struct SystemColors {
 
 impl Palette {
     /// Every role takes a colour of Windows: every ground the window, every ink, line and edge its
-    /// text, disabled text gray, links hot-light. There are no tints, no shadows and no Mica.
-    ///
-    /// The quiet columns are filled in gray text for now: `system.md` 3.4 draws them as outlines.
+    /// text, disabled text gray, links hot-light. There are no tints, no shadows and no Mica. A quiet
+    /// column has the colour of the window: it is an outline in the colour of `cap`.
     pub fn contrast(id: &'static str, colors: SystemColors) -> Self {
         let SystemColors {
             window,
@@ -74,6 +79,8 @@ impl Palette {
             id,
             dark: luminance(window) < 0.5,
             accent: colors.hot_light,
+            accent_face: colors.highlight,
+            on_accent: colors.highlight_text,
             mica_flat: window,
             layer: window,
             well: window,
@@ -85,7 +92,7 @@ impl Palette {
             rule: text,
             rule_strong: text,
             control_edge: text,
-            column: gray,
+            column: window,
             column_2: text,
             lit: text,
             lit_edge: text,
@@ -103,6 +110,57 @@ impl Palette {
             contrast: Some(colors),
         }
     }
+
+    /// The colours on a row or an entry, chosen or not. A contrast theme fills what is chosen with
+    /// highlight, and everything on it takes the text of highlight (`system.md` 3.4).
+    pub fn chosen(&self, is_chosen: bool) -> Cow<'_, Self> {
+        match self.contrast.filter(|_| is_chosen) {
+            Some(colors) => Cow::Owned(Self::contrast(self.id, colors.on_highlight())),
+            None => Cow::Borrowed(self),
+        }
+    }
+
+    /// The top of a column over time, and in a contrast theme the outline of a quiet one.
+    pub fn cap(&self) -> Hsla {
+        match self.contrast {
+            Some(colors) => colors.window_text,
+            None => self.column,
+        }
+    }
+
+    /// Words that lead somewhere and are not blue, under the pointer.
+    pub fn pointed_ink(&self) -> Hsla {
+        match self.contrast {
+            Some(colors) => colors.hot_light,
+            None => self.ink,
+        }
+    }
+}
+
+impl SystemColors {
+    /// The same roles on a ground of highlight.
+    fn on_highlight(self) -> Self {
+        let (ground, ink) = (self.highlight, self.highlight_text);
+        Self {
+            window: ground,
+            window_text: ink,
+            gray_text: ink,
+            hot_light: ink,
+            highlight: ink,
+            highlight_text: ground,
+            button_face: ground,
+            button_text: ink,
+        }
+    }
+}
+
+/// Black or white, whichever reads better on a face of this colour.
+fn on(face: Hsla) -> Hsla {
+    if face.l > 0.6 {
+        gpui_kit::black()
+    } else {
+        gpui_kit::white()
+    }
 }
 
 /// The relative luminance of WCAG 2.
@@ -118,6 +176,12 @@ pub(crate) fn luminance(colour: Hsla) -> f32 {
     0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b)
 }
 
+/// The contrast of WCAG 2 between two opaque colours.
+pub(crate) fn ratio(a: Hsla, b: Hsla) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 /// How the app reads the colours of a contrast theme, if one is on.
 static CONTRAST: OnceLock<fn() -> Option<SystemColors>> = OnceLock::new();
 
@@ -125,6 +189,21 @@ static CONTRAST: OnceLock<fn() -> Option<SystemColors>> = OnceLock::new();
 /// Windows. Each window reads them when it draws, so a change shows with its next frame.
 pub fn read_contrast_with(read: fn() -> Option<SystemColors>) {
     let _ = CONTRAST.set(read);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The contrast theme that a test shows. Each test has a thread of its own.
+    pub(crate) static SHOWN: Cell<Option<SystemColors>> = const { Cell::new(None) };
+}
+
+/// The colours of the contrast theme that is on now.
+fn contrast_now() -> Option<SystemColors> {
+    #[cfg(test)]
+    if let Some(shown) = SHOWN.get() {
+        return Some(shown);
+    }
+    CONTRAST.get().and_then(|read| read())
 }
 
 /// How much `ink` lies over the ground under the pointer and when pressed, light and dark
@@ -236,8 +315,7 @@ impl Tokens {
     /// The theme of a window now: that of a contrast theme of Windows if one is on, else the light
     /// or the dark one.
     pub fn now(&self, dark: bool) -> Palette {
-        let contrast = CONTRAST.get().and_then(|read| read());
-        Self::chosen(self.system(dark), contrast)
+        Self::chosen(self.system(dark), contrast_now())
     }
 
     fn chosen(system: &Palette, contrast: Option<SystemColors>) -> Palette {
@@ -385,6 +463,7 @@ fn palette(id: &'static str, entry: &ThemeEntry) -> Option<Palette> {
     let dark = entry.mode == "dark";
     let pick = |(light, dark_value): (f32, f32)| if dark { dark_value } else { light };
     let (ink, layer, raise) = (role("ink")?, role("layer")?, role("raise")?);
+    let accent = colour(&entry.accent)?;
     Some(Palette {
         hover: mix(layer, ink, pick(HOVER)),
         press: mix(layer, ink, pick(PRESS)),
@@ -392,7 +471,9 @@ fn palette(id: &'static str, entry: &ThemeEntry) -> Option<Palette> {
         press_raise: mix(raise, ink, pick(PRESS)),
         id,
         dark: entry.mode == "dark",
-        accent: colour(&entry.accent)?,
+        accent,
+        accent_face: accent,
+        on_accent: on(accent),
         mica_flat: role("mica-flat")?,
         layer: role("layer")?,
         well: role("well")?,

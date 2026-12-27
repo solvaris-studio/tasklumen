@@ -355,3 +355,21 @@ pub(super) fn headline(app: &str) -> Verdict {
         ..Verdict::checking()
     }
 }
+
+/// An app has grown for hours, and it began at this time.
+pub(super) fn grown(app: &str, since: Mono) -> Verdict {
+    let mut verdict = headline(app);
+    if let Some(finding) = &mut verdict.headline {
+        finding.rule = RuleId::R07;
+        finding.variant = VariantId::MemGrowingHours;
+        let name = finding.args.get(ArgName::App).cloned();
+        finding.args = Args::from([
+            (ArgName::App, name.unwrap()),
+            (ArgName::From, Arg::Bytes(900 << 20)),
+            (ArgName::To, Arg::Bytes(4 << 30)),
+            (ArgName::Hours, Arg::Hours(5)),
+        ]);
+        finding.since = since;
+    }
+    verdict
+}

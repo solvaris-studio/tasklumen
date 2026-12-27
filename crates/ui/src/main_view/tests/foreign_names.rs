@@ -1,14 +1,16 @@
 //! Names that somebody else chose, in the window: a question about them, and what is copied.
 
+use super::reader::{in_front, nodes, with_role};
+use super::reader_tables::{rows, starts};
 use super::{Reports, draw, open, run_until, sim, started};
-use crate::foreign_names::{all_fit, renamed};
+use crate::foreign_names::{all_fit, renamed, tricky};
 use crate::{MainView, Page};
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use std::sync::Arc;
 use tasklumen_core::history::NoFile;
 use tasklumen_core::model::{
     Answer, Consumer, Demand, ProbeSource, ProcId, ProcList, ProcSnapshot, Query, RequestId,
-    RowRef, Sec, Snapshot, Statics,
+    RowRef, Sec, Sig, Snapshot, StartupSource, Statics,
 };
 use tasklumen_core::sim::{SimProbe, Story};
 use tasklumen_i18n::Texts;
@@ -89,8 +91,12 @@ fn the_question_about_one_process_shows_its_pid(cx: &mut TestAppContext) {
     assert!(!all.contains("PID"), "{all}");
 }
 
-/// What Ctrl+C on the page Details copies, and the PID of the process.
-fn copied(names: Renamed, texts: Texts, cx: &mut TestAppContext) -> (String, u32) {
+/// A window of a PC with other names.
+fn window(
+    names: Renamed,
+    texts: Texts,
+    cx: &mut TestAppContext,
+) -> (Arc<SimProbe>, Entity<MainView>, &mut VisualTestContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::init);
     let source = names.0.clone();
@@ -105,6 +111,12 @@ fn copied(names: Renamed, texts: Texts, cx: &mut TestAppContext) -> (String, u32
     let (view, cx) = cx.add_window_view(|window, cx| {
         MainView::new(names, actions, history, texts, started, window, cx)
     });
+    (source, view, cx)
+}
+
+/// What Ctrl+C on the page Details copies, and the PID of the process.
+fn copied(names: Renamed, texts: Texts, cx: &mut TestAppContext) -> (String, u32) {
+    let (source, view, cx) = window(names, texts, cx);
     run_until(&source, 40);
     let (_, id) = an_app(&source);
     cx.update(|window, cx| {
@@ -121,6 +133,63 @@ fn copied(names: Renamed, texts: Texts, cx: &mut TestAppContext) -> (String, u32
     cx.simulate_keystrokes("ctrl-c");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     (copied.expect("a copy"), id.pid)
+}
+
+/// Everything that a screen reader can say fits, and it hears the names of the rows.
+#[track_caller]
+fn a_reader_hears_shown_names(page: Page, cx: &mut VisualTestContext) {
+    let nodes = nodes(cx);
+    let words = nodes.iter().filter_map(|node| node.as_object());
+    all_fit(words.flat_map(|node| node.values().filter_map(|value| value.as_str())));
+    let heard = |role| {
+        let mut found = with_role(&nodes, role).into_iter();
+        found.any(|node| node["label"].as_str().is_some_and(|it| it.contains("gpj.")))
+    };
+    assert!(heard("Row") && heard("RowHeader"), "{page:?}: {nodes:?}");
+}
+
+#[gpui_kit::test]
+fn a_reader_hears_the_names_that_are_shown(cx: &mut TestAppContext) {
+    let names = Renamed(sim(Story::MemoryPressure), renamed);
+    let (source, view, cx) = window(names, Texts::english(), cx);
+    in_front(cx);
+    for (page, second) in [
+        (Page::Processes, 40),
+        (Page::Details, 46),
+        (Page::Users, 52),
+        (Page::Services, 58),
+    ] {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(page, window, cx)));
+        draw(cx);
+        run_until(&source, second);
+        draw(cx);
+        // The selected row says its values, and the title and the buttons name it.
+        cx.simulate_keystrokes("down");
+        draw(cx);
+        a_reader_hears_shown_names(page, cx);
+    }
+
+    // Two entries that look the same: what tells them apart is not shown.
+    cx.update(|window, cx| view.update(cx, |view, cx| view.go_to(Page::Startup, window, cx)));
+    view.update(cx, |view, cx| {
+        let twin = |entry| {
+            let mut item = starts(&tricky("Harbor"), entry, StartupSource::UserRun);
+            item.publisher = Sig::Value(tricky("Harbor Labs"));
+            item
+        };
+        // The answer of the simulated PC would replace this list.
+        view.startup.id = None;
+        view.startup.items = Some(Ok(["Sync", "Sy\u{200B}nc"].map(twin).into()));
+        cx.notify();
+    });
+    draw(cx);
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    a_reader_hears_shown_names(Page::Startup, cx);
+    let rows = rows(&nodes(cx));
+    assert_eq!(rows.len(), 2);
+    let selected = rows.iter().filter(|row| row["selected"] == true);
+    assert_eq!(selected.count(), 1, "{rows:?}");
 }
 
 #[gpui_kit::test]

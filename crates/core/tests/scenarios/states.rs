@@ -58,6 +58,76 @@ fn a_finding_that_ends_says_so_before_it_goes() {
     assert_eq!(story.at(50).args(), story.at(41).args());
 }
 
+/// The app closes just before second 41, so in that second the processor was as busy as before.
+fn closes_at_41(title: &str) -> Story {
+    let mut story = Story::new(title, working(0.94));
+    story.until(40).pc.closes(WORKER);
+    story.pc.cpu = Some(0.9);
+    story.until(41).pc.cpu = None;
+    story
+}
+
+#[test]
+fn a_finding_whose_app_has_closed_was_true_a_moment_ago() {
+    let mut story = closes_at_41("94%, and the app closes");
+    story.until(90);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 cpu-named early, 15 cpu-named, 41 cpu-named ended, 53 verdict-calm"
+    );
+    // The sentence still says what this app did, and nothing else that nobody measured.
+    let (before, after) = (story.at(40), story.at(52));
+    assert_eq!(before.args(), after.args());
+    assert_eq!(before.proof, after.proof);
+}
+
+#[test]
+fn after_an_app_has_closed_the_others_are_measured_anew() {
+    let mut story = closes_at_41("94%, the app closes, and twelve others begin to work");
+    for name in [
+        "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper",
+        "Kapok", "Larch",
+    ] {
+        story.pc.app(name).cpu = 0.07;
+    }
+    story.until(90);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 cpu-named early, 15 cpu-named, 41 cpu-named ended, 46 cpu-many"
+    );
+}
+
+#[test]
+fn an_early_result_whose_app_has_closed_was_never_a_finding() {
+    let mut story = Story::new("94%, and the app closes after 8 seconds", working(0.94));
+    story.until(8).pc.closes(WORKER);
+    story.pc.cpu = Some(0.9);
+    story.until(9).pc.cpu = None;
+    story.until(60);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 cpu-named early, 9 verdict-checking, 18 verdict-calm"
+    );
+}
+
+#[test]
+fn memory_that_a_closed_app_had_is_not_blamed_on_another_one() {
+    let mut pc = Pc::laptop();
+    runs_low(&mut pc);
+    pc.app("Northwind Browser").private = GB;
+    pc.app(WORKER).private = 3 * GB;
+    let mut story = Story::new("Memory is low, and the app with the most of it closes", pc);
+    // Windows needs a moment until all of its memory is free again.
+    story.until(40).pc.closes(WORKER);
+    story.until(41).pc.free = 3 * GB;
+    (story.pc.pages, story.pc.page_reads) = (20., 2.);
+    story.until(90);
+    assert_eq!(
+        story.told(),
+        "0 verdict-checking, 3 mem-low-named early, 14 mem-low-named, 41 mem-low-named ended, 66 verdict-calm"
+    );
+}
+
 #[test]
 fn a_short_spike_changes_nothing() {
     let mut story = Story::new("70% from second 12 to 16", Pc::laptop());

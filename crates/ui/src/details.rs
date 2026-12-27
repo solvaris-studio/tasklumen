@@ -7,7 +7,7 @@ use tasklumen_core::model::{
 use tasklumen_core::shown;
 use tasklumen_i18n::{Texts, Value};
 
-use crate::now::MISSING;
+use crate::{now::MISSING, spoken};
 
 /// The columns, in their order. Name stands first and cannot be taken away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +53,34 @@ impl Sort {
             Self::CpuTime => "details-cpu-time",
         }
     }
+
+    /// The same without the unit, for the screen reader: its values say the unit.
+    fn heard(self) -> &'static str {
+        match self {
+            Self::Memory => "resource-memory",
+            other => other.label(),
+        }
+    }
+
+    /// What is written in this column, as a screen reader says it.
+    pub(crate) fn aloud(self, written: &str, texts: &Texts) -> String {
+        match self {
+            Self::Cpu => spoken::aloud(texts, written),
+            // The unit stands in the head, and the comma only separates the thousands.
+            Self::Memory => spoken::aloud(texts, &format!("{} MB", written.replace(',', ""))),
+            Self::CpuTime => spoken::time(texts, written),
+            Self::Name | Self::Pid | Self::Status | Self::User => written.to_owned(),
+        }
+    }
+
+    /// The text that says how the table is sorted by this column.
+    pub(crate) fn order(self) -> &'static str {
+        match self {
+            Self::Name | Self::Status | Self::User => "a11y-sorted-a",
+            Self::Pid => "a11y-sorted-up",
+            Self::Cpu | Self::Memory | Self::CpuTime => "a11y-sorted",
+        }
+    }
 }
 
 /// How the table is sorted, what is selected, and the filter of the search field.
@@ -76,6 +104,10 @@ impl Default for View {
 pub(crate) struct Cell {
     pub(crate) text: String,
     pub(crate) why: Option<String>,
+    /// The reason alone, if it is one of those for a value that cannot be read.
+    unread: Option<Why>,
+    /// Only some of it could be read, so the real number may be higher.
+    partial: bool,
     /// A zero is drawn in `ink-3`.
     pub(crate) zero: bool,
 }
@@ -85,15 +117,51 @@ impl Cell {
         Self {
             text,
             why: None,
+            unread: None,
+            partial: false,
             zero,
         }
     }
 
+    /// "4.1+": a number of which only some could be read.
+    pub(crate) fn at_least(number: &str) -> Self {
+        Self {
+            partial: true,
+            ..Self::value(format!("{number}+"), false)
+        }
+    }
+
+    /// A dash that explains itself in a sentence.
     pub(crate) fn missing(why: String) -> Self {
         Self {
-            text: MISSING.to_owned(),
             why: Some(why),
-            zero: false,
+            ..Self::value(MISSING.to_owned(), false)
+        }
+    }
+
+    /// A dash for a value that cannot be read, with the words for its tooltip.
+    pub(crate) fn unread(words: String, why: Why) -> Self {
+        Self {
+            unread: Some(why),
+            ..Self::missing(words)
+        }
+    }
+
+    /// As a screen reader says it, in the column with this name. `aloud` says what is written.
+    pub(crate) fn said(
+        &self,
+        column: &str,
+        texts: &Texts,
+        aloud: impl FnOnce(&str) -> String,
+    ) -> String {
+        match (self.unread, &self.why) {
+            (Some(why), _) => spoken::unread(texts, column, why),
+            (None, Some(words)) => words.clone(),
+            // The plus is only for the eye. A name can end in one too, such as "Notepad++".
+            (None, None) if self.partial => {
+                spoken::at_least(texts, aloud(self.text.trim_end_matches('+')))
+            }
+            (None, None) => aloud(&self.text),
         }
     }
 }
@@ -113,6 +181,8 @@ pub(crate) struct Row {
 pub(crate) struct Head {
     pub(crate) sort: Sort,
     pub(crate) label: String,
+    /// The label for the screen reader.
+    pub(crate) heard: String,
     /// The sum of the column, if it has one.
     pub(crate) total: Option<String>,
 }
@@ -174,11 +244,12 @@ fn status(texts: &Texts, row: &ProcRow) -> String {
 
 /// What a missing value says: the head of the tooltip and the reason.
 fn missing(texts: &Texts, head: &str, why: Why) -> Cell {
-    Cell::missing(format!(
+    let words = format!(
         "{} {}",
         text(texts, head),
         crate::performance::why(texts, why)
-    ))
+    );
+    Cell::unread(words, why)
 }
 
 pub(crate) fn user(texts: &Texts, row: &ProcRow) -> Cell {
@@ -282,18 +353,21 @@ pub(crate) fn table(
         )
         .unwrap_or_default();
     let memory: u64 = procs.rows.iter().map(|row| row.ws_private).sum();
-    let cpu: f32 = procs
+    // A total of nothing that could be read is a dash, not a 0. Its cells say why.
+    let cpu = procs
         .rows
         .iter()
         .filter_map(|row| row.cpu.value().map(|share| share.get()))
-        .sum();
+        .reduce(|sum, share| sum + share)
+        .map_or_else(|| MISSING.to_owned(), |sum| units.share(sum.min(1.)));
     let heads = Sort::COLUMNS
         .iter()
         .map(|(sort, _)| Head {
             sort: *sort,
             label: text(texts, sort.label()),
+            heard: text(texts, sort.heard()),
             total: match sort {
-                Sort::Cpu => Some(units.share(cpu.min(1.))),
+                Sort::Cpu => Some(cpu.clone()),
                 Sort::Memory => Some(units.bytes(memory)),
                 _ => None,
             },
@@ -348,6 +422,20 @@ pub(crate) fn table(
         rows,
         none,
     })
+}
+
+/// "4 of 312": how many rows this filter keeps.
+pub(crate) fn hits(snapshot: Option<&Snapshot>, filter: &str, texts: &Texts) -> Option<String> {
+    let rows = &snapshot?.procs.data.value()?.rows;
+    let hits = rows
+        .iter()
+        .filter(|row| matches(row, filter, texts))
+        .count();
+    let count = |many: usize| Value::Number(many as f64);
+    texts.text(
+        "processes-hits",
+        &[("hits", count(hits)), ("total", count(rows.len()))],
+    )
 }
 
 /// The processes from this row on, for the demand: only they get the user read.

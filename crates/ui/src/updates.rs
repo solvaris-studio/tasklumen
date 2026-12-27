@@ -23,7 +23,10 @@ pub enum Found {
     Unverified,
     /// The newest answer has passed its date, so somebody may keep a newer one from us.
     Unconfirmed,
-    /// No network, or the server did not answer with the file.
+    /// The server answers, but has no release: none is published yet, or its files are just being
+    /// replaced.
+    Unpublished,
+    /// No network, or the server has a problem.
     Unreachable,
 }
 
@@ -175,6 +178,7 @@ pub(crate) fn group(now: &Updates, texts: &Texts) -> Group {
         (Found::Scoop(number), Some(true)) => version("settings-updates-scoop", number),
         (Found::Unverified, Some(true)) => word("settings-updates-unverified"),
         (Found::Unconfirmed, Some(true)) => word("settings-updates-unconfirmed"),
+        (Found::Unpublished, Some(true)) => word("settings-updates-unpublished"),
         (Found::Unreachable, Some(true)) => word("settings-updates-unreachable"),
     };
     let busy = matches!(
@@ -309,6 +313,7 @@ mod tests {
             Found::Scoop("0.1.0-beta.9".into()),
             Found::Unverified,
             Found::Unconfirmed,
+            Found::Unpublished,
             Found::Unreachable,
         ];
         let texts = texts();
@@ -324,13 +329,14 @@ mod tests {
         }
         assert!(words[3].contains("0.1.0-beta.9"));
         assert!(words[4].contains("scoop update tasklumen"));
-        assert!(words[8].contains("0.1.0-beta.9"));
+        assert!(words[9].contains("0.1.0-beta.9"));
     }
 
     #[test]
     fn the_button_asks_only_when_an_answer_could_come() {
         let now = |found| group(&with(Some(true), found), &texts()).now;
         assert!(now(Found::Newest).is_some());
+        assert!(now(Found::Unpublished).is_some());
         assert!(now(Found::Unreachable).is_some());
         assert_eq!(now(Found::Asking), None);
         assert_eq!(now(Found::NoKeys), None);

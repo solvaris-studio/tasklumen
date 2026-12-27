@@ -63,6 +63,11 @@ record. It holds only typed fields: no text of a panic, no path of the PC and no
 start reads it once real data is on the screen, and then the setting decides. The app and the server check a
 report with the same examples, `worker/test/reports.json`.
 
+**A crash ends the app.** Windows can ask first what to do about a crash, as seen on a PC where a debugger is
+installed for this, and the app stays until somebody answers. It would still be the one app of the user, and no
+new one would open. So once the start is settled a thread waits for a crash, also without a server for reports,
+and ends the app 15 s after one. If a debugger has the app by then, it ends once the debugger lets it go.
+
 **One app per user.** A second start hands its request to the running app over a pipe and ends: the
 window comes to the front with the page that was asked for. If the running app does not answer in 2 s,
 the user gets Windows Task Manager, and nothing ends the app that hangs.
@@ -114,6 +119,16 @@ value, such as a name in Latin letters or a number with its unit. Whatever leave
 and a saved copy, goes through `tasklumen_i18n::unmarked`. The command line, its JSON and MCP speak English,
 which has no marks, and the history keeps a rule with its values, never a text.
 
+**One choice of the language.** `tasklumen_core::language` takes the first display language of Windows that
+Tasklumen has, for the window and for the programs around it. Setup and the launcher have their few texts
+compiled in, one plain table for each language, and not the files and the parser of `crates/i18n`: what
+runs with administrator rights stays small, and the launcher has to speak also when everything else fails.
+The compiler asks for every text in every language, and the tests compare the words in braces. A copy for
+one user removes itself with the texts of the window. The dialogs of Windows, unlike the text engine, know
+embeddings, so in Hebrew a path stands there between U+202A and U+202C. They order each line by itself,
+so the path also gets a line of its own. The service and `tasklumen-elevate` show nothing: they answer
+with codes, and the window has the words.
+
 **A name that somebody else chose is made fit to show.** A program, a service, a device or a user can be
 called anything: with characters that nobody sees, that turn the text around them or that begin a new line.
 Whatever shows, copies or answers with such a name takes it from `Texts::name` or `Texts::title`, which use
@@ -150,8 +165,23 @@ Two patched crates make this possible: [vendor/README.md](../vendor/README.md).
 
 ## Administrator rights
 
-The window runs without them, also when somebody starts the app as administrator. Some data and actions
-need them, so they live in separate programs:
+The window runs without them, also when somebody starts the app as administrator: it then starts itself again
+with the same arguments and the rights of the user who is signed in, and ends when the new one has taken
+over. That user can be another one than the administrator whose name was given. The rights come from the
+program that shows the desktop, or else from `sihost.exe` or `taskhostw.exe` of Windows in the same session.
+The window keeps administrator rights only
+
+- if none of these has fewer: UAC is off, or it is the built-in administrator,
+- if none of them can be used, or the new one has not taken over within 5 seconds, because whoever asks for a
+  task manager gets one. The new one is ended first, so there are never two windows,
+- in a portable copy if that user cannot write to its folder, or cannot change the settings and the history
+  that are there. If Windows does not let us find out, as with the account of another administrator, the new
+  one runs with the rights of the user,
+- and in the two measurements `--startup-bench` and `--page-bench`, which print to their terminal and end.
+
+The reason goes to the error output: `tasklumen.exe 2> why.txt` in a terminal of an administrator.
+
+Some data and actions need these rights, so they live in separate programs:
 
 - They sit in `Program Files`, where normal programs cannot replace them.
 - The service accepts a fixed list of requests, each with a checked format. It writes no files.

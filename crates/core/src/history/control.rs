@@ -73,10 +73,27 @@ impl LookBack {
 /// How long the history may be kept, as Settings offers it. The longest is the default.
 pub const KEEP_DAYS: [u32; 3] = [1, 7, 30];
 
+/// What is known of the choices of the user.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Choices {
+    /// The settings say them. Without a file of settings these are the defaults.
+    #[default]
+    Known,
+    /// There is a file of settings, and it cannot be read. So the rest of [`HistoryState`] are the
+    /// defaults and not what the user chose, but [`HistoryState::keep`] is `false`: nothing is
+    /// recorded. Nothing can be changed.
+    Unknown,
+    /// The file was damaged, so the defaults count again. Nothing is recorded before
+    /// [`HistoryControl::told`].
+    Lost,
+}
+
 /// The history as the settings show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryState {
-    /// Whether a history is kept on this PC. Off: nothing is kept, and the file is deleted.
+    pub choices: Choices,
+    /// Whether a history is kept on this PC. Off: nothing is kept, and the file is deleted, except
+    /// with [`Choices::Unknown`], when nothing happens to it.
     pub keep: bool,
     /// One of [`KEEP_DAYS`].
     pub keep_days: u32,
@@ -105,6 +122,7 @@ pub struct NotRecorded {
 impl Default for HistoryState {
     fn default() -> Self {
         Self {
+            choices: Choices::Known,
             keep: true,
             keep_days: 30,
             file_bytes: None,
@@ -193,6 +211,17 @@ impl NoFile {
     pub fn first_start() -> Self {
         let file = Self::default();
         file.change(|state| state.is_news = true);
+        file
+    }
+
+    /// As after a start that could not read the settings, or found them damaged.
+    pub fn with_choices(choices: Choices) -> Self {
+        let file = Self::default();
+        file.change(|state| {
+            state.choices = choices;
+            state.keep = choices != Choices::Unknown;
+            state.is_news = choices == Choices::Lost;
+        });
         file
     }
 

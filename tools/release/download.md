@@ -25,9 +25,10 @@ You can check a download first:
   CLI, and without an account:
   `gh attestation verify tasklumen-setup-x64.exe --bundle tasklumen-attestation.json --repo solvaris-studio/tasklumen`
 
-There are no automatic updates yet: a new version is downloaded from the releases of this
-repository, the only place where Tasklumen comes from. Each package has the licenses of Tasklumen and of
-the libraries inside it.
+Versions before 1.0.0 do not look for new ones: install this one over them by hand, once. From then on
+Tasklumen asks GitHub once a day, if you said yes to it, and installs a new version only when you press
+Install. The releases of this repository are the only place where Tasklumen comes from. Each package has
+the licenses of Tasklumen and of the libraries inside it.
 
 [Install, check and remove](https://github.com/solvaris-studio/tasklumen/blob/main/docs/INSTALL.md) ·
 [Code signing policy](https://github.com/solvaris-studio/tasklumen/blob/main/CODE_SIGNING.md) ·

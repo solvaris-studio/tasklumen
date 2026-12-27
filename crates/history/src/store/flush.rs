@@ -93,8 +93,9 @@ impl Writer {
             };
             records::write_verdict(&change, id, app_id, verdict)?;
         }
+        let pc = *self.shared.pc.lock();
         for (id, (_, session)) in session_ids.into_iter().zip(&sessions) {
-            session.write(&change, id, &self.shared.pc)?;
+            session.write(&change, id, &pc)?;
         }
 
         // Whoever asks sees each row either in memory or in the file, and never in both.

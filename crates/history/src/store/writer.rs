@@ -295,9 +295,10 @@ impl Writer {
         let was_there = self
             .leave_out_of_file()
             .map_err(|error| schema::reason(&error))?;
-        // At the end of the last run somebody can have read an older state. And if the file held
-        // what the user does not want, so can the damaged one that it was saved from.
-        self.erase_later(Erase::OldState, was_there || is_bad_unwanted);
+        // What is too old goes at every start, because the hourly job never comes in a short run.
+        // Somebody can also have read an older state at the end of the last one. And if the file
+        // held what the user does not want, so can the damaged one that it was saved from.
+        self.erase_later(Erase::Unwanted, was_there || is_bad_unwanted);
         let reader = schema::open_to_read(path, self.limits.steps)?;
         self.shared.gate.lock().reader = Some(reader);
         Ok(())

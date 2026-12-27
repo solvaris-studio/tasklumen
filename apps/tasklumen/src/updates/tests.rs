@@ -202,7 +202,7 @@ fn once_a_day_and_never_in_the_first_minutes() {
 }
 
 #[test]
-fn only_a_verified_answer_counts_as_the_check_of_the_day() {
+fn a_verified_answer_or_no_release_counts_as_the_check_of_the_day() {
     let release = |error| Err(FetchError::Release(error));
     assert_eq!(found(newer(), false), (Found::Newer(NEWER.into()), true));
     assert_eq!(found(newer(), true), (Found::Scoop(NEWER.into()), true));
@@ -217,7 +217,37 @@ fn only_a_verified_answer_counts_as_the_check_of_the_day() {
     let no_keys = release(UpdateError::NoKeys);
     assert_eq!(found(no_keys, false), (Found::NoKeys, false));
     let missing = Err(FetchError::Server(404));
-    assert_eq!(found(missing, false), (Found::Unreachable, false));
+    assert_eq!(found(missing, false), (Found::Unpublished, true));
+    for problem in [403, 429, 500, 503] {
+        let problem = Err(FetchError::Server(problem));
+        assert_eq!(found(problem, false), (Found::Unreachable, false));
+    }
+}
+
+/// So it is between the first version with keys and its signed release.
+#[test]
+fn while_no_release_is_published_it_asks_once_a_day() {
+    let pc = Fake::new(Some(true));
+    pc.now.set(START + AFTER_START);
+    let shared = Shared::default();
+    let mut memory = Memory::new(START);
+    pc.answers(Err(FetchError::Server(404)));
+    assert_eq!(step(&pc, &shared, &mut memory, false), Some(DAY));
+    assert_eq!(shared.state.lock().found, Found::Unpublished);
+    assert_eq!(memory.failed, None);
+
+    // Also after another start of the app on the same day.
+    let start = START + AFTER_START + RETRY;
+    pc.now.set(start + AFTER_START);
+    let mut memory = Memory::new(start);
+    let wait = step(&pc, &shared, &mut memory, false);
+    assert_eq!(wait, Some(DAY - RETRY - AFTER_START));
+    assert_eq!(pc.asked.get(), 1);
+
+    pc.now.set(START + AFTER_START + DAY);
+    pc.answers(newer());
+    assert_eq!(step(&pc, &shared, &mut memory, false), Some(DAY));
+    assert_eq!(shared.state.lock().found, Found::Newer(NEWER.into()));
 }
 
 #[test]

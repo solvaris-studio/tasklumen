@@ -1,8 +1,10 @@
 //! What a screen reader finds in the window (`system.md` 15).
 
-use super::{draw, open, run_until, sentence_of, sim};
+use super::{draw, open, open_with, run_until, sentence_of, sim};
 use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::Value;
+use std::sync::Arc;
+use tasklumen_core::history::{Choices, NoFile};
 use tasklumen_core::model::{ProbeSource as _, RowRef};
 use tasklumen_core::sim::Story;
 use tasklumen_i18n::Texts;
@@ -19,6 +21,15 @@ pub(super) fn with_role<'a>(nodes: &'a [Value], role: &str) -> Vec<&'a Value> {
     nodes.iter().filter(|node| node["role"] == role).collect()
 }
 
+/// What the reader stands on: what has the keyboard, or in a list the entry that is chosen.
+pub(super) fn focused(cx: &mut VisualTestContext) -> Value {
+    let json = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree: Value = serde_json::from_str(&json.expect("a tree for the reader")).unwrap();
+    let entry = tree["active_descendant_focus"].as_str();
+    let node = entry.or(tree["gpui_focus"].as_str());
+    node.map_or(Value::Null, |node| tree["nodes"][node]["aria"].clone())
+}
+
 /// The window in front, with a screen reader.
 pub(super) fn in_front(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.activate_window());
@@ -30,6 +41,31 @@ pub(super) fn told(nodes: &[Value]) -> Option<String> {
     let status = with_role(nodes, "Status");
     assert_eq!(status.len(), 1, "one region that tells: {status:?}");
     status[0]["label"].as_str().map(str::to_owned)
+}
+
+/// It is all that the page has then.
+#[gpui_kit::test]
+fn the_reader_finds_why_settings_is_empty(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let source = sim(Story::Calm);
+    let history = Arc::new(NoFile::with_choices(Choices::Unknown));
+    let (view, cx, _) = open_with(source.clone(), history, cx);
+    in_front(cx);
+    run_until(&source, 5);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_page(crate::Page::Settings, window, cx);
+        });
+    });
+    draw(cx);
+    let nodes = nodes(cx);
+    let headings = with_role(&nodes, "Heading");
+    assert_eq!(headings.len(), 1, "{headings:?}");
+    assert_eq!(headings[0]["label"], "Settings");
+    let said = Texts::english().text("settings-unreadable", &[]).unwrap();
+    let sentences = with_role(&nodes, "Paragraph");
+    assert_eq!(sentences.len(), 1, "{sentences:?}");
+    assert_eq!(sentences[0]["label"], said.as_str());
 }
 
 #[gpui_kit::test]
@@ -45,17 +81,16 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     let lists = with_role(&nodes, "TabList");
     assert_eq!(lists.len(), 1, "{lists:?}");
     assert_eq!(lists[0]["label"], "Pages");
+    assert_eq!(lists[0]["size_of_set"], 9);
     let tabs = with_role(&nodes, "Tab");
     assert_eq!(tabs.len(), 9, "{tabs:?}");
-    for tab in &tabs {
-        assert_eq!(tab["size_of_set"], 9, "{tab}");
-    }
     let open: Vec<_> = tabs.iter().filter(|tab| tab["selected"] == true).collect();
     assert_eq!(open.len(), 1, "{open:?}");
     assert_eq!(open[0]["label"], "Now");
-    assert_eq!(open[0]["position_in_set"], 1);
+    // The library counts places and levels from 0, and Windows adds the one.
+    assert_eq!(open[0]["position_in_set"], 0);
     let settings = tabs.iter().find(|tab| tab["label"] == "Settings");
-    assert_eq!(settings.expect("Settings")["position_in_set"], 9);
+    assert_eq!(settings.expect("Settings")["position_in_set"], 8);
     assert_eq!(with_role(&nodes, "Main").len(), 1);
     assert_eq!(with_role(&nodes, "Navigation").len(), 1);
 
@@ -63,7 +98,7 @@ fn the_reader_finds_the_pages_the_sentence_and_the_readings(cx: &mut TestAppCont
     assert!(sentence.contains("memory"), "{sentence}");
     let headings = with_role(&nodes, "Heading");
     assert_eq!(headings.len(), 1, "{headings:?}");
-    assert_eq!(headings[0]["level"], 1);
+    assert_eq!(headings[0]["level"], 0);
     assert_eq!(headings[0]["label"], sentence.as_str());
     // The words of the sentence that lead somewhere say where.
     let leads: Vec<_> = with_role(&nodes, "Link")
@@ -246,18 +281,23 @@ fn the_table_is_a_tree_grid_whose_rows_say_where_they_stand(cx: &mut TestAppCont
         .filter_map(|head| head["description"].as_str())
         .filter(|words| words.starts_with("Sorted by "))
         .collect();
-    assert_eq!(sorted, ["Sorted by Memory, largest first"]);
+    assert_eq!(sorted.len(), 1, "{sorted:?}");
+    let order = sorted[0];
+    assert!(
+        order.starts_with("Sorted by Memory, largest first, ") && order.ends_with(" gigabytes"),
+        "{order}"
+    );
     // The rows: the sections, then the apps under them, with the finding said in words.
     let rows = with_role(&nodes, "Row");
     assert!(rows.len() > 3, "{rows:?}");
-    assert_eq!(rows[1]["level"], 1);
+    assert_eq!(rows[1]["level"], 0);
     let lit: Vec<_> = rows
         .iter()
         .filter_map(|row| row["label"].as_str())
         .filter(|label| label.ends_with(", named in the sentence"))
         .collect();
     assert_eq!(lit, ["Lanternfish Video, named in the sentence"]);
-    let app = rows.iter().find(|row| row["level"] == 2).expect("an app");
+    let app = rows.iter().find(|row| row["level"] == 1).expect("an app");
     assert!(app["position_in_set"].as_u64().is_some(), "{app}");
     assert!(app["size_of_set"].as_u64().is_some(), "{app}");
     // Every row has a head with its name and cells with the numbers.
@@ -266,7 +306,7 @@ fn the_table_is_a_tree_grid_whose_rows_say_where_they_stand(cx: &mut TestAppCont
     assert!(
         cells.iter().any(|cell| {
             let words = cell["label"].as_str().unwrap_or_default();
-            words.ends_with(" GB")
+            words.ends_with(" gigabytes")
         }),
         "{cells:?}"
     );

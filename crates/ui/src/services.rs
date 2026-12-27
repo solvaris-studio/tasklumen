@@ -6,31 +6,7 @@ use tasklumen_core::model::{ServiceRow, ServiceStart, ServiceState, Sig, Snapsho
 use tasklumen_core::shown;
 use tasklumen_i18n::{Texts, Value};
 
-use crate::now::MISSING;
-
-/// One value of a row, or a dash with the reason it is missing (`system-pages.md` 1.6).
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Cell {
-    pub(crate) text: String,
-    /// For the tooltip of a dash.
-    pub(crate) why: Option<String>,
-}
-
-impl Cell {
-    fn value(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            why: None,
-        }
-    }
-
-    fn missing(why: String) -> Self {
-        Self {
-            text: MISSING.to_owned(),
-            why: Some(why),
-        }
-    }
-}
+use crate::details::Cell;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Row {
@@ -100,9 +76,14 @@ fn said(texts: &Texts, row: &ServiceRow) -> String {
     texts.text(id, &[("name", name)]).unwrap_or_default()
 }
 
+/// Nothing on this page is an amount, so nothing is drawn as a zero.
+fn written(text: String) -> Cell {
+    Cell::value(text, false)
+}
+
 fn starts(texts: &Texts, start: &Sig<ServiceStart>) -> Cell {
     match start {
-        Sig::Value(start) => Cell::value(text(
+        Sig::Value(start) => written(text(
             texts,
             match start {
                 ServiceStart::Automatic => "service-start-automatic",
@@ -111,7 +92,7 @@ fn starts(texts: &Texts, start: &Sig<ServiceStart>) -> Cell {
                 ServiceStart::Disabled => "service-start-disabled",
             },
         )),
-        Sig::Unavailable(why) => Cell::missing(crate::performance::why(texts, *why)),
+        Sig::Unavailable(why) => Cell::unread(crate::performance::why(texts, *why), *why),
     }
 }
 
@@ -119,9 +100,9 @@ fn what(texts: &Texts, description: &Sig<Arc<str>>) -> Cell {
     match description {
         Sig::Value(words) => match shown::line(words) {
             words if words.is_empty() => Cell::missing(text(texts, "services-no-description")),
-            words => Cell::value(words),
+            words => written(words.into_owned()),
         },
-        Sig::Unavailable(why) => Cell::missing(crate::performance::why(texts, *why)),
+        Sig::Unavailable(why) => Cell::unread(crate::performance::why(texts, *why), *why),
     }
 }
 
@@ -195,7 +176,7 @@ pub(crate) fn list(snapshot: Option<&Snapshot>, selected: Option<&str>, texts: &
             disabled: row.start == Sig::Value(ServiceStart::Disabled),
             starts: starts(texts, &row.start),
             pid: match row.proc {
-                Some(proc) => Cell::value(proc.pid.to_string()),
+                Some(proc) => written(proc.pid.to_string()),
                 None => Cell::missing(text(texts, "services-no-pid")),
             },
             selected: selected == Some(&*row.name),

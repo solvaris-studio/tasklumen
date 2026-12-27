@@ -190,6 +190,7 @@ end-title-one = Terminer { $app } (PID { $pid }) ?
 end-title-many = Terminer { $count } tâches ?
 end-text = Elle ne pourra pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
 end-text-many = Elles ne pourront pas vous proposer d’enregistrer. Le travail non enregistré est perdu.
+end-text-started = Tout ce qu’elle a lancé se termine aussi : { $count } processus au total. Ils ne pourront pas vous proposer d’enregistrer. Leur travail non enregistré est perdu.
 end-text-windows = C’est un composant de Windows. Windows risque de cesser de fonctionner ou de redémarrer.
 end-cancel = Annuler
 end-failed = Impossible de terminer { $app }. Windows ne le permet pas.
@@ -408,6 +409,8 @@ startup-failed = Impossible de lire les applications qui démarrent avec Windows
 startup-nothing = Aucune application ne démarre avec Windows.
 startup-on = Démarrer avec Windows
 startup-off = Ne pas démarrer
+startup-starts-with = { $app } démarre avec Windows
+startup-asks = Windows demandera une autorisation
 startup-name = Nom
 startup-impact = Ralentit le démarrage
 startup-publisher = Éditeur
@@ -480,6 +483,11 @@ value-per-second = { $count } par seconde
 value-active = occupé à { $pct }
 value-uptime = { $days } jours { $hours } h
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Le fichier des paramètres ne peut pas être lu. Rien n’est donc enregistré, et rien ne peut être modifié ici. Tasklumen réessaie pendant quelques secondes, puis à son prochain démarrage.
+settings-damaged = Le fichier des paramètres était endommagé, Tasklumen utilise donc de nouveau les valeurs par défaut. La liste des applications non enregistrées est vide, elle aussi.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Historique
@@ -542,7 +550,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Supprimer l’historique de la dernière heure ?
 ask-delete-day = Supprimer l’historique des dernières 24 heures ?
-ask-delete-part-text = Il ne peut pas être récupéré. Vos paramètres restent.
+ask-delete-part-text = « Historique des applications » additionne des jours entiers : chaque jour touché par cette période y est donc supprimé en entier. Un historique supprimé ne peut pas être récupéré. Vos paramètres restent.
 ask-delete-button = Supprimer
 ask-turn-off = Désactiver l’historique ?
 ask-turn-off-text = { $days ->
@@ -656,6 +664,7 @@ settings-updates-newer = La version { $version } est sortie. Son programme d’i
 settings-updates-scoop = La version { $version } est sortie. Scoop met à jour cette copie : scoop update tasklumen
 settings-updates-unverified = Les informations de mise à jour n’ont pas pu être vérifiées, rien n’en a donc été conservé.
 settings-updates-unconfirmed = Impossible de confirmer qu’il s’agit de la version la plus récente.
+settings-updates-unpublished = Il n’y a pas d’informations de mise à jour sur GitHub pour le moment. Tasklumen redemandera plus tard.
 settings-updates-unreachable = GitHub est injoignable. Tasklumen redemandera plus tard.
 settings-updates-now = Rechercher maintenant
 settings-updates-here = La version { $version } est sortie, et cette copie peut l’installer.
@@ -810,6 +819,18 @@ look-when = De { $from } à { $to }, { $length }.
 look-show-app = Afficher { $app } dans Processus
 look-app-gone = { $app } n’est pas en cours d’exécution.
 look-open = Rétrospective
+look-range-off = L’historique n’est pas conservé aussi longtemps.
+look-list = Ce qui a ralenti le PC
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Rien n’était au-dessus de la ligne.
+    [one] Une fois au-dessus de la ligne.
+   *[other] { $count } fois au-dessus de la ligne.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -839,6 +860,45 @@ theme-refused = Ce fichier n’est pas un thème Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
+a11y-percent = { $value } pour cent
+a11y-kilobytes = { $count ->
+    [one] { $value } kilooctet
+   *[other] { $value } kilooctets
+}
+a11y-megabytes = { $count ->
+    [one] { $value } mégaoctet
+   *[other] { $value } mégaoctets
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } gigaoctet
+   *[other] { $value } gigaoctets
+}
+a11y-kilobits = { $count ->
+    [one] { $value } kilobit
+   *[other] { $value } kilobits
+}
+a11y-megabits = { $count ->
+    [one] { $value } mégabit
+   *[other] { $value } mégabits
+}
+a11y-gigabits = { $count ->
+    [one] { $value } gigabit
+   *[other] { $value } gigabits
+}
+a11y-per-second = { $value } par seconde
+a11y-hours = { $count ->
+    [one] { $count } heure
+   *[other] { $count } heures
+}
+a11y-minutes = { $count ->
+    [one] { $count } minute
+   *[other] { $count } minutes
+}
+a11y-seconds = { $count ->
+    [one] { $count } seconde
+   *[other] { $count } secondes
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, nommée dans la phrase
 a11y-row-lit = { $name }, nommée dans la phrase
@@ -867,6 +927,7 @@ a11y-range = Période affichée
 a11y-core = Cœur { $core }, maintenant { $now }, maximum { $high }
 a11y-core-two = Cœur { $core }, premier thread maintenant { $now }, maximum { $high }, second thread maintenant { $other }, maximum { $other-high }
 a11y-thread = Thread { $core }, maintenant { $now }, maximum { $high }
+a11y-sorted-a = Trié par { $column }, de A à Z
 a11y-sorted = Trié par { $column }, du plus grand au plus petit
 a11y-sorted-up = Trié par { $column }, du plus petit au plus grand
 

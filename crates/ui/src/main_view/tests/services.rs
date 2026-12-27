@@ -84,7 +84,7 @@ impl AdminControl for Fake {
 }
 
 /// Services of a simulated PC, with a running service selected: its name for people.
-fn services(
+pub(super) fn services(
     admin: Arc<dyn AdminControl>,
     cx: &mut TestAppContext,
 ) -> (Entity<MainView>, &mut VisualTestContext, String) {
@@ -127,7 +127,7 @@ fn press(key: &'static str, cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-fn plan(name: &str, others: &[&str]) -> Work {
+pub(super) fn plan(name: &str, others: &[&str]) -> Work {
     let mut targets: Vec<Target> = others
         .iter()
         .map(|other| Target {

@@ -59,9 +59,9 @@ For the owner of the Cloudflare account. All of it in this folder, after the ste
 8. In a pull request, set `SERVER` to `Some("<the address>/v1/crashes")`, and change with it what says that
    nothing is sent:
 
-   - the first paragraph of `PRIVACY.md`, and the same in `site/text/privacy.he.md`, with the new SHA-256 of
-     `PRIVACY.md` in its first line
-   - the answer to "Does it send anything?" in `site/text/help.en.md` and `site/text/help.he.md`
+   - the first paragraph of `PRIVACY.md`, and the same in `site/text/privacy.*.md`, with the new SHA-256 of
+     `PRIVACY.md` in their first line
+   - the answer to "Does it send anything?" in `site/text/help.*.md`
    - the tests `without_a_server_the_control_does_nothing` in `apps/tasklumen/src/crashes.rs` and
      `a_crash_leaves_nothing_without_a_server` in `apps/tasklumen/tests/crashes.rs`
 

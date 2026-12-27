@@ -19,12 +19,12 @@ use tasklumen_i18n::Texts;
 
 /// What the widget asked the app for.
 #[derive(Default)]
-struct Seen {
+pub(super) struct Seen {
     asked: RefCell<Vec<&'static str>>,
     fits: Cell<(f32, f32)>,
 }
 
-fn open(
+pub(super) fn open(
     source: Arc<SimProbe>,
     chosen: WidgetSize,
     cx: &mut TestAppContext,
@@ -56,7 +56,7 @@ fn open(
     (view, cx, seen)
 }
 
-fn start(cx: &mut TestAppContext) {
+pub(super) fn start(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(crate::init);
 }

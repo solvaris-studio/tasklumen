@@ -213,8 +213,12 @@ fn a_second_start_waits_for_the_window() {
     assert_eq!(late, Ok(Handover::NoWindow));
     asked();
 
-    let waiting = thread::spawn(move || hand_over_at(&name, None, None));
+    let (accept, accepted) = mpsc::channel();
+    let accept = move || accept.send(()).unwrap();
+    let waiting = thread::spawn(move || hand_over_and(&name, None, None, accept));
     let (_, nonce) = asked();
+    // The window is not there yet.
+    accepted.recv().unwrap();
     let event = Event::open(&object::ready(nonce)).unwrap().unwrap();
     event.set().unwrap();
     assert_eq!(waiting.join().unwrap(), Ok(Handover::Done));
@@ -244,7 +248,9 @@ fn an_entry_that_is_none_is_out_of_reach() {
     let unreachable = |name: &str| {
         assert!(matches!(find_at(name), Ok(Found::Unreachable)));
         assert!(claim_at(name, &version()).unwrap().is_none());
-        assert_eq!(hand_over_at(name, None, None), Ok(Handover::NoWindow));
+        let accepted = || panic!("nobody was asked");
+        let result = hand_over_and(name, None, None, accepted);
+        assert_eq!(result, Ok(Handover::NoWindow));
     };
     let threads = [
         // Nothing but zeros.

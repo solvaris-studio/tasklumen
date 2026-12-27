@@ -198,6 +198,12 @@ end-title-one = Завершить { $app } (PID { $pid })?
 end-title-many = Снять задачи ({ $count })?
 end-text = Оно не сможет предложить вам сохранить работу. Несохранённая работа пропадёт.
 end-text-many = Они не смогут предложить вам сохранить работу. Несохранённая работа пропадёт.
+end-text-started = { $count ->
+    [one] Завершится и всё, что оно запустило: всего { $count } процесс. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+    [few] Завершится и всё, что оно запустило: всего { $count } процесса. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+    [many] Завершится и всё, что оно запустило: всего { $count } процессов. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+   *[other] Завершится и всё, что оно запустило: всего { $count } процесса. Они не смогут предложить вам сохранить работу. Несохранённая работа в них пропадёт.
+}
 end-text-windows = Это часть Windows. Windows может перестать работать или перезагрузиться.
 end-cancel = Отмена
 end-failed = Не удалось завершить { $app }. Windows не разрешает.
@@ -436,6 +442,8 @@ startup-failed = Не удаётся прочитать приложения, к
 startup-nothing = Ни одно приложение не запускается вместе с Windows.
 startup-on = Запускать вместе с Windows
 startup-off = Не запускать
+startup-starts-with = { $app } запускается вместе с Windows
+startup-asks = Windows попросит разрешение
 startup-name = Имя
 startup-impact = Замедляет запуск
 startup-publisher = Издатель
@@ -514,6 +522,11 @@ value-per-second = { $count } в секунду
 value-active = занят на { $pct }
 value-uptime = { $days } дн. { $hours } ч
 
+## Settings, what the page says about its own file. The second one also stands on Now, above what is said about the history.
+
+settings-unreadable = Не удаётся прочитать файл параметров, поэтому ничего не записывается и здесь ничего нельзя изменить. Tasklumen пробует ещё несколько секунд, а затем снова при следующем запуске.
+settings-damaged = Файл параметров был повреждён, поэтому Tasklumen снова использует значения по умолчанию. Список приложений, которые не записываются, тоже пуст.
+
 ## Settings, the group History (system-surfaces.md 2.3). A change works at once; there is no "Save".
 
 settings-history = Журнал
@@ -580,7 +593,7 @@ ask-delete-all-text = { $days ->
 }
 ask-delete-hour = Удалить журнал за последний час?
 ask-delete-day = Удалить журнал за последние 24 часа?
-ask-delete-part-text = Его нельзя восстановить. Ваши параметры сохранятся.
+ask-delete-part-text = «Журнал приложений» складывает целые дни, поэтому каждый день, который затрагивает это время, будет удалён там полностью. Удалённый журнал нельзя восстановить. Ваши параметры сохранятся.
 ask-delete-button = Удалить
 ask-turn-off = Выключить журнал?
 ask-turn-off-text = { $days ->
@@ -698,6 +711,7 @@ settings-updates-newer = Вышла версия { $version }. Её устано
 settings-updates-scoop = Вышла версия { $version }. Scoop обновляет эту копию: scoop update tasklumen
 settings-updates-unverified = Не удалось проверить сведения об обновлении, поэтому ничего не сохранено.
 settings-updates-unconfirmed = Не удалось подтвердить, что это последняя версия.
+settings-updates-unpublished = Сейчас на GitHub нет сведений об обновлениях. Tasklumen спросит позже.
 settings-updates-unreachable = GitHub недоступен. Tasklumen спросит позже.
 settings-updates-now = Проверить сейчас
 settings-updates-here = Вышла версия { $version }, и эта копия может её установить.
@@ -864,6 +878,20 @@ look-when = С { $from } до { $to }, { $length }.
 look-show-app = Показать { $app } в Процессах
 look-app-gone = { $app } сейчас не выполняется.
 look-open = Взгляд назад
+look-range-off = Журнал не хранится так долго.
+look-list = Что замедляло компьютер
+look-row = { $time }, { $title }, { $length }
+look-row-day = { $day }, { $time }, { $title }, { $length }
+look-picture = { $range }. { $times }. { $count ->
+    [0] Ничто не было выше линии.
+    [one] { $count } раз выше линии.
+    [few] { $count } раза выше линии.
+    [many] { $count } раз выше линии.
+   *[other] { $count } раза выше линии.
+}
+look-picture-gap = { $times }, { $words }.
+look-picture-at = { $day } { $time }
+look-picture-waiting = { $range }. { $times }.
 
 ## The command line: `tl history` and `tl ps`.
 
@@ -897,6 +925,68 @@ theme-refused = Этот файл не является темой Tasklumen.
 
 ## For the screen reader only
 
+a11y-head = { $head }. { $text }
+a11y-percent = { $count ->
+    [one] { $value } процент
+    [few] { $value } процента
+    [many] { $value } процентов
+   *[other] { $value } процента
+}
+a11y-kilobytes = { $count ->
+    [one] { $value } килобайт
+    [few] { $value } килобайта
+    [many] { $value } килобайт
+   *[other] { $value } килобайта
+}
+a11y-megabytes = { $count ->
+    [one] { $value } мегабайт
+    [few] { $value } мегабайта
+    [many] { $value } мегабайт
+   *[other] { $value } мегабайта
+}
+a11y-gigabytes = { $count ->
+    [one] { $value } гигабайт
+    [few] { $value } гигабайта
+    [many] { $value } гигабайт
+   *[other] { $value } гигабайта
+}
+a11y-kilobits = { $count ->
+    [one] { $value } килобит
+    [few] { $value } килобита
+    [many] { $value } килобит
+   *[other] { $value } килобита
+}
+a11y-megabits = { $count ->
+    [one] { $value } мегабит
+    [few] { $value } мегабита
+    [many] { $value } мегабит
+   *[other] { $value } мегабита
+}
+a11y-gigabits = { $count ->
+    [one] { $value } гигабит
+    [few] { $value } гигабита
+    [many] { $value } гигабит
+   *[other] { $value } гигабита
+}
+a11y-per-second = { $value } в секунду
+a11y-hours = { $count ->
+    [one] { $count } час
+    [few] { $count } часа
+    [many] { $count } часов
+   *[other] { $count } часа
+}
+a11y-minutes = { $count ->
+    [one] { $count } минута
+    [few] { $count } минуты
+    [many] { $count } минут
+   *[other] { $count } минуты
+}
+a11y-seconds = { $count ->
+    [one] { $count } секунда
+    [few] { $count } секунды
+    [many] { $count } секунд
+   *[other] { $count } секунды
+}
 a11y-column = { $app }, { $value }
 a11y-column-lit = { $app }, { $value }, названо в предложении
 a11y-row-lit = { $name }, названо в предложении
@@ -927,6 +1017,7 @@ a11y-range = Показанный период
 a11y-core = Ядро { $core }, сейчас { $now }, максимум { $high }
 a11y-core-two = Ядро { $core }, первый поток сейчас { $now }, максимум { $high }, второй поток сейчас { $other }, максимум { $other-high }
 a11y-thread = Поток { $core }, сейчас { $now }, максимум { $high }
+a11y-sorted-a = Сортировка по столбцу «{ $column }», от А до Я
 a11y-sorted = Сортировка по столбцу «{ $column }», по убыванию
 a11y-sorted-up = Сортировка по столбцу «{ $column }», по возрастанию
 

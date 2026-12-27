@@ -4,12 +4,12 @@
 //! The store keeps its days in UTC, so a day here runs from midnight UTC.
 
 use tasklumen_core::{
-    history::{AppHistory, Erasing, TimeRange},
+    history::{AppHistory, Choices, Erasing, HistoryState, TimeRange},
     model::AppKind,
 };
 use tasklumen_i18n::{Texts, Value, date};
 
-use crate::details::Cell;
+use crate::{details::Cell, settings};
 
 /// The ranges of the page, in days: Today, 7 days, 30 days.
 pub(crate) const RANGES: [u32; 3] = [1, 7, 30];
@@ -118,6 +118,21 @@ impl Sum {
             *self.net.get_or_insert(0) += net.rx + net.tx;
         }
     }
+}
+
+/// The page as it is with these settings. While they cannot be read, nobody knows whether the history
+/// is off, so it does not say that.
+pub(crate) fn page_with(
+    asked: &Asked,
+    state: &HistoryState,
+    utc_offset_s: i64,
+    texts: &Texts,
+) -> Shown {
+    let mut shown = page(asked, state.keep, utc_offset_s, texts);
+    if state.choices == Choices::Unknown {
+        shown.note = settings::about_the_file(state, texts);
+    }
+    shown
 }
 
 pub(crate) fn page(asked: &Asked, keep: bool, utc_offset_s: i64, texts: &Texts) -> Shown {

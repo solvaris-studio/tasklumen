@@ -21,7 +21,7 @@ use tasklumen_ipc::names::{exit, object};
 use tasklumen_ipc::page as wire;
 use tasklumen_ipc::version::AppVersion;
 use tasklumen_ipc::win::event::Event;
-use tasklumen_ipc::win::instance::{Handover, Instance, claim_at, hand_over_at};
+use tasklumen_ipc::win::instance::{Handover, Instance, claim_at, hand_over_and};
 use tasklumen_ipc::win::shell::inbox;
 
 /// How long the window may take to accept a request to show itself. The asker gives up after 2
@@ -39,6 +39,9 @@ const TRIES: usize = 3;
 pub(crate) fn claim_or_hand_over(args: &Args) -> Option<Instance> {
     let version = AppVersion::this().ok()?;
     let name = name(args);
+    // One with administrator rights may wait for this start, and not as long as the rest here can
+    // take. If it went on as well, it would ask for Windows Task Manager a second time.
+    let taken_over = || args.takes_over.into_iter().for_each(tell);
     for _ in 0..TRIES {
         match claim_at(&name, &version) {
             Ok(Some(instance)) => {
@@ -64,7 +67,7 @@ pub(crate) fn claim_or_hand_over(args: &Args) -> Option<Instance> {
             sort: None,
             select: None,
         });
-        match hand_over_at(&name, page, args.ready) {
+        match hand_over_and(&name, page, args.ready, taken_over) {
             Ok(Handover::Done) => startup::end_process(exit::OK),
             Ok(Handover::Gone) => {}
             Ok(Handover::NoWindow) | Err(_) => break,
@@ -72,6 +75,7 @@ pub(crate) fn claim_or_hand_over(args: &Args) -> Option<Instance> {
     }
     // The running one hangs or belongs to another account, and there is never a second window. The
     // user gets Windows Task Manager.
+    taken_over();
     let code = match inbox::open_inbox() {
         Ok(opened) => {
             opened.wait();

@@ -124,10 +124,11 @@ impl Desktop for ThisApp {
         }
         self.hidden.replace(windows);
         tray::step_aside();
-        history::close(false, HISTORY);
+        // The new version reads them.
         if !settings::finish(SETTINGS) {
             eprintln!("The settings were not saved in time.");
         }
+        history::close(false, HISTORY);
         instance::release();
         status
     }
